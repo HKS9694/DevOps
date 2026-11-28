@@ -24,6 +24,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320))
     name: Mapped[str] = mapped_column(String(200))
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default="0")
 
 
 class Ticket(Base):

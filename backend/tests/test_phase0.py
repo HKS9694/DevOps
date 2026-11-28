@@ -1,0 +1,97 @@
+import json
+import logging
+
+from sqlalchemy import select
+
+from app import models as m
+from app.logging_config import JsonFormatter, RedactFilter, redact
+from tests.conftest import ADMIN, hdr, make_tenant
+
+
+def test_admin_requires_token(client):
+    body = {"name": "A", "admin_email": "a@a.com"}
+    assert client.post("/admin/tenants", json=body).status_code == 401
+    assert client.post("/admin/tenants", json=body,
+                       headers={"X-Admin-Token": "wrong"}).status_code == 401
+    assert client.post("/admin/tenants", json=body, headers=ADMIN).status_code == 201
+
+
+def test_admin_disabled_when_token_unset(client, monkeypatch):
+    monkeypatch.delenv("ADMIN_TOKEN")
+    r = client.post("/admin/tenants", json={"name": "A", "admin_email": "a@a.com"},
+                    headers={"X-Admin-Token": ""})
+    assert r.status_code == 503
+
+
+def test_rotate_key(client, Session):
+    key = make_tenant(client, "A")
+    r = client.post("/tenant/api-key/rotate", headers=hdr(key, "admin@A.com"))
+    assert r.status_code == 200
+    new = r.json()["api_key"]
+    assert new != key
+    assert client.get("/tickets", headers=hdr(key, "admin@A.com")).status_code == 401
+    assert client.get("/tickets", headers=hdr(new, "admin@A.com")).status_code == 200
+    with Session() as db:
+        row = db.scalars(select(m.AuditLog).where(m.AuditLog.event == "apikey.rotated")).one()
+        assert key not in row.detail and new not in row.detail
+
+
+def test_rotate_requires_admin(client):
+    key = make_tenant(client, "A")
+    r = client.post("/tenant/api-key/rotate", headers=hdr(key, "emp@x.com"))
+    assert r.status_code == 403
+    assert client.get("/tickets", headers=hdr(key, "emp@x.com")).status_code == 200  # still valid
+
+
+def test_rotate_tenant_isolation(client):
+    ka = make_tenant(client, "A")
+    kb = make_tenant(client, "B")
+    # A's key cannot rotate B's key by claiming B's admin
+    assert client.post("/tenant/api-key/rotate",
+                       headers=hdr(ka, "admin@B.com")).status_code == 403
+    assert client.get("/tickets", headers=hdr(kb, "admin@B.com")).status_code == 200
+
+
+def test_users_cannot_self_promote(client):
+    key = make_tenant(client, "A")
+    client.post("/users", json={"email": "z@x.com", "name": "Z", "is_admin": True},
+                headers={"X-API-Key": key})
+    assert client.post("/tenant/api-key/rotate", headers=hdr(key, "z@x.com")).status_code == 403
+
+
+def test_request_id_header(client):
+    r = client.get("/tickets", headers={"X-Request-ID": "abc123"})
+    assert r.headers["X-Request-ID"] == "abc123"
+    assert client.get("/tickets").headers["X-Request-ID"]
+
+
+def test_no_secrets_in_logs(client):
+    stream = []
+
+    class H(logging.Handler):
+        def emit(self, record):
+            stream.append(self.format(record))
+
+    h = H()
+    h.setFormatter(JsonFormatter())
+    h.addFilter(RedactFilter())
+    root = logging.getLogger()
+    root.addHandler(h)
+    try:
+        key = make_tenant(client, "A")
+        client.get("/tickets", headers=hdr(key, "emp@x.com"))
+        client.get("/tickets", headers=hdr("itk_badbadbad", "emp@x.com"))
+        new = client.post("/tenant/api-key/rotate",
+                          headers=hdr(key, "admin@A.com")).json()["api_key"]
+        logging.getLogger("app").error("oops X-API-Key: %s password=hunter2", new)
+    finally:
+        root.removeHandler(h)
+    out = "\n".join(stream)
+    assert stream and all(json.loads(line)["request_id"] for line in stream)
+    for secret in (key, new, "itk_badbadbad", "test-admin-token", "hunter2"):
+        assert secret not in out
+
+
+def test_redact():
+    assert "abc" not in redact("password=abc")
+    assert "itk_xyz" not in redact("key itk_xyz")

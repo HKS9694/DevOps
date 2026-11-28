@@ -34,8 +34,17 @@ def client(Session, provider):
     main.app.dependency_overrides.clear()
 
 
+ADMIN = {"X-Admin-Token": "test-admin-token"}
+
+
+@pytest.fixture(autouse=True)
+def _admin_token(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+
+
 def make_tenant(client, name):
-    r = client.post("/admin/tenants", json={"name": name})
+    r = client.post("/admin/tenants", json={"name": name, "admin_email": f"admin@{name}.com"},
+                    headers=ADMIN)
     key = r.json()["api_key"]
     h = {"X-API-Key": key}
     client.post("/users", json={"email": "boss@x.com", "name": "Boss"}, headers=h)

@@ -1,19 +1,48 @@
+import logging
+import os
+import secrets
+import uuid
 from datetime import timedelta
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
 from app.classifier import classify
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal
 from app.integrations import FakeIdentityProvider, IdentityProvider, ProviderError
+from app.logging_config import request_id_var, setup_logging
 from app.security import hash_key, new_api_key
 
 APPROVAL_TTL = timedelta(hours=24)
 
+setup_logging()
+log = logging.getLogger("app")
 app = FastAPI(title="AI Managed IT")
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    rid = request.headers.get("x-request-id", "")[:64] or uuid.uuid4().hex
+    token = request_id_var.set(rid)
+    try:
+        response = await call_next(request)
+        log.info("request", extra={"method": request.method, "path": request.url.path,
+                                   "status": response.status_code})
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        request_id_var.reset(token)
+
+
+def require_admin_token(x_admin_token: str = Header(default="")):
+    expected = os.environ.get("ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(503, "admin API not configured")
+    if not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
+        raise HTTPException(401, "invalid admin token")
 _provider: IdentityProvider = FakeIdentityProvider()
 
 
@@ -52,6 +81,8 @@ def current_user(x_user_email: str = Header(), tenant: m.Tenant = Depends(curren
 
 class TenantIn(BaseModel):
     name: str
+    admin_email: str
+    admin_name: str = "Admin"
 
 
 class UserIn(BaseModel):
@@ -68,15 +99,32 @@ class DecisionIn(BaseModel):
     approve: bool
 
 
-@app.post("/admin/tenants", status_code=201)
+@app.post("/admin/tenants", status_code=201, dependencies=[Depends(require_admin_token)])
 def create_tenant(body: TenantIn, db: Session = Depends(get_db)):
     key = new_api_key()
     t = m.Tenant(name=body.name, api_key_hash=hash_key(key))
     db.add(t)
     db.flush()
+    admin = m.User(tenant_id=t.id, email=body.admin_email.lower(), name=body.admin_name,
+                   is_admin=True)
+    db.add(admin)
+    db.flush()
     audit(db, t.id, "admin", "tenant.created", "tenant", t.id)
+    audit(db, t.id, "admin", "user.created", "user", admin.id, "is_admin=true")
     db.commit()
     return {"id": t.id, "name": t.name, "api_key": key}  # shown once
+
+
+@app.post("/tenant/api-key/rotate")
+def rotate_api_key(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    if not user.is_admin:
+        raise HTTPException(403, "tenant admin required")
+    tenant = db.get(m.Tenant, user.tenant_id)
+    key = new_api_key()
+    tenant.api_key_hash = hash_key(key)
+    audit(db, tenant.id, user.email, "apikey.rotated", "tenant", tenant.id)
+    db.commit()
+    return {"api_key": key}  # shown once; the old key is invalid immediately
 
 
 @app.post("/users", status_code=201)
@@ -183,6 +231,3 @@ def decide(action_id: int, body: DecisionIn, user: m.User = Depends(current_user
     db.commit()
     return {"status": a.status}
 
-
-def init_db_for_dev():  # tests / local quick start only; Phase 0 moves prod to Alembic
-    Base.metadata.create_all(engine)
