@@ -70,3 +70,30 @@ class AuditLog(Base):
 @event.listens_for(AuditLog, "before_delete")
 def _audit_append_only(mapper, connection, target):
     raise RuntimeError("audit_log is append-only")
+
+
+class SlackWorkspace(Base):
+    """Maps a Slack workspace (team_id) to exactly one tenant."""
+    __tablename__ = "slack_workspaces"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    team_id: Mapped[str] = mapped_column(String(32), unique=True)
+    bot_token_enc: Mapped[str] = mapped_column(Text)  # Fernet ciphertext, never plaintext
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Notification(Base):
+    """Outbox: written in the same transaction as the state change, delivered by bots."""
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"))
+    action_id: Mapped[int | None] = mapped_column(ForeignKey("action_requests.id"), nullable=True)
+    # approval_requested | waiting_approval | resolved | escalated
+    event: Mapped[str] = mapped_column(String(40))
+    # pending | delivered | failed
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
