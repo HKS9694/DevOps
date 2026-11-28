@@ -1,4 +1,5 @@
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
@@ -40,6 +41,8 @@ ADMIN = {"X-Admin-Token": "test-admin-token"}
 @pytest.fixture(autouse=True)
 def _admin_token(monkeypatch):
     monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("BOT_SERVICE_TOKEN", "test-bot-token")
+    monkeypatch.setenv("SLACK_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 
 def make_tenant(client, name):
@@ -55,3 +58,22 @@ def make_tenant(client, name):
 
 def hdr(key, email):
     return {"X-API-Key": key, "X-User-Email": email}
+
+
+BOT = {"X-Bot-Token": "test-bot-token"}
+
+
+def register_workspace(client, tenant_id, team_id, token="xoxb-secret"):
+    r = client.post("/admin/slack-workspaces", headers=ADMIN,
+                    json={"tenant_id": tenant_id, "team_id": team_id, "bot_token": token})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def tenant_id_of(Session, name):
+    from sqlalchemy import select
+
+    from app import models as m
+    with Session() as db:
+        return db.scalar(select(m.Tenant.id).join(m.User, m.User.tenant_id == m.Tenant.id)
+                         .where(m.User.email == f"admin@{name}.com".lower()))

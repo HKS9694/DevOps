@@ -1,6 +1,4 @@
 import logging
-import os
-import secrets
 import uuid
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -9,10 +7,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import crypto, services
 from app import models as m
-from app import services
-from app.db import SessionLocal
-from app.integrations import FakeIdentityProvider, IdentityProvider
+from app.bot_api import router as bot_router
+from app.deps import get_db, get_provider, require_admin_token
+from app.integrations import IdentityProvider
 from app.logging_config import request_id_var, setup_logging
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
@@ -20,6 +19,7 @@ from app.services import ServiceError, audit
 setup_logging()
 log = logging.getLogger("app")
 app = FastAPI(title="AI Managed IT")
+app.include_router(bot_router)
 
 
 @app.middleware("http")
@@ -39,27 +39,6 @@ async def request_context(request: Request, call_next):
 @app.exception_handler(ServiceError)
 async def service_error_handler(request: Request, exc: ServiceError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
-
-
-def require_admin_token(x_admin_token: str = Header(default="")):
-    expected = os.environ.get("ADMIN_TOKEN", "")
-    if not expected:
-        raise HTTPException(503, "admin API not configured")
-    if not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
-        raise HTTPException(401, "invalid admin token")
-_provider: IdentityProvider = FakeIdentityProvider()
-
-
-def get_provider() -> IdentityProvider:
-    return _provider
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 def current_tenant(x_api_key: str = Header(), db: Session = Depends(get_db)) -> m.Tenant:
@@ -112,6 +91,31 @@ def create_tenant(body: TenantIn, db: Session = Depends(get_db)):
     audit(db, t.id, "admin", "user.created", "user", admin.id, "is_admin=true")
     db.commit()
     return {"id": t.id, "name": t.name, "api_key": key}  # shown once
+
+
+class WorkspaceIn(BaseModel):
+    tenant_id: int
+    team_id: str
+    bot_token: str
+
+
+@app.post("/admin/slack-workspaces", status_code=201, dependencies=[Depends(require_admin_token)])
+def register_slack_workspace(body: WorkspaceIn, db: Session = Depends(get_db)):
+    if not db.get(m.Tenant, body.tenant_id):
+        raise HTTPException(404, "tenant not found")
+    if db.scalar(select(m.SlackWorkspace).where(m.SlackWorkspace.team_id == body.team_id)):
+        raise HTTPException(409, "workspace already registered")
+    try:
+        enc = crypto.encrypt(body.bot_token)
+    except crypto.CryptoError:
+        raise HTTPException(503, "encryption not configured") from None
+    ws = m.SlackWorkspace(tenant_id=body.tenant_id, team_id=body.team_id, bot_token_enc=enc)
+    db.add(ws)
+    db.flush()
+    audit(db, body.tenant_id, "admin", "slack_workspace.registered", "slack_workspace", ws.id,
+          f"team_id={body.team_id}")
+    db.commit()
+    return {"id": ws.id, "tenant_id": ws.tenant_id, "team_id": ws.team_id}
 
 
 @app.post("/tenant/api-key/rotate")

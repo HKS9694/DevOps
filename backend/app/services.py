@@ -28,6 +28,13 @@ def audit(db: Session, tenant_id, actor, event, entity, entity_id=None, detail="
                       entity_id=entity_id, detail=detail))
 
 
+def notify(db: Session, tenant_id: int, user_id: int, ticket_id: int, event: str,
+           action_id: int | None = None) -> None:
+    """Queue a bot notification (outbox). Same transaction as the state change."""
+    db.add(m.Notification(tenant_id=tenant_id, user_id=user_id, ticket_id=ticket_id,
+                          action_id=action_id, event=event))
+
+
 def ticket_out(t: m.Ticket) -> dict:
     return {"id": t.id, "category": t.category, "status": t.status, "text": t.text}
 
@@ -56,6 +63,7 @@ def create_ticket(db: Session, user: m.User, text: str) -> dict:
             out["approval_action_id"] = a.id
             audit(db, user.tenant_id, "system", "action.requested", "action", a.id,
                   f"approver_id={a.approver_id}")
+            notify(db, user.tenant_id, a.approver_id, t.id, "approval_requested", a.id)
     elif category == "access_request":
         t.status = "escalated"
         audit(db, user.tenant_id, "system", "ticket.escalated", "ticket", t.id,
@@ -89,12 +97,14 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         a.status = "expired"
         ticket.status = "escalated"
         audit(db, a.tenant_id, "system", "action.expired", "action", a.id)
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
         db.commit()
         raise ServiceError(410, "approval expired")
     if not approve:
         a.status = "rejected"
         ticket.status = "escalated"
         audit(db, a.tenant_id, user.email, "action.rejected", "action", a.id)
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
         db.commit()
         return {"status": a.status}
     audit(db, a.tenant_id, user.email, "action.approved", "action", a.id)
@@ -103,8 +113,10 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         provider.send_reset_link(target.email)
         a.status, ticket.status = "done", "resolved"
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, "reset link sent")
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id)
     except ProviderError:
         a.status, ticket.status = "failed", "escalated"
         audit(db, a.tenant_id, "system", "action.failed", "action", a.id, "provider error")
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
     db.commit()
     return {"status": a.status}

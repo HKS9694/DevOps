@@ -90,7 +90,7 @@ class Notification(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"))
     action_id: Mapped[int | None] = mapped_column(ForeignKey("action_requests.id"), nullable=True)
-    # approval_requested | waiting_approval | resolved | escalated
+    # approval_requested (to approver) | resolved | escalated (to requester)
     event: Mapped[str] = mapped_column(String(40))
     # pending | delivered | failed
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
