@@ -10,3 +10,10 @@
 8. `POST /actions/{id}/decision`: only the named approver; requester/target can never approve; expired -> 410 and escalate.
 9. On approval the `IdentityProvider` sends a provider-hosted reset link (never a password). Provider error -> action `failed`, ticket `escalated`.
 10. Every state change writes an `AuditLog` row in the same transaction; the table is append-only (ORM blocks update/delete). Logs are JSON with a request ID and secrets are redacted.
+
+## Phase 1-2 additions
+11. `app/services.py` holds all business rules; REST routes and the `/bot/*` API are thin wrappers.
+12. Chat bots authenticate with `BOT_SERVICE_TOKEN`; the tenant comes from the `slack_workspaces` mapping, never from the request. Bot messages are delivered from the `notifications` outbox (written in the same transaction as the state change).
+13. Identity providers sit behind `IdentityProvider`. The provider for an approval is built per tenant from its encrypted `identity_integrations` row (`provider_factory.py`); there is no fake fallback, so an unconfigured tenant fails closed.
+14. `M365Provider` (`m365.py`) talks to Microsoft Graph with app-only credentials. Password resets point the user to SSPR; no password is ever set.
+15. Risky actions: password reset (from a ticket) and group add/remove, account disable/enable (from `POST /actions`, tenant admin only) all create an `ActionRequest` with a named approver (target's manager or a tenant admin; never the requester or target), a 24h expiry and an audit trail.

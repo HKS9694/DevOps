@@ -19,3 +19,8 @@ The tenant API key is returned once. A tenant admin can rotate it via `POST /ten
 cd bots/slack && pip install -r requirements.txt && pytest -q && ruff check .
 ```
 Setup, scopes and security notes: `docs/slack-setup.md`.
+
+## Microsoft 365 (Phase 2)
+Register a customer's Entra app with `PUT /admin/tenants/{id}/integrations/m365`. Tenant admins request group
+changes and account disable/enable with `POST /actions`; each needs approval. Setup, permissions and limits:
+`docs/m365-permissions.md`.

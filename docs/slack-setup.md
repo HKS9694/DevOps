@@ -30,13 +30,13 @@ settings:
 Scopes are the minimum for: reading the user's own email (identity), DMing people, receiving DMs and `/it`.
 
 ## 2. Configure and run
-1. Backend: set `ADMIN_TOKEN`, `BOT_SERVICE_TOKEN`, `SLACK_TOKEN_ENCRYPTION_KEY`; run `alembic upgrade head`.
+1. Backend: set `ADMIN_TOKEN`, `BOT_SERVICE_TOKEN`, `ENCRYPTION_KEY` (or the legacy `SLACK_TOKEN_ENCRYPTION_KEY`); run `alembic upgrade head`.
 2. Create a tenant and its users (`POST /admin/tenants`, `POST /users` with the tenant API key). Every
    employee's Slack email must match their user email; set `manager_email` so approvals have an approver.
 3. Install the app to the workspace and copy the Bot User OAuth Token (`xoxb-...`) and the signing secret.
 4. Register the workspace (token is encrypted before storage):
    `POST /admin/slack-workspaces` with header `X-Admin-Token` and `{"tenant_id", "team_id", "bot_token"}`.
-5. Bot: set `BACKEND_URL`, `BOT_SERVICE_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TOKEN_ENCRYPTION_KEY`
+5. Bot: set `BACKEND_URL`, `BOT_SERVICE_TOKEN`, `SLACK_SIGNING_SECRET` and the same encryption key as the backend,
    and run `python -m it_slack_bot.main` from `bots/slack`.
    Local dev: also set `SLACK_APP_TOKEN` (Socket Mode; no public URL).
 
