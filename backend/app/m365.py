@@ -16,20 +16,17 @@ from dataclasses import dataclass, field
 import httpx
 
 from app.integrations import Group, ProviderError, ResetInstructions
+from app.provider_http import HttpProvider, check_email, safe_code
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 LOGIN = "https://login.microsoftonline.com"
 SCOPE = "https://graph.microsoft.com/.default"
 DEFAULT_SSPR_URL = "https://aka.ms/sspr"
 
-MAX_RETRIES = 2
-MAX_RETRY_WAIT = 20.0  # seconds; longer Retry-After values fail fast instead of blocking a request
 MAX_PAGES = 10
 
 _GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$")
-_EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,255}$")  # excludes ' / ? # etc.
-_SAFE_CODE = re.compile(r"[^A-Za-z0-9_]")
 
 
 @dataclass(frozen=True)
@@ -56,25 +53,18 @@ def _check_guid(value: str, what: str) -> str:
     return value
 
 
-def _check_email(value: str) -> str:
-    if not isinstance(value, str) or not _EMAIL.match(value):
-        raise ProviderError("invalid_email")
-    return value
 
-
-class M365Provider:
+class M365Provider(HttpProvider):
     def __init__(self, config: M365Config, client: httpx.Client | None = None,
                  sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic):
         config.validate()
+        super().__init__(client, sleep, clock)
         self._cfg = config
-        self._client = client or httpx.Client(timeout=10.0)
-        self._sleep = sleep
-        self._clock = clock
         self._token: str | None = None
         self._token_expires = 0.0
 
-    # ---- transport -------------------------------------------------------------------------
+    # ---- auth / error hooks ----------------------------------------------------------------
     def _fetch_token(self) -> str:
         try:
             r = self._client.post(
@@ -95,59 +85,23 @@ class M365Provider:
             raise ProviderError("auth_failed") from None
         return self._token
 
-    def _bearer(self) -> str:
+    def _bearer(self, scope: str | None = None) -> str:
         if self._token and self._clock() < self._token_expires:
             return self._token
         return self._fetch_token()
 
-    @staticmethod
-    def _error_code(r: httpx.Response) -> str:
+    def _drop_token(self, scope: str | None = None) -> None:
+        self._token = None
+
+    def _error_code(self, r: httpx.Response) -> str:
         try:
-            code = str(r.json().get("error", {}).get("code", ""))
+            return safe_code(r.json().get("error", {}).get("code", ""))
         except (ValueError, AttributeError):
-            code = ""
-        return _SAFE_CODE.sub("", code)[:60]
-
-    @staticmethod
-    def _retry_after(r: httpx.Response, attempt: int) -> float:
-        try:
-            return max(0.0, float(r.headers.get("Retry-After", "")))
-        except ValueError:
-            return float(2 ** attempt)  # 1s, 2s
-
-    def _request(self, method: str, url: str, *, ok: tuple[int, ...] = (200, 204),
-                 allow: tuple[int, ...] = (), **kw) -> httpx.Response:
-        """Calls Graph. Returns the response for ok/allow statuses, else raises ProviderError."""
-        refreshed = False
-        attempt = 0
-        while True:
-            headers = {"Authorization": f"Bearer {self._bearer()}"}
-            try:
-                r = self._client.request(method, url, headers=headers, **kw)
-            except httpx.TimeoutException:
-                raise ProviderError("timeout") from None
-            except httpx.HTTPError:
-                raise ProviderError("unreachable") from None
-            if r.status_code in ok or r.status_code in allow:
-                return r
-            if r.status_code == 401 and not refreshed:  # token expired/revoked early
-                refreshed, self._token = True, None
-                continue
-            if r.status_code in (429, 503) and attempt < MAX_RETRIES:
-                wait = self._retry_after(r, attempt)
-                if wait > MAX_RETRY_WAIT:
-                    raise ProviderError("throttled")
-                self._sleep(wait)
-                attempt += 1
-                continue
-            if r.status_code in (429, 503):
-                raise ProviderError("throttled")
-            code = self._error_code(r)
-            raise ProviderError(f"graph_{r.status_code}" + (f":{code}" if code else ""))
+            return ""
 
     # ---- helpers ---------------------------------------------------------------------------
     def _resolve_user(self, email: str) -> dict:
-        email = _check_email(email)
+        email = check_email(email)
         r = self._request("GET", f"{GRAPH}/users", params={
             "$filter": f"userPrincipalName eq '{email}' or mail eq '{email}'",
             "$select": "id,accountEnabled,userPrincipalName"})

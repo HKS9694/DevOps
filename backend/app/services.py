@@ -41,7 +41,8 @@ def notify(db: Session, tenant_id: int, user_id: int, ticket_id: int, event: str
 GROUP_ACTIONS = ("add_to_group", "remove_from_group")
 ACCOUNT_ACTIONS = ("disable_account", "enable_account")
 ADMIN_ACTIONS = GROUP_ACTIONS + ACCOUNT_ACTIONS  # created via POST /actions by a tenant admin
-_GUID = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+# Coarse input filter only; each provider validates its own group-reference format strictly.
+_GROUP_REF = re.compile(r"^[A-Za-z0-9._@+\-]{1,256}$")
 
 
 def provider_service_error(e: ProviderError) -> ServiceError:
@@ -189,13 +190,14 @@ def create_admin_action(db: Session, admin: m.User, action_type: str, target_ema
     params = None
     group_name = None
     if action_type in GROUP_ACTIONS:
-        if not group_id or not _GUID.match(group_id):
-            raise ServiceError(422, "group_id must be a GUID")
-        try:  # read-only lookup: validates the group exists and gives a display name
-            group_name = provider_for(db, admin.tenant_id).get_group(group_id).name
+        if not group_id or not _GROUP_REF.match(group_id):
+            raise ServiceError(422, "group_id is missing or has invalid characters")
+        try:  # read-only lookup: validates the group exists and gives its canonical id + name
+            group = provider_for(db, admin.tenant_id).get_group(group_id)
         except ProviderError as e:
             raise provider_service_error(e) from None
-        params = json.dumps({"group_id": group_id, "group_name": group_name[:200]})
+        group_name = group.name
+        params = json.dumps({"group_id": group.id, "group_name": group.name[:200]})
     elif action_type == "disable_account":
         if target.is_admin or target.id == admin.id:
             raise _deny(db, admin, 422, "cannot disable an admin or your own account; "

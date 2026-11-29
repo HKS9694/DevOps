@@ -197,10 +197,24 @@ def test_cannot_disable_admin_or_self(client, Session):
 
 
 # ---- validation / provider problems
-@pytest.mark.parametrize("bad", ["../users", "not-a-guid", "cccccccc-0000-0000-0000-000000000001/x"])
-def test_bad_group_id_rejected(client, bad):
+@pytest.mark.parametrize("bad", ["../users", "cccccccc-0000-0000-0000-000000000001/x",
+                                 "a b", "x?y=1"])
+def test_group_id_with_unsafe_characters_rejected_before_provider(client, bad):
     key = make_tenant(client, "A")
     assert req(client, key, group=bad).status_code == 422
+
+
+def test_unknown_group_reference_is_not_found(client):
+    key = make_tenant(client, "A")
+    assert req(client, key, group="not-a-known-group").status_code == 404
+
+
+def test_real_m365_rejects_non_guid_group(real, Session, graph):
+    key, _ = register(real, Session)
+    assert real.post("/actions", json={"action_type": "add_to_group",
+                                       "target_email": "emp@x.com", "group_id": "not-a-guid"},
+                     headers=adm(key)).status_code == 422
+    assert graph.graph_requests() == []  # rejected before any Graph call
 
 
 def test_group_required_and_unsupported_types(client):
