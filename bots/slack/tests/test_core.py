@@ -248,3 +248,20 @@ def test_names_cannot_inject_slack_mentions_or_links(env):
     text = gw.posts[0][1]
     assert "<!channel>" not in text and "<https://evil" not in text
     assert "&lt;!channel&gt;" in text and "A&amp;B" in text
+
+
+def test_manually_resolved_ticket_notification(env):
+    bot, be, gw = env
+    be.pending = [note(id=9, event="ticket_resolved", recipient_email="emp@x.com",
+                       action_id=None, ticket_id=12)]
+    assert bot.deliver_notifications() == 1
+    channel, text, blocks = gw.posts[0]
+    assert channel == "U_EMP" and "Ticket #12 has been resolved by the IT team" in text
+    assert blocks is None and "human" not in text and "password" not in text
+
+
+def test_unknown_future_events_do_not_claim_a_resolution(env):
+    bot, be, gw = env
+    be.pending = [note(id=10, event="something_new", recipient_email="emp@x.com", action_id=None)]
+    bot.deliver_notifications()
+    assert "resolved" not in gw.posts[0][1]

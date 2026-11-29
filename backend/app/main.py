@@ -4,16 +4,17 @@ import uuid
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import crypto, services
+from app import crypto, qa, services
 from app import models as m
 from app.ai import TicketAI
 from app.bot_api import router as bot_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
+from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
@@ -186,6 +187,67 @@ def create_ticket(body: TicketIn, user: m.User = Depends(current_user),
 @app.get("/tickets")
 def list_tickets(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
     return services.list_tickets(db, user)
+
+
+class ResolveIn(BaseModel):
+    resolution_note: str | None = None
+
+
+@app.post("/tickets/{ticket_id}/resolve")
+def resolve_ticket(ticket_id: int, body: ResolveIn, user: m.User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    return services.resolve_ticket(db, user, ticket_id, body.resolution_note)
+
+
+@app.get("/qa/summary")
+def qa_summary(month: str | None = None, user: m.User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    """Monthly advisory quality report for the caller's own tenant (tenant admins only)."""
+    if not user.is_admin:
+        raise HTTPException(403, "tenant admin required")
+    try:
+        year, mo = qa.parse_month(month)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    return qa.monthly_summary(db, user.tenant_id, year, mo)
+
+
+@app.post("/admin/qa/run", dependencies=[Depends(require_admin_token)])
+def run_qa(limit: int = 100, db: Session = Depends(get_db), ai: TicketAI | None = Depends(get_ai)):
+    """Scores resolved tickets that have no score yet (also runnable as `python -m app.jobs`)."""
+    return qa.score_unscored(db, ai, max(1, min(limit, 500)))
+
+
+@app.get("/admin/llm-usage", dependencies=[Depends(require_admin_token)])
+def llm_usage(month: str | None = None, db: Session = Depends(get_db)):
+    """Internal cost visibility: LLM calls and tokens per tenant for a month."""
+    try:
+        year, mo = qa.parse_month(month)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    start, end = month_bounds(year, mo)
+    rows = db.execute(
+        select(m.LLMUsage.tenant_id, m.Tenant.name, m.LLMUsage.purpose, m.LLMUsage.outcome,
+               func.count(), func.sum(m.LLMUsage.input_tokens), func.sum(m.LLMUsage.output_tokens),
+               func.sum(m.LLMUsage.cost_usd_micros))
+        .join(m.Tenant, m.Tenant.id == m.LLMUsage.tenant_id)
+        .where(m.LLMUsage.created_at >= start, m.LLMUsage.created_at < end)
+        .group_by(m.LLMUsage.tenant_id, m.Tenant.name, m.LLMUsage.purpose, m.LLMUsage.outcome)
+        .order_by(m.LLMUsage.tenant_id)).all()
+    tenants: dict[int, dict] = {}
+    for tid, name, purpose, outcome, calls, tin, tout, cost in rows:
+        t = tenants.setdefault(tid, {"tenant_id": tid, "tenant": name, "calls": 0,
+                                     "input_tokens": 0, "output_tokens": 0,
+                                     "cost_estimate_usd_micros": None, "by_purpose": {},
+                                     "by_outcome": {}})
+        t["calls"] += calls
+        t["input_tokens"] += tin or 0
+        t["output_tokens"] += tout or 0
+        if cost is not None:
+            t["cost_estimate_usd_micros"] = (t["cost_estimate_usd_micros"] or 0) + cost
+        t["by_purpose"][purpose] = t["by_purpose"].get(purpose, 0) + calls
+        t["by_outcome"][outcome] = t["by_outcome"].get(outcome, 0) + calls
+    return {"month": f"{year:04d}-{mo:02d}", "tenants": list(tenants.values())}
 
 
 @app.post("/actions", status_code=201)

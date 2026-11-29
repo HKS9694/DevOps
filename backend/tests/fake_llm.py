@@ -28,3 +28,7 @@ class FakeLLM:
     @property
     def prompts(self) -> str:
         return "\n".join(c["system"] + "\n" + c["user"] for c in self.calls)
+
+
+def qa_good(correctness="correct", tone=5, rationale="The note addresses the request."):
+    return {"correctness": correctness, "tone_score": tone, "rationale": rationale}

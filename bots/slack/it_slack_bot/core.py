@@ -192,4 +192,6 @@ class Bot:
             else:
                 text += " Use your company's self-service password reset page."
             return text + " No password is ever sent in chat.", None
+        if n["event"] == "ticket_resolved":
+            return f"Ticket #{n['ticket_id']} has been resolved by the IT team.", None
         return f"Ticket #{n['ticket_id']} has been passed to a human on the IT team.", None

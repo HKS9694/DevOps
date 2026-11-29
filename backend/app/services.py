@@ -172,6 +172,7 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         provider = provider_for(db, a.tenant_id)
         detail = _execute(provider, a, target)
         a.status, ticket.status = "done", "resolved"
+        ticket.resolved_at = m.now()
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, a.action_type)
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id, detail)
     except ProviderError as e:
@@ -273,3 +274,26 @@ def list_identity_groups(db: Session, admin: m.User, email: str,
     except ProviderError as e:
         raise provider_service_error(e) from None
     return [{"id": g.id, "name": g.name} for g in groups]
+
+
+def resolve_ticket(db: Session, admin: m.User, ticket_id: int, note: str | None) -> dict:
+    """A tenant admin closes an open or escalated ticket, optionally with a resolution note."""
+    if not admin.is_admin:
+        raise ServiceError(403, "tenant admin required")
+    t = db.scalar(select(m.Ticket).where(m.Ticket.id == ticket_id,
+                                         m.Ticket.tenant_id == admin.tenant_id))
+    if not t:
+        raise ServiceError(404, "ticket not found")
+    if t.status not in ("open", "escalated"):
+        raise ServiceError(409, f"ticket is {t.status}; only open or escalated tickets can be "
+                                "resolved manually")
+    raw = note.strip() if note and note.strip() else None
+    clean = redact_secrets(raw)[:2000] if raw else None
+    t.status, t.resolved_at, t.resolution_note = "resolved", m.now(), clean
+    audit(db, admin.tenant_id, admin.email, "ticket.resolved", "ticket", t.id,
+          "manual note=yes" if clean else "manual note=no")
+    if raw and redact_secrets(raw) != raw:  # signal only; the content is never recorded
+        audit(db, admin.tenant_id, "system", "ticket.secret_redacted", "ticket", t.id)
+    notify(db, admin.tenant_id, t.requester_id, t.id, "ticket_resolved")
+    db.commit()
+    return ticket_out(t)
