@@ -180,3 +180,71 @@ def test_ack_failure_does_not_crash(env):
         raise BackendUnavailable("x")
     be.ack = boom
     assert bot.deliver_notifications() == 0
+
+
+# ---- rendering per action type (Phase 2)
+@pytest.mark.parametrize("kind,expected", [
+    ("add_to_group", "add *Emp* to the group *Finance*"),
+    ("remove_from_group", "remove *Emp* from the group *Finance*"),
+    ("disable_account", "DISABLE the account of *Emp*"),
+    ("enable_account", "re-enable the account of *Emp*"),
+    ("password_reset", "password reset"),
+])
+def test_approval_wording_per_action_type(env, kind, expected):
+    bot, be, gw = env
+    be.pending = [note(action_type=kind, target_name="Emp", group_name="Finance",
+                       requester_name="Admin")]
+    bot.deliver_notifications()
+    text, blocks = gw.posts[0][1], gw.posts[0][2]
+    assert expected in text
+    assert {e["value"] for e in blocks[1]["elements"]} == {"3"}  # buttons always present
+
+
+def test_old_notifications_without_action_type_still_render_as_reset(env):
+    bot, be, gw = env
+    be.pending = [note()]  # no action_type field
+    bot.deliver_notifications()
+    assert "password reset" in gw.posts[0][1]
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("add_to_group", "*Emp* was added".replace("*", "")),
+    ("remove_from_group", "was removed from"),
+    ("disable_account", "is disabled"),
+    ("enable_account", "is enabled"),
+])
+def test_resolved_wording_per_action_type(env, kind, expected):
+    bot, be, gw = env
+    be.pending = [note(event="resolved", recipient_email="emp@x.com", action_type=kind,
+                       target_name="Emp", group_name="Finance")]
+    bot.deliver_notifications()
+    assert expected in gw.posts[0][1] and gw.posts[0][2] is None
+
+
+def test_reset_resolved_shows_sspr_link_and_no_password(env):
+    bot, be, gw = env
+    be.pending = [note(event="resolved", recipient_email="emp@x.com",
+                       action_type="password_reset", detail="https://aka.ms/sspr")]
+    bot.deliver_notifications()
+    text = gw.posts[0][1]
+    assert "<https://aka.ms/sspr|reset your password>" in text
+    assert "No password is ever sent in chat" in text
+
+
+@pytest.mark.parametrize("detail", [None, "", "javascript:alert(1)", "http://insecure.example"])
+def test_reset_resolved_ignores_non_https_detail(env, detail):
+    bot, be, gw = env
+    be.pending = [note(event="resolved", recipient_email="emp@x.com",
+                       action_type="password_reset", detail=detail)]
+    bot.deliver_notifications()
+    assert "<" not in gw.posts[0][1] and "self-service" in gw.posts[0][1]
+
+
+def test_names_cannot_inject_slack_mentions_or_links(env):
+    bot, be, gw = env
+    be.pending = [note(action_type="add_to_group", target_name="<!channel> Emp",
+                       group_name="<https://evil.example|click>", requester_name="A&B")]
+    bot.deliver_notifications()
+    text = gw.posts[0][1]
+    assert "<!channel>" not in text and "<https://evil" not in text
+    assert "&lt;!channel&gt;" in text and "A&amp;B" in text

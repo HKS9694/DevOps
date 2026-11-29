@@ -21,6 +21,15 @@ class WorkspaceNotRegistered(Exception):
     pass
 
 
+def esc(text: str) -> str:
+    """Escapes Slack control characters so names/groups can't inject mentions or links."""
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def esc_url(url: str) -> str:
+    return esc(url).replace("|", "%7C")
+
+
 def approval_blocks(text: str, action_id: int) -> list:
     return [
         {"type": "section", "text": {"type": "mrkdwn", "text": text}},
@@ -144,11 +153,43 @@ class Bot:
 
     @staticmethod
     def _render(n: dict) -> tuple[str, list | None]:
+        kind = n.get("action_type") or "password_reset"
+        who = esc(n.get("target_name") or "the user")
+        group = esc(n.get("group_name") or "the group")
         if n["event"] == "approval_requested":
-            text = (f"*{n['requester_name']}* is asking for a password reset (ticket "
-                    f"#{n['ticket_id']}). Approving sends them a reset link; no password is shared.")
-            return text, approval_blocks(text, n["action_id"])
+            asker = esc(n.get("requester_name") or "Someone")
+            ask = {
+                "password_reset": f"*{asker}* is asking for a password reset (ticket "
+                                  f"#{n['ticket_id']}). Approving points them to the self-service "
+                                  "reset page; no password is shared.",
+                "add_to_group": f"*{asker}* asks to add *{who}* to the group *{group}* "
+                                f"(ticket #{n['ticket_id']}).",
+                "remove_from_group": f"*{asker}* asks to remove *{who}* from the group "
+                                     f"*{group}* (ticket #{n['ticket_id']}).",
+                "disable_account": f"*{asker}* asks to DISABLE the account of *{who}* "
+                                   f"(ticket #{n['ticket_id']}). They will not be able to sign in.",
+                "enable_account": f"*{asker}* asks to re-enable the account of *{who}* "
+                                  f"(ticket #{n['ticket_id']}).",
+            }.get(kind, f"*{asker}* requests an IT change (ticket #{n['ticket_id']}).")
+            return ask, approval_blocks(ask, n["action_id"])
         if n["event"] == "resolved":
-            return (f"Ticket #{n['ticket_id']}: your password reset was approved. A reset link "
-                    "has been sent through your sign-in provider."), None
+            tid = n["ticket_id"]
+            done = {
+                "add_to_group": f"Ticket #{tid}: approved and done. {who} was added to *{group}*.",
+                "remove_from_group": f"Ticket #{tid}: approved and done. {who} was removed from "
+                                     f"*{group}*.",
+                "disable_account": f"Ticket #{tid}: approved and done. The account of {who} "
+                                   "is disabled.",
+                "enable_account": f"Ticket #{tid}: approved and done. The account of {who} "
+                                  "is enabled.",
+            }.get(kind)
+            if done:
+                return done, None
+            text = f"Ticket #{tid}: your password reset was approved."
+            url = n.get("detail") or ""
+            if url.startswith("https://"):
+                text += f" Complete it yourself here: <{esc_url(url)}|reset your password>."
+            else:
+                text += " Use your company's self-service password reset page."
+            return text + " No password is ever sent in chat.", None
         return f"Ticket #{n['ticket_id']} has been passed to a human on the IT team.", None
