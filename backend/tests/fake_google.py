@@ -48,6 +48,8 @@ class FakeGoogle:
         self.requests: list[httpx.Request] = []
         self.issued: list[set[str]] = []        # scope sets of tokens issued
         self.tokens: dict[str, set[str]] = {}
+        self.allowed_subjects = {ADMIN}
+        self.subjects: list[str] = []
         self.granted = set(ALL_SCOPES)          # scopes the customer authorized in Admin console
         self.token_error: tuple[int, str] | None = None
         self.expires_in = 3600
@@ -87,7 +89,9 @@ class FakeGoogle:
         _KEY.public_key().verify(_unb64(sig), f"{head}.{claims}".encode(),
                                  padding.PKCS1v15(), hashes.SHA256())  # raises if invalid
         c = json.loads(_unb64(claims))
-        assert c["iss"] == SA and c["sub"] == ADMIN and c["aud"] == TOKEN_URL
+        assert c["iss"] == SA and c["aud"] == TOKEN_URL
+        assert c["sub"] in self.allowed_subjects
+        self.subjects.append(c["sub"])
         assert c["exp"] > c["iat"] and abs(c["iat"] - time.time()) < 60
         scopes = set(c["scope"].split())
         if self.token_error:
