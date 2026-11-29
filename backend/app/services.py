@@ -111,7 +111,7 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     target = db.get(m.User, a.target_user_id)
     try:
         provider = provider_for(db, a.tenant_id)
-        provider.send_reset_link(target.email)
+        provider.begin_password_reset(target.email)
         a.status, ticket.status = "done", "resolved"
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, "reset link sent")
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id)
