@@ -1,4 +1,4 @@
-"""Symmetric encryption for integration credentials (Slack bot tokens, later M365/Google).
+"""Symmetric encryption for integration credentials (Slack bot tokens, M365/Google config).
 
 The key comes only from the environment. Errors never include key or plaintext material.
 """
@@ -12,7 +12,8 @@ class CryptoError(Exception):
 
 
 def _fernet() -> Fernet:
-    key = os.environ.get("SLACK_TOKEN_ENCRYPTION_KEY", "")
+    # ENCRYPTION_KEY is preferred; the old Slack-specific name remains a fallback.
+    key = os.environ.get("ENCRYPTION_KEY") or os.environ.get("SLACK_TOKEN_ENCRYPTION_KEY", "")
     if not key:
         raise CryptoError("encryption key is not configured")
     try:

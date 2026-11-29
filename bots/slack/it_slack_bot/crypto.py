@@ -9,7 +9,8 @@ class CryptoError(Exception):
 
 
 def decrypt(ciphertext: str) -> str:
-    key = os.environ.get("SLACK_TOKEN_ENCRYPTION_KEY", "")
+    # Same precedence as the backend: ENCRYPTION_KEY, then the older Slack-specific name.
+    key = os.environ.get("ENCRYPTION_KEY") or os.environ.get("SLACK_TOKEN_ENCRYPTION_KEY", "")
     if not key:
         raise CryptoError("encryption key is not configured")
     try:

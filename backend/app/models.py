@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, event
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -50,6 +50,8 @@ class ActionRequest(Base):
     approver_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # pending | rejected | expired | done | failed
     status: Mapped[str] = mapped_column(String(30))
+    # non-secret JSON parameters, e.g. {"group_id": "...", "group_name": "..."}
+    params: Mapped[str | None] = mapped_column(Text, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -94,6 +96,18 @@ class Notification(Base):
     event: Mapped[str] = mapped_column(String(40))
     # pending | delivered | failed
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)  # non-secret text
     attempts: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IdentityIntegration(Base):
+    """Per-tenant credentials for an identity provider (m365 now, google later)."""
+    __tablename__ = "identity_integrations"
+    __table_args__ = (UniqueConstraint("tenant_id", "provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    config_enc: Mapped[str] = mapped_column(Text)  # Fernet-encrypted JSON, incl. client secret
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
