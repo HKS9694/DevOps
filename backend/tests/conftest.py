@@ -30,7 +30,7 @@ def client(Session, provider):
             db.close()
 
     main.app.dependency_overrides[main.get_db] = _db
-    main.app.dependency_overrides[main.get_provider] = lambda: provider
+    main.app.dependency_overrides[main.get_provider_factory] = lambda: (lambda db, tid: provider)
     yield TestClient(main.app)
     main.app.dependency_overrides.clear()
 

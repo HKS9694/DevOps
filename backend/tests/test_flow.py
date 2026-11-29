@@ -60,7 +60,8 @@ def test_reject_escalates(client, provider):
 
 def test_provider_failure_marks_failed_and_escalates(client, Session):
     from app import main
-    main.app.dependency_overrides[main.get_provider] = lambda: FakeIdentityProvider(fail=True)
+    main.app.dependency_overrides[main.get_provider_factory] = (
+        lambda: (lambda db, tid: FakeIdentityProvider(fail=True)))
     key = make_tenant(client, "A")
     t = reset_ticket(client, key)
     r = client.post(f"/actions/{t['approval_action_id']}/decision", json={"approve": True},
@@ -112,3 +113,17 @@ def test_audit_written_and_append_only(client, Session):
         row.detail = "tamper"
         with pytest.raises(RuntimeError):
             db.commit()
+
+
+def test_no_integration_configured_fails_closed(client, Session):
+    from app import main
+    del main.app.dependency_overrides[main.get_provider_factory]  # use the real default
+    key = make_tenant(client, "A")
+    t = reset_ticket(client, key)
+    r = client.post(f"/actions/{t['approval_action_id']}/decision", json={"approve": True},
+                    headers=hdr(key, "boss@x.com"))
+    assert r.json()["status"] == "failed"  # never "done" without a real provider
+    assert client.get("/tickets", headers=hdr(key, "emp@x.com")).json()[0]["status"] == "escalated"
+    with Session() as db:
+        row = db.scalars(select(m.AuditLog).where(m.AuditLog.event == "action.failed")).one()
+        assert "no_integration" in row.detail

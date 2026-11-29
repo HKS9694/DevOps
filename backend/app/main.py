@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 from app import crypto, services
 from app import models as m
 from app.bot_api import router as bot_router
-from app.deps import get_db, get_provider, require_admin_token
-from app.integrations import IdentityProvider
+from app.deps import get_db, get_provider_factory, require_admin_token
+from app.integrations import ProviderFactory
 from app.logging_config import request_id_var, setup_logging
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
@@ -162,5 +162,5 @@ def list_tickets(user: m.User = Depends(current_user), db: Session = Depends(get
 
 @app.post("/actions/{action_id}/decision")
 def decide(action_id: int, body: DecisionIn, user: m.User = Depends(current_user),
-           db: Session = Depends(get_db), provider: IdentityProvider = Depends(get_provider)):
-    return services.decide_action(db, user, action_id, body.approve, provider)
+           db: Session = Depends(get_db), provider_for: ProviderFactory = Depends(get_provider_factory)):
+    return services.decide_action(db, user, action_id, body.approve, provider_for)

@@ -113,7 +113,8 @@ def test_reject_and_provider_failure_notify_requester(client, Session):
     ev = [n["event"] for n in client.get("/bot/notifications", headers=BOT).json()]
     assert "escalated" in ev
 
-    main.app.dependency_overrides[main.get_provider] = lambda: FakeIdentityProvider(fail=True)
+    main.app.dependency_overrides[main.get_provider_factory] = (
+        lambda: (lambda db, tid: FakeIdentityProvider(fail=True)))
     t2 = bot_reset_ticket(client)
     r = client.post(f"/bot/actions/{t2['approval_action_id']}/decision", headers=BOT,
                     json={**who("T_A", "boss@x.com"), "approve": True})

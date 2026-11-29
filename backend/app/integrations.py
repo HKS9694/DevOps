@@ -1,9 +1,11 @@
 """External identity providers sit behind an interface; tests use the fake."""
+from collections.abc import Callable
 from typing import Protocol
 
 
 class ProviderError(Exception):
-    pass
+    """Raised for any failure talking to an identity provider. The message is a short,
+    non-secret reason code (it is written to the audit log)."""
 
 
 class IdentityProvider(Protocol):
@@ -20,3 +22,7 @@ class FakeIdentityProvider:
         if self.fail:
             raise ProviderError("provider unavailable")
         self.sent.append(email)
+
+
+# (db session, tenant_id) -> provider configured for that tenant; raises ProviderError if none.
+ProviderFactory = Callable[..., IdentityProvider]

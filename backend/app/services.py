@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.classifier import classify
-from app.integrations import IdentityProvider, ProviderError
+from app.integrations import ProviderError, ProviderFactory
 
 APPROVAL_TTL = timedelta(hours=24)
 
@@ -81,7 +81,7 @@ def list_tickets(db: Session, user: m.User) -> list[dict]:
 
 
 def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
-                  provider: IdentityProvider) -> dict:
+                  provider_for: ProviderFactory) -> dict:
     a = db.scalar(select(m.ActionRequest).where(m.ActionRequest.id == action_id,
                                                 m.ActionRequest.tenant_id == user.tenant_id))
     if not a:
@@ -110,13 +110,15 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     audit(db, a.tenant_id, user.email, "action.approved", "action", a.id)
     target = db.get(m.User, a.target_user_id)
     try:
+        provider = provider_for(db, a.tenant_id)
         provider.send_reset_link(target.email)
         a.status, ticket.status = "done", "resolved"
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, "reset link sent")
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id)
-    except ProviderError:
+    except ProviderError as e:
         a.status, ticket.status = "failed", "escalated"
-        audit(db, a.tenant_id, "system", "action.failed", "action", a.id, "provider error")
+        audit(db, a.tenant_id, "system", "action.failed", "action", a.id,
+              f"provider error: {str(e)[:100]}")
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
     db.commit()
     return {"status": a.status}
