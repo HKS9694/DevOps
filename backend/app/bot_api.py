@@ -4,6 +4,8 @@ Authenticated by a service token (BOT_SERVICE_TOKEN). The tenant is always deriv
 workspace mapping in our database, never from anything the bot or a chat user claims. The acting
 user's email must come from the chat platform's verified identity (e.g. Slack users.info).
 """
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -93,9 +95,15 @@ def pending_notifications(limit: int = 50, db: Session = Depends(get_db)):
         item = {"id": n.id, "team_id": team_id, "event": n.event, "recipient_email": user.email,
                 "ticket_id": ticket.id, "ticket_status": ticket.status,
                 "ticket_text": ticket.text, "action_id": n.action_id}
+        item["detail"] = n.detail
         if n.event == "approval_requested":
             requester = db.get(m.User, ticket.requester_id)
             item["requester_name"] = requester.name
+        if n.action_id:
+            a = db.get(m.ActionRequest, n.action_id)
+            item["action_type"] = a.action_type
+            item["target_name"] = db.get(m.User, a.target_user_id).name
+            item["group_name"] = json.loads(a.params).get("group_name") if a.params else None
         out.append(item)
     return out
 

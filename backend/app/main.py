@@ -75,6 +75,13 @@ class TicketIn(BaseModel):
     text: str
 
 
+class ActionIn(BaseModel):
+    action_type: str
+    target_email: str
+    group_id: str | None = None
+    approver_email: str | None = None
+
+
 class DecisionIn(BaseModel):
     approve: bool
 
@@ -211,6 +218,20 @@ def create_ticket(body: TicketIn, user: m.User = Depends(current_user),
 @app.get("/tickets")
 def list_tickets(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
     return services.list_tickets(db, user)
+
+
+@app.post("/actions", status_code=201)
+def create_action(body: ActionIn, user: m.User = Depends(current_user),
+                  db: Session = Depends(get_db),
+                  provider_for: ProviderFactory = Depends(get_provider_factory)):
+    return services.create_admin_action(db, user, body.action_type, body.target_email,
+                                        body.group_id, body.approver_email, provider_for)
+
+
+@app.get("/identity/user-groups")
+def user_groups(email: str, user: m.User = Depends(current_user), db: Session = Depends(get_db),
+                provider_for: ProviderFactory = Depends(get_provider_factory)):
+    return services.list_identity_groups(db, user, email, provider_for)
 
 
 @app.post("/actions/{action_id}/decision")

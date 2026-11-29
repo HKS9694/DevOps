@@ -4,6 +4,8 @@ Services take an already-authenticated User/Session, never an HTTP request. They
 their own transaction (state change + audit row together) and raise ServiceError for
 expected failures, which the API layer maps to HTTP responses.
 """
+import json
+import re
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -29,10 +31,47 @@ def audit(db: Session, tenant_id, actor, event, entity, entity_id=None, detail="
 
 
 def notify(db: Session, tenant_id: int, user_id: int, ticket_id: int, event: str,
-           action_id: int | None = None) -> None:
-    """Queue a bot notification (outbox). Same transaction as the state change."""
+           action_id: int | None = None, detail: str | None = None) -> None:
+    """Queue a bot notification (outbox). Same transaction as the state change.
+    `detail` is short non-secret text (e.g. the SSPR portal URL)."""
     db.add(m.Notification(tenant_id=tenant_id, user_id=user_id, ticket_id=ticket_id,
-                          action_id=action_id, event=event))
+                          action_id=action_id, event=event, detail=detail))
+
+
+GROUP_ACTIONS = ("add_to_group", "remove_from_group")
+ACCOUNT_ACTIONS = ("disable_account", "enable_account")
+ADMIN_ACTIONS = GROUP_ACTIONS + ACCOUNT_ACTIONS  # created via POST /actions by a tenant admin
+_GUID = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+
+
+def provider_service_error(e: ProviderError) -> ServiceError:
+    """Maps a provider failure to an HTTP-ish error; only safe reason codes are exposed."""
+    reason = str(e)[:100]
+    if reason == "no_integration":
+        return ServiceError(409, "no identity integration configured for this tenant")
+    if reason in ("user_not_found", "group_not_found"):
+        return ServiceError(404, reason)
+    if reason.startswith("invalid_"):
+        return ServiceError(422, reason)
+    return ServiceError(502, f"identity provider error: {reason}")
+
+
+def _execute(provider, a: m.ActionRequest, target: m.User) -> str | None:
+    """Runs an approved action. Returns optional non-secret detail for the requester."""
+    params = json.loads(a.params) if a.params else {}
+    if a.action_type == "password_reset":
+        return provider.begin_password_reset(target.email).url
+    if a.action_type == "add_to_group":
+        provider.add_user_to_group(target.email, params["group_id"])
+    elif a.action_type == "remove_from_group":
+        provider.remove_user_from_group(target.email, params["group_id"])
+    elif a.action_type == "disable_account":
+        provider.disable_user(target.email)
+    elif a.action_type == "enable_account":
+        provider.enable_user(target.email)
+    else:  # unknown type must never "succeed"
+        raise ProviderError("unsupported_action")
+    return None
 
 
 def ticket_out(t: m.Ticket) -> dict:
@@ -111,10 +150,10 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     target = db.get(m.User, a.target_user_id)
     try:
         provider = provider_for(db, a.tenant_id)
-        provider.begin_password_reset(target.email)
+        detail = _execute(provider, a, target)
         a.status, ticket.status = "done", "resolved"
-        audit(db, a.tenant_id, "system", "action.executed", "action", a.id, "reset link sent")
-        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id)
+        audit(db, a.tenant_id, "system", "action.executed", "action", a.id, a.action_type)
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id, detail)
     except ProviderError as e:
         a.status, ticket.status = "failed", "escalated"
         audit(db, a.tenant_id, "system", "action.failed", "action", a.id,
@@ -122,3 +161,94 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
     db.commit()
     return {"status": a.status}
+
+
+def _tenant_user(db: Session, tenant_id: int, email: str) -> m.User | None:
+    return db.scalar(select(m.User).where(m.User.tenant_id == tenant_id,
+                                          m.User.email == email.lower()))
+
+
+def _deny(db: Session, admin: m.User, status: int, reason: str) -> ServiceError:
+    audit(db, admin.tenant_id, admin.email, "action.request_denied", "action", None, reason)
+    db.commit()
+    return ServiceError(status, reason)
+
+
+def create_admin_action(db: Session, admin: m.User, action_type: str, target_email: str,
+                        group_id: str | None, approver_email: str | None,
+                        provider_for: ProviderFactory) -> dict:
+    """A tenant admin asks for a risky change; it always needs a named approver."""
+    if not admin.is_admin:
+        raise ServiceError(403, "tenant admin required")
+    if action_type not in ADMIN_ACTIONS:
+        raise ServiceError(422, "unsupported action_type")
+    target = _tenant_user(db, admin.tenant_id, target_email)
+    if not target:
+        raise ServiceError(404, "target user not found")
+
+    params = None
+    group_name = None
+    if action_type in GROUP_ACTIONS:
+        if not group_id or not _GUID.match(group_id):
+            raise ServiceError(422, "group_id must be a GUID")
+        try:  # read-only lookup: validates the group exists and gives a display name
+            group_name = provider_for(db, admin.tenant_id).get_group(group_id).name
+        except ProviderError as e:
+            raise provider_service_error(e) from None
+        params = json.dumps({"group_id": group_id, "group_name": group_name[:200]})
+    elif action_type == "disable_account":
+        if target.is_admin or target.id == admin.id:
+            raise _deny(db, admin, 422, "cannot disable an admin or your own account; "
+                                        "ask a human administrator")
+
+    if approver_email:
+        approver = _tenant_user(db, admin.tenant_id, approver_email)
+        if not approver:
+            raise ServiceError(404, "approver not found")
+        if approver.id != target.manager_id and not approver.is_admin:
+            raise _deny(db, admin, 422, "approver must be the target's manager or a tenant admin")
+    elif target.manager_id:
+        approver = db.get(m.User, target.manager_id)
+    else:
+        raise _deny(db, admin, 422, "no approver available: target has no manager; name an "
+                                    "approver or escalate to a human")
+    if approver.id in (admin.id, target.id):
+        raise _deny(db, admin, 422, "approver must differ from requester and target; "
+                                    "name another approver")
+
+    summary = {"add_to_group": f"Add {target.email} to group {group_name}",
+               "remove_from_group": f"Remove {target.email} from group {group_name}",
+               "disable_account": f"Disable account {target.email}",
+               "enable_account": f"Enable account {target.email}"}[action_type]
+    t = m.Ticket(tenant_id=admin.tenant_id, requester_id=admin.id, text=summary,
+                 category="account_admin", status="waiting_approval")
+    db.add(t)
+    db.flush()
+    audit(db, admin.tenant_id, admin.email, "ticket.created", "ticket", t.id, "account_admin")
+    a = m.ActionRequest(
+        tenant_id=admin.tenant_id, ticket_id=t.id, action_type=action_type,
+        target_user_id=target.id, requested_by_id=admin.id, approver_id=approver.id,
+        params=params, status="pending", expires_at=m.now() + APPROVAL_TTL)
+    db.add(a)
+    db.flush()
+    audit(db, admin.tenant_id, admin.email, "action.requested", "action", a.id,
+          f"{action_type} approver_id={approver.id}")
+    notify(db, admin.tenant_id, approver.id, t.id, "approval_requested", a.id)
+    db.commit()
+    return {"ticket_id": t.id, "action_id": a.id, "status": a.status,
+            "approver_email": approver.email, "summary": summary}
+
+
+def list_identity_groups(db: Session, admin: m.User, email: str,
+                         provider_for: ProviderFactory) -> list[dict]:
+    """Read-only live lookup of a tenant user's groups (tenant admins only)."""
+    if not admin.is_admin:
+        raise ServiceError(403, "tenant admin required")
+    user = _tenant_user(db, admin.tenant_id, email)
+    if not user:
+        raise ServiceError(404, "user not found")
+    try:
+        groups = provider_for(db, admin.tenant_id).list_user_groups(user.email)
+    except ProviderError as e:
+        raise provider_service_error(e) from None
+    return [{"id": g.id, "name": g.name} for g in groups]

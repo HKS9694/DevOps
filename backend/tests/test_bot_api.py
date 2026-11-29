@@ -251,3 +251,28 @@ def test_tokens_not_logged(client, Session):
     assert stream and all(json.loads(x) for x in stream)
     for secret in ("xoxb-secret", "test-bot-token", "wrong-bot-token"):
         assert secret not in out
+
+
+def test_notifications_expose_action_details_for_rendering(client, Session, provider):
+    from tests.conftest import hdr
+    key = make_tenant(client, "A")
+    register_workspace(client, tenant_id_of(Session, "A"), "T_A")
+    g = "cccccccc-0000-0000-0000-000000000001"
+    provider.groups[g] = "Finance"
+    provider.sspr_url = "https://sspr.corp.example/"
+    r = client.post("/actions", headers=hdr(key, "admin@A.com"), json={
+        "action_type": "add_to_group", "target_email": "emp@x.com", "group_id": g})
+    assert r.status_code == 201
+    n = client.get("/bot/notifications", headers=BOT).json()[0]
+    assert (n["event"], n["action_type"], n["group_name"], n["target_name"]) == (
+        "approval_requested", "add_to_group", "Finance", "Emp")
+    client.post(f"/bot/actions/{r.json()['action_id']}/decision", headers=BOT,
+                json={**who("T_A", "boss@x.com"), "approve": True})
+    t = bot_reset_ticket(client)
+    client.post(f"/bot/actions/{t['approval_action_id']}/decision", headers=BOT,
+                json={**who("T_A", "boss@x.com"), "approve": True})
+    resolved = [x for x in client.get("/bot/notifications", headers=BOT).json()
+                if x["event"] == "resolved"]
+    by_type = {x["action_type"]: x for x in resolved}
+    assert by_type["password_reset"]["detail"] == "https://sspr.corp.example/"
+    assert by_type["add_to_group"]["detail"] is None
