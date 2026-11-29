@@ -17,3 +17,8 @@
 13. Identity providers sit behind `IdentityProvider`. The provider for an approval is built per tenant from its encrypted `identity_integrations` row (`provider_factory.py`); there is no fake fallback, so an unconfigured tenant fails closed.
 14. `M365Provider` (`m365.py`) and `GoogleProvider` (`google.py`) share HTTP plumbing (`provider_http.py`: bounded retries, 401 refresh, safe error codes). Password resets point the user to the provider's self-service page; no password is ever set. A tenant has exactly one identity provider; Google tokens are requested per scope set so reads never carry write scopes.
 15. Risky actions: password reset (from a ticket) and group add/remove, account disable/enable (from `POST /actions`, tenant admin only) all create an `ActionRequest` with a named approver (target's manager or a tenant admin; never the requester or target), a 24h expiry and an audit trail.
+
+## Phase 4 additions
+16. `app/redaction.py` masks secrets before ticket text is stored; `redact_for_llm` also masks emails/phones before any LLM call. Employees see only their own tickets; tenant admins see their whole tenant.
+17. `app/ai.py` (`TicketAI`): consent (global switch + per-tenant opt-in), monthly token cap, circuit breaker, strict output validation, rules fallback. The model only chooses a category label; targets/approvers/actions never come from it. `app/llm.py` is the interface and the Anthropic adapter (structured outputs, no tools, no SDK retries).
+18. `app/qa.py` scores resolved tickets in a batch job (deterministic response score + LLM correctness/tone when a note exists); `GET /qa/summary` reports per tenant; `llm_usage` records every call. Details: `docs/ai.md`.

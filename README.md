@@ -29,3 +29,9 @@ changes and account disable/enable with `POST /actions`; each needs approval. Se
 Register a customer with `PUT /admin/tenants/{id}/integrations/google` (service account + domain-wide delegation).
 Same approval-gated actions as Microsoft 365; a tenant uses one provider. Setup, scopes and limits:
 `docs/google-permissions.md`.
+
+## AI classification and QA scoring (Phase 4)
+Off by default (`LLM_ENABLED` plus a per-tenant opt-in). Tickets are redacted before storage and before any
+LLM call; the model can only choose a category label. Resolve tickets with `POST /tickets/{id}/resolve`, score
+them with `python -m app.jobs qa`, and read the monthly report at `GET /qa/summary`. What is sent, the
+safeguards and the limits: `docs/ai.md`.
