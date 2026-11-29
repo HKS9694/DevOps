@@ -41,7 +41,7 @@ class JsonFormatter(logging.Formatter):
 
 def setup_logging() -> None:
     # httpx logs every request URL at INFO (Graph URLs carry user emails): keep it quiet.
-    for noisy in ("httpx", "httpcore"):
+    for noisy in ("httpx", "httpx2", "httpcore", "anthropic"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     root = logging.getLogger()
     if any(getattr(h, "_app_json", False) for h in root.handlers):

@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app import services
-from app.deps import get_db, get_provider_factory, require_bot_token
+from app.ai import TicketAI
+from app.deps import get_ai, get_db, get_provider_factory, require_bot_token
 from app.integrations import ProviderFactory
 from app.services import ServiceError, audit
 
@@ -67,9 +68,10 @@ def get_workspace(team_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/tickets", status_code=201)
-def bot_create_ticket(body: BotTicketIn, db: Session = Depends(get_db)):
+def bot_create_ticket(body: BotTicketIn, db: Session = Depends(get_db),
+                      ai: TicketAI | None = Depends(get_ai)):
     user = _resolve_user(db, body)
-    return services.create_ticket(db, user, body.text)
+    return services.create_ticket(db, user, body.text, ai)
 
 
 @router.post("/actions/{action_id}/decision")

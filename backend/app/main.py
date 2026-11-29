@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from app import crypto, services
 from app import models as m
+from app.ai import TicketAI
 from app.bot_api import router as bot_router
-from app.deps import get_db, get_provider_factory, require_admin_token
+from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
 from app.logging_config import request_id_var, setup_logging
@@ -178,8 +179,8 @@ def create_user(body: UserIn, tenant: m.Tenant = Depends(current_tenant),
 
 @app.post("/tickets", status_code=201)
 def create_ticket(body: TicketIn, user: m.User = Depends(current_user),
-                  db: Session = Depends(get_db)):
-    return services.create_ticket(db, user, body.text)
+                  db: Session = Depends(get_db), ai: TicketAI | None = Depends(get_ai)):
+    return services.create_ticket(db, user, body.text, ai)
 
 
 @app.get("/tickets")

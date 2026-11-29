@@ -254,4 +254,5 @@ def test_http_client_url_logging_is_quiet():
 
     from app.logging_config import setup_logging
     setup_logging()
-    assert logging.getLogger("httpx").level >= logging.WARNING
+    for name in ("httpx", "httpx2", "httpcore", "anthropic"):
+        assert logging.getLogger(name).level >= logging.WARNING

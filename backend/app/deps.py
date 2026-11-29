@@ -4,8 +4,11 @@ import secrets
 
 from fastapi import Header, HTTPException
 
+from app import ai_config
+from app.ai import TicketAI
 from app.db import SessionLocal
 from app.integrations import ProviderFactory
+from app.llm import AnthropicLLM
 from app.provider_factory import provider_for_tenant
 
 
@@ -38,3 +41,17 @@ def require_admin_token(x_admin_token: str = Header(default="")):
 
 def require_bot_token(x_bot_token: str = Header(default="")):
     _check_token(x_bot_token, "BOT_SERVICE_TOKEN", "bot API")
+
+
+_ai: TicketAI | None = None
+
+
+def get_ai() -> TicketAI | None:
+    """The AI classifier, or None (rules only) unless globally enabled and a key is configured.
+    A tenant must additionally have opted in (checked per ticket)."""
+    global _ai
+    if not ai_config.llm_enabled() or not os.environ.get("ANTHROPIC_API_KEY"):
+        return None
+    if _ai is None:
+        _ai = TicketAI(AnthropicLLM())
+    return _ai

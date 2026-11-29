@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
+from app.ai import TicketAI
 from app.classifier import classify
 from app.integrations import ProviderError, ProviderFactory
 from app.redaction import redact_secrets
@@ -80,14 +81,26 @@ def ticket_out(t: m.Ticket) -> dict:
     return {"id": t.id, "category": t.category, "status": t.status, "text": t.text}
 
 
-def create_ticket(db: Session, user: m.User, text: str) -> dict:
+def create_ticket(db: Session, user: m.User, text: str, ai: TicketAI | None = None) -> dict:
     clean = redact_secrets(text)  # never store or classify secrets (rule 3)
-    category = classify(clean)
-    t = m.Ticket(tenant_id=user.tenant_id, requester_id=user.id, text=clean,
-                 category=category, status="open")
+    category = classify(clean)    # rule-based: the fallback, and the default when AI is off
+    res = ai.classify(db, db.get(m.Tenant, user.tenant_id), clean) if ai else None
+    used_ai = bool(res and res.used)
+    if used_ai:
+        category = res.category   # a label only: target/approver/action never come from the model
+    t = m.Ticket(tenant_id=user.tenant_id, requester_id=user.id, text=clean, category=category,
+                 status="open", classifier="llm" if used_ai else "rules",
+                 classifier_confidence=res.confidence if res else None,
+                 ai_summary=res.summary if used_ai else None,
+                 ai_suggested_reply=res.reply if used_ai else None)
     db.add(t)
     db.flush()
-    audit(db, user.tenant_id, user.email, "ticket.created", "ticket", t.id, category)
+    if res and res.usage:
+        res.usage.ticket_id = t.id
+    detail = f"{category} classifier={t.classifier}"
+    if res and not used_ai and res.reason != "tenant_opt_out":  # opt-out is routine, not noteworthy
+        detail += f" fallback={res.reason}"
+    audit(db, user.tenant_id, user.email, "ticket.created", "ticket", t.id, detail)
     if clean != text:  # signal only; the content is never recorded
         audit(db, user.tenant_id, "system", "ticket.secret_redacted", "ticket", t.id)
     out = {"approval_action_id": None}
