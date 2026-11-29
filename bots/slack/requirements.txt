@@ -1,0 +1,5 @@
+slack-bolt>=1.18
+cryptography>=42
+httpx>=0.27
+pytest>=8
+ruff>=0.4
