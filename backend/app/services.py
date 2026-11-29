@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.classifier import classify
 from app.integrations import ProviderError, ProviderFactory
+from app.redaction import redact_secrets
 
 APPROVAL_TTL = timedelta(hours=24)
 
@@ -80,12 +81,15 @@ def ticket_out(t: m.Ticket) -> dict:
 
 
 def create_ticket(db: Session, user: m.User, text: str) -> dict:
-    category = classify(text)
-    t = m.Ticket(tenant_id=user.tenant_id, requester_id=user.id, text=text,
+    clean = redact_secrets(text)  # never store or classify secrets (rule 3)
+    category = classify(clean)
+    t = m.Ticket(tenant_id=user.tenant_id, requester_id=user.id, text=clean,
                  category=category, status="open")
     db.add(t)
     db.flush()
     audit(db, user.tenant_id, user.email, "ticket.created", "ticket", t.id, category)
+    if clean != text:  # signal only; the content is never recorded
+        audit(db, user.tenant_id, "system", "ticket.secret_redacted", "ticket", t.id)
     out = {"approval_action_id": None}
     if category == "password_reset":
         if user.manager_id is None:
@@ -115,9 +119,11 @@ def create_ticket(db: Session, user: m.User, text: str) -> dict:
 
 
 def list_tickets(db: Session, user: m.User) -> list[dict]:
-    rows = db.scalars(select(m.Ticket).where(m.Ticket.tenant_id == user.tenant_id)
-                      .order_by(m.Ticket.id)).all()
-    return [ticket_out(t) for t in rows]
+    """Tenant admins see the whole tenant; everyone else sees only their own requests."""
+    q = select(m.Ticket).where(m.Ticket.tenant_id == user.tenant_id)
+    if not user.is_admin:
+        q = q.where(m.Ticket.requester_id == user.id)
+    return [ticket_out(t) for t in db.scalars(q.order_by(m.Ticket.id)).all()]
 
 
 def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
