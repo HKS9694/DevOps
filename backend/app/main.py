@@ -127,6 +127,24 @@ def register_slack_workspace(body: WorkspaceIn, db: Session = Depends(get_db)):
     return {"id": ws.id, "tenant_id": ws.tenant_id, "team_id": ws.team_id}
 
 
+class AiIn(BaseModel):
+    enabled: bool
+
+
+@app.put("/admin/tenants/{tenant_id}/ai", dependencies=[Depends(require_admin_token)])
+def set_tenant_ai(tenant_id: int, body: AiIn, db: Session = Depends(get_db)):
+    """Tenant consent switch: only when on may redacted ticket text be sent to an LLM."""
+    tenant = db.get(m.Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(404, "tenant not found")
+    if tenant.ai_enabled != body.enabled:
+        tenant.ai_enabled = body.enabled
+        audit(db, tenant_id, "admin", "tenant.ai_enabled" if body.enabled else "tenant.ai_disabled",
+              "tenant", tenant_id)
+        db.commit()
+    return {"tenant_id": tenant_id, "ai_enabled": tenant.ai_enabled}
+
+
 @app.post("/tenant/api-key/rotate")
 def rotate_api_key(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
     if not user.is_admin:

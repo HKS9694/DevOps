@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, event
+from sqlalchemy import DateTime, Float, ForeignKey, String, Text, UniqueConstraint, event, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -15,6 +15,8 @@ class Tenant(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     api_key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Tenant consent to send (redacted) ticket text to an LLM provider. Off unless set by us.
+    ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class User(Base):
@@ -37,6 +39,13 @@ class Ticket(Base):
     # open | waiting_approval | resolved | escalated
     status: Mapped[str] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    classifier: Mapped[str] = mapped_column(String(10), default="rules", server_default="rules")
+    classifier_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Advisory AI text for staff only: sanitised and length-capped, never auto-sent to employees.
+    ai_summary: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    ai_suggested_reply: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)  # redacted
 
 
 class ActionRequest(Base):
@@ -111,3 +120,35 @@ class IdentityIntegration(Base):
     provider: Mapped[str] = mapped_column(String(20))
     config_enc: Mapped[str] = mapped_column(Text)  # Fernet-encrypted JSON, incl. client secret
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LLMUsage(Base):
+    """One row per LLM call attempt (including failures). Tokens are the source of truth;
+    the cost is an estimate filled in only when prices are configured."""
+    __tablename__ = "llm_usage"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"), nullable=True)
+    purpose: Mapped[str] = mapped_column(String(20))      # classify | qa
+    model: Mapped[str] = mapped_column(String(80))
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd_micros: Mapped[int | None] = mapped_column(nullable=True)
+    outcome: Mapped[str] = mapped_column(String(30))      # ok | error | invalid | timeout | ...
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class TicketQA(Base):
+    """Advisory quality score for a resolved ticket (one per ticket)."""
+    __tablename__ = "ticket_qa"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), unique=True)
+    response_seconds: Mapped[int] = mapped_column()
+    response_score: Mapped[int] = mapped_column()          # 0-100, deterministic
+    correctness: Mapped[str] = mapped_column(String(20))   # correct|incorrect|unclear|not_assessed
+    tone_score: Mapped[int | None] = mapped_column(nullable=True)  # 1-5, only when LLM-assessed
+    composite: Mapped[int] = mapped_column()               # 0-100
+    rationale: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    method: Mapped[str] = mapped_column(String(10))        # rules | llm
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
