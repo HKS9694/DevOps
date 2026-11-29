@@ -25,7 +25,8 @@ would pass a secret through our systems.
     "client_secret": "<secret>", "sspr_url": "https://aka.ms/sspr"}
    ```
    `sspr_url` is optional and must be https. Calling PUT again replaces the stored config (use it to rotate
-   the secret). The secret is never returned and never written to logs or the audit log.
+   the secret; `DELETE /admin/tenants/{id}/integrations/m365` removes it, and a tenant can use only one
+   identity provider). The secret is never returned and never written to logs or the audit log.
 
 ## Minimum application permissions (proposed)
 | Permission | Used for |

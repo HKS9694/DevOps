@@ -24,3 +24,8 @@ Setup, scopes and security notes: `docs/slack-setup.md`.
 Register a customer's Entra app with `PUT /admin/tenants/{id}/integrations/m365`. Tenant admins request group
 changes and account disable/enable with `POST /actions`; each needs approval. Setup, permissions and limits:
 `docs/m365-permissions.md`.
+
+## Google Workspace (Phase 3)
+Register a customer with `PUT /admin/tenants/{id}/integrations/google` (service account + domain-wide delegation).
+Same approval-gated actions as Microsoft 365; a tenant uses one provider. Setup, scopes and limits:
+`docs/google-permissions.md`.
