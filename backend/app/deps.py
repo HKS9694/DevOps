@@ -5,17 +5,15 @@ import secrets
 from fastapi import Header, HTTPException
 
 from app.db import SessionLocal
-from app.integrations import IdentityProvider, ProviderError, ProviderFactory
-
-
-def _no_provider(db, tenant_id: int) -> IdentityProvider:
-    """Default factory. There is deliberately no fake fallback: a tenant without a configured
-    integration must fail (and escalate), never report a change that did not happen."""
-    raise ProviderError("no_integration")
+from app.integrations import ProviderFactory
+from app.provider_factory import provider_for_tenant
 
 
 def get_provider_factory() -> ProviderFactory:
-    return _no_provider
+    """Per-tenant provider from the stored integration. There is deliberately no fake fallback:
+    a tenant without a working integration must fail (and escalate), never report a change that
+    did not happen."""
+    return provider_for_tenant
 
 
 def get_db():

@@ -11,8 +11,10 @@ from app import crypto, services
 from app import models as m
 from app.bot_api import router as bot_router
 from app.deps import get_db, get_provider_factory, require_admin_token
-from app.integrations import ProviderFactory
+from app.integrations import ProviderError, ProviderFactory
 from app.logging_config import request_id_var, setup_logging
+from app.m365 import DEFAULT_SSPR_URL, M365Config
+from app.provider_factory import encode_m365_config
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
 
@@ -116,6 +118,57 @@ def register_slack_workspace(body: WorkspaceIn, db: Session = Depends(get_db)):
           f"team_id={body.team_id}")
     db.commit()
     return {"id": ws.id, "tenant_id": ws.tenant_id, "team_id": ws.team_id}
+
+
+class M365In(BaseModel):
+    directory_id: str
+    client_id: str
+    client_secret: str
+    sspr_url: str = DEFAULT_SSPR_URL
+
+
+def _integration_out(row: m.IdentityIntegration, cfg: M365Config | None = None) -> dict:
+    out = {"provider": row.provider, "configured": True}
+    if cfg:  # never includes the client secret
+        out |= {"directory_id": cfg.directory_id, "client_id": cfg.client_id,
+                "sspr_url": cfg.sspr_url}
+    return out
+
+
+@app.put("/admin/tenants/{tenant_id}/integrations/m365",
+         dependencies=[Depends(require_admin_token)])
+def put_m365_integration(tenant_id: int, body: M365In, db: Session = Depends(get_db)):
+    if not db.get(m.Tenant, tenant_id):
+        raise HTTPException(404, "tenant not found")
+    cfg = M365Config(body.directory_id, body.client_id, body.client_secret, body.sspr_url)
+    try:
+        cfg.validate()
+        enc = encode_m365_config(cfg)
+    except ProviderError as e:
+        raise HTTPException(422, str(e)) from None
+    except crypto.CryptoError:
+        raise HTTPException(503, "encryption not configured") from None
+    row = db.scalar(select(m.IdentityIntegration).where(
+        m.IdentityIntegration.tenant_id == tenant_id,
+        m.IdentityIntegration.provider == "m365"))
+    event = "integration.updated"
+    if row:
+        row.config_enc = enc
+    else:
+        event = "integration.registered"
+        row = m.IdentityIntegration(tenant_id=tenant_id, provider="m365", config_enc=enc)
+        db.add(row)
+        db.flush()
+    audit(db, tenant_id, "admin", event, "identity_integration", row.id, "provider=m365")
+    db.commit()
+    return _integration_out(row, cfg)
+
+
+@app.get("/admin/tenants/{tenant_id}/integrations", dependencies=[Depends(require_admin_token)])
+def list_integrations(tenant_id: int, db: Session = Depends(get_db)):
+    rows = db.scalars(select(m.IdentityIntegration).where(
+        m.IdentityIntegration.tenant_id == tenant_id)).all()
+    return [_integration_out(r) for r in rows]
 
 
 @app.post("/tenant/api-key/rotate")
