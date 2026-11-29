@@ -13,3 +13,9 @@ pytest -q && ruff check .
 ```
 Creating a tenant: `POST /admin/tenants` with header `X-Admin-Token` and body `{"name","admin_email"}`.
 The tenant API key is returned once. A tenant admin can rotate it via `POST /tenant/api-key/rotate`.
+
+## Slack bot (Phase 1)
+```
+cd bots/slack && pip install -r requirements.txt && pytest -q && ruff check .
+```
+Setup, scopes and security notes: `docs/slack-setup.md`.
