@@ -49,6 +49,16 @@ variable "services_enabled" {
   default = false
 }
 
+variable "alert_emails" {
+  type    = list(string)
+  default = []
+}
+
+variable "monthly_budget_usd" {
+  type    = number
+  default = 0
+}
+
 variable "app_env" {
   type    = map(string)
   default = {}
@@ -73,6 +83,8 @@ module "stack" {
   secret_recovery_days     = 7
   services_enabled         = var.services_enabled
   app_env                  = var.app_env
+  alert_emails             = var.alert_emails
+  monthly_budget_usd       = var.monthly_budget_usd
 }
 
 output "alb_dns_name" {

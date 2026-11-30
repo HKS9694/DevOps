@@ -43,7 +43,16 @@ locals {
     FREE_SCAN_TRUST_XFF      = "1" # the API is only reachable from the dashboard, which passes the client address
     LOG_LEVEL                = "INFO"
     WATCHDOG_DEFAULT_REGIONS = "ap-south-1,us-east-1"
-  }, var.app_env)
+  }, local.scanner_env, var.app_env)
+
+  # Where the worker starts isolated scan tasks (one container per scan, no database access).
+  scanner_env = {
+    WATCHDOG_ECS_CLUSTER            = "${var.name}-cluster"
+    WATCHDOG_SCANNER_TASK           = "${var.name}-scanner"
+    WATCHDOG_SCANNER_SUBNETS        = join(",", var.private_subnet_ids)
+    WATCHDOG_SCANNER_SECURITY_GROUP = var.workloads_security_group_id
+    WATCHDOG_RESULTS_BUCKET         = var.scan_results_bucket
+  }
 
   backend_secrets = merge(
     { for k in ["ENCRYPTION_KEY", "ADMIN_TOKEN", "BOT_SERVICE_TOKEN", "ANTHROPIC_API_KEY", "HIBP_API_KEY", "SMTP_PASSWORD", "FREE_SCAN_PEPPER"] : k => local.secret_refs[k] },
@@ -259,8 +268,26 @@ data "aws_iam_policy_document" "worker_task" {
   }
 }
 
+data "aws_iam_policy_document" "scanner_task" {
+  statement {
+    sid       = "AssumeCustomerReadOnlyRoles"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:aws:iam::*:role/${var.watchdog_role_name_prefix}*"]
+  }
+  statement {
+    sid       = "WriteOwnResultOnly"
+    actions   = ["s3:PutObject"]
+    resources = ["${var.scan_results_bucket_arn}/*"]
+  }
+  statement {
+    sid       = "ResultKey"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [var.kms_key_arn]
+  }
+}
+
 resource "aws_iam_role" "task" {
-  for_each           = toset(["api", "worker", "web", "slack", "teams", "clamav"])
+  for_each           = toset(["api", "worker", "web", "slack", "teams", "clamav", "scanner"])
   name_prefix        = "${var.name}-${each.value}-"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
   tags               = var.tags
@@ -269,6 +296,40 @@ resource "aws_iam_role" "task" {
 resource "aws_iam_role_policy" "api" {
   role   = aws_iam_role.task["api"].id
   policy = data.aws_iam_policy_document.api_task.json
+}
+
+resource "aws_iam_role_policy" "scanner" {
+  role   = aws_iam_role.task["scanner"].id
+  policy = data.aws_iam_policy_document.scanner_task.json
+}
+
+# The worker (and the scheduled jobs, which use its role) may start the scanner task and nothing else.
+data "aws_iam_policy_document" "worker_runs_scanner" {
+  statement {
+    sid       = "StartScanner"
+    actions   = ["ecs:RunTask"]
+    resources = ["arn:aws:ecs:${var.region}:${local.account_id}:task-definition/${var.name}-scanner:*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.this.arn]
+    }
+  }
+  statement {
+    sid       = "WatchOwnScans"
+    actions   = ["ecs:DescribeTasks", "ecs:StopTask"]
+    resources = ["arn:aws:ecs:${var.region}:${local.account_id}:task/${aws_ecs_cluster.this.name}/*"]
+  }
+  statement {
+    sid       = "HandRolesToTheTask"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.execution.arn, aws_iam_role.task["scanner"].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "worker_runs_scanner" {
+  role   = aws_iam_role.task["worker"].id
+  policy = data.aws_iam_policy_document.worker_runs_scanner.json
 }
 
 resource "aws_iam_role_policy" "worker" {
@@ -394,4 +455,79 @@ resource "aws_appautoscaling_policy" "cpu" {
       predefined_metric_type = "ECSServiceAverageCPUUtilization"
     }
   }
+}
+
+# ------------------------------------------------------------------ one-off tasks
+# Scheduled jobs and migrations run the API image with a different command (set when started).
+resource "aws_ecs_task_definition" "jobs" {
+  family                   = "${var.name}-jobs"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 512
+  memory                   = 1024
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task["worker"].arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+  volume {
+    name = "tmp"
+  }
+  container_definitions = jsonencode([{
+    name                   = "jobs"
+    image                  = "${var.repository_urls["api"]}:${var.image_tag}"
+    essential              = true
+    command                = ["python", "-m", "app.jobs", "purge"]
+    readonlyRootFilesystem = true
+    environment            = [for k, v in local.backend_env : { name = k, value = v }]
+    secrets                = [for k, v in local.backend_secrets : { name = k, valueFrom = v }]
+    mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp" }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.service["jobs"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "jobs"
+      }
+    }
+  }])
+  tags = var.tags
+}
+
+# One container per scan: Prowler only, no database, no application secrets. It assumes the customer's
+# read-only role itself and writes one result file, which the worker reads and deletes.
+resource "aws_ecs_task_definition" "scanner" {
+  family                   = "${var.name}-scanner"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 1024
+  memory                   = 4096
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task["scanner"].arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+  volume {
+    name = "tmp"
+  }
+  container_definitions = jsonencode([{
+    name                   = "scanner"
+    image                  = "${var.repository_urls["watchdog-scanner"]}:${var.image_tag}"
+    essential              = true
+    readonlyRootFilesystem = true
+    environment            = []
+    secrets                = []
+    mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp" }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.service["scanner"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "scanner"
+      }
+    }
+  }])
+  tags = var.tags
 }

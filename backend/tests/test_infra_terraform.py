@@ -244,3 +244,44 @@ def test_terraform_files_are_formatted_and_valid_when_terraform_is_available():
         pytest.skip("terraform is not installed here; CI runs infra/scripts/validate.sh")
     r = subprocess.run([tf, "fmt", "-check", "-recursive"], cwd=INFRA, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+
+
+# ---- monitoring and scheduling
+def test_alarms_cover_errors_unhealthy_tasks_database_and_firewall():
+    obs = read("modules/observability/main.tf")
+    for metric in ("HTTPCode_Target_5XX_Count", "UnHealthyHostCount", "BlockedRequests", "FreeStorageSpace",
+                   "FreeableMemory", "DatabaseConnections", "EngineCPUUtilization", "MemoryUtilization"):
+        assert metric in obs, metric
+    assert 'treat_missing_data  = "notBreaching"' in obs                           # switched-off environments do not page
+    assert "kms_master_key_id" in obs                                               # the alert topic is encrypted
+
+
+def test_alarms_can_reach_the_encrypted_topic():
+    sec = read("modules/security/main.tf")
+    assert "cloudwatch.amazonaws.com" in sec and "source_policy_documents" in sec
+
+
+def test_cost_alert_is_optional_and_off_by_default():
+    obs = read("modules/observability/main.tf")
+    (body,) = variable_blocks(obs, "monthly_budget_usd")
+    assert re.search(r"default\s*=\s*0", body) and "count        = var.monthly_budget_usd > 0" in obs
+
+
+def test_scheduled_jobs_run_private_idempotent_tasks_and_start_disabled():
+    sch = read("modules/scheduler/main.tf")
+    assert re.search(r"assign_public_ip\s*=\s*false", sch) and 'var.enabled ? "ENABLED" : "DISABLED"' in sch
+    for job in ("leaks", "watchdog", "purge", "qa"):
+        assert f'"app.jobs", "{job}"' in sch
+    run = dict(blocks(sch, "data", "aws_iam_policy_document"))["run"]
+    assert 'resources = ["*"]' not in run and "ecs:cluster" in run
+    assert "enabled             = var.services_enabled" in read("stack/main.tf")
+
+
+def test_the_scanner_task_has_no_application_secrets_or_database_access():
+    ecs = read("modules/ecs/main.tf")
+    scanner = ecs[ecs.index('resource "aws_ecs_task_definition" "scanner"'):]
+    assert "secrets                = []" in scanner and "environment            = []" in scanner
+    policy = dict(blocks(ecs, "data", "aws_iam_policy_document"))["scanner_task"]
+    assert "rds" not in policy and "secretsmanager" not in policy and "s3:PutObject" in policy and "s3:GetObject" not in policy
+    run = dict(blocks(ecs, "data", "aws_iam_policy_document"))["worker_runs_scanner"]
+    assert "ecs:RunTask" in run and 'resources = ["*"]' not in run and "task-definition/${var.name}-scanner" in run

@@ -29,3 +29,17 @@ output "log_group_names" {
 output "api_url" {
   value = local.api_url
 }
+
+output "jobs_task_definition_arn" {
+  value       = aws_ecs_task_definition.jobs.arn
+  description = "Run with a command override for scheduled jobs and migrations."
+}
+
+output "scanner_task_definition_family" {
+  value = aws_ecs_task_definition.scanner.family
+}
+
+output "pass_role_arns" {
+  value       = [aws_iam_role.execution.arn, aws_iam_role.task["worker"].arn]
+  description = "Roles a scheduler must be allowed to hand to the jobs task."
+}

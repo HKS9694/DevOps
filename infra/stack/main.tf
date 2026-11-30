@@ -97,9 +97,39 @@ module "ecs" {
   redis_url_secret_arn    = module.data.redis_url_secret_arn
   evidence_bucket         = module.data.evidence_bucket
   evidence_bucket_arn     = module.data.evidence_bucket_arn
+  scan_results_bucket     = module.data.scan_results_bucket
   scan_results_bucket_arn = module.data.scan_results_bucket_arn
   app_url                 = "https://${var.app_host}"
   oidc                    = var.oidc
   app_env                 = var.app_env
   tags                    = local.tags
+}
+
+module "observability" {
+  source                     = "../modules/observability"
+  name                       = local.name
+  region                     = var.region
+  kms_key_id                 = module.security.kms_key_id
+  alert_emails               = var.alert_emails
+  monthly_budget_usd         = var.monthly_budget_usd
+  alb_arn_suffix             = module.edge.alb_arn_suffix
+  target_group_arn_suffixes  = module.edge.target_group_arn_suffixes
+  waf_acl_name               = module.edge.waf_acl_name
+  cluster_name               = module.ecs.cluster_name
+  service_names              = module.ecs.service_names
+  db_identifier              = module.data.db_identifier
+  redis_replication_group_id = module.data.redis_replication_group_id
+  tags                       = local.tags
+}
+
+module "scheduler" {
+  source              = "../modules/scheduler"
+  name                = local.name
+  enabled             = var.services_enabled
+  cluster_arn         = module.ecs.cluster_arn
+  task_definition_arn = module.ecs.jobs_task_definition_arn
+  pass_role_arns      = module.ecs.pass_role_arns
+  subnet_ids          = module.network.private_subnet_ids
+  security_group_id   = module.network.workloads_security_group_id
+  tags                = local.tags
 }

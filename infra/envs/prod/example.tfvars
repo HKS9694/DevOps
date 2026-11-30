@@ -15,3 +15,7 @@ app_env = {
   SMTP_HOST = ""
   SMTP_FROM = ""
 }
+
+# Who gets alarms (each must confirm the email) and an optional monthly cost alert in USD (0 = off).
+alert_emails       = ["oncall@example.com"]
+monthly_budget_usd = 0

@@ -42,3 +42,11 @@ output "scan_results_bucket" {
 output "scan_results_bucket_arn" {
   value = aws_s3_bucket.this["scan-results"].arn
 }
+
+output "db_identifier" {
+  value = aws_db_instance.this.identifier
+}
+
+output "redis_replication_group_id" {
+  value = aws_elasticache_replication_group.this.replication_group_id
+}

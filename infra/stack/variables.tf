@@ -104,3 +104,15 @@ variable "secret_recovery_days" {
   type    = number
   default = 30
 }
+
+variable "alert_emails" {
+  type        = list(string)
+  default     = []
+  description = "Who receives alarms and cost alerts. Each address must confirm the subscription."
+}
+
+variable "monthly_budget_usd" {
+  type        = number
+  default     = 0
+  description = "Monthly cost alert amount in US dollars; 0 turns it off."
+}

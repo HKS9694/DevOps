@@ -30,3 +30,7 @@ output "target_group_arn_suffixes" {
 output "waf_acl_arn" {
   value = aws_wafv2_web_acl.this.arn
 }
+
+output "waf_acl_name" {
+  value = aws_wafv2_web_acl.this.name
+}

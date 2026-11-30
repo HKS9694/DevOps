@@ -39,11 +39,33 @@ data "aws_iam_policy_document" "key" {
   }
 }
 
+# CloudWatch alarms publish to an encrypted SNS topic; without this grant the alert would silently not arrive.
+data "aws_iam_policy_document" "alarms" {
+  statement {
+    sid       = "AlarmsToEncryptedTopic"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "combined" {
+  source_policy_documents = [data.aws_iam_policy_document.key.json, data.aws_iam_policy_document.alarms.json]
+}
+
 resource "aws_kms_key" "this" {
   description             = "${var.name}: logs, database, cache, evidence and secrets"
   enable_key_rotation     = true
   deletion_window_in_days = var.key_deletion_window_days
-  policy                  = data.aws_iam_policy_document.key.json
+  policy                  = data.aws_iam_policy_document.combined.json
   tags                    = var.tags
 }
 

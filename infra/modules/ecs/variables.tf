@@ -95,6 +95,10 @@ variable "evidence_bucket_arn" {
   type = string
 }
 
+variable "scan_results_bucket" {
+  type = string
+}
+
 variable "scan_results_bucket_arn" {
   type = string
 }
