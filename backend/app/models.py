@@ -1,6 +1,17 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text, UniqueConstraint, event, false
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -17,6 +28,8 @@ class Tenant(Base):
     api_key_hash: Mapped[str] = mapped_column(String(64), unique=True)
     # Tenant consent to send (redacted) ticket text to an LLM provider. Off unless set by us.
     ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Leaked-password module: switched on by us only (the "paying customer" gate).
+    leak_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class User(Base):
@@ -198,3 +211,22 @@ class TeamsConversation(Base):
     conversation_id: Mapped[str] = mapped_column(String(256))
     service_url: Mapped[str] = mapped_column(String(200))             # validated against an allowlist
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class VerifiedDomain(Base):
+    """An email domain a tenant claims. Nothing is ever scanned unless status == "verified", which
+    requires publishing our token in DNS. A domain can be verified by only one tenant at a time."""
+    __tablename__ = "verified_domains"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "domain"),
+        Index("uq_verified_domain_owner", "domain", unique=True,
+              postgresql_where=text("status = 'verified'"), sqlite_where=text("status = 'verified'")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    domain: Mapped[str] = mapped_column(String(253))
+    token: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(12), default="pending")   # pending|verified|unverified
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

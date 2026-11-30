@@ -7,6 +7,7 @@ from fastapi import Header, HTTPException
 from app import ai_config
 from app.ai import TicketAI
 from app.db import SessionLocal
+from app.domains import DnsResolver, SystemDnsResolver
 from app.integrations import ProviderFactory
 from app.llm import AnthropicLLM
 from app.oidc import HttpJwks, OidcConfig, Verifier
@@ -70,3 +71,7 @@ def get_oidc() -> Verifier | None:
     if _verifier is None or _verifier.config != cfg:
         _verifier = Verifier(cfg, HttpJwks(cfg.jwks_url))
     return _verifier
+
+
+def get_dns() -> DnsResolver:
+    return SystemDnsResolver()

@@ -21,6 +21,8 @@ from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
 from app.oidc import AuthError
 from app.security import hash_key, new_api_key
+from app.security_api import admin_router as security_admin_router
+from app.security_api import router as security_router
 from app.services import ServiceError, audit
 from app.staff_api import router as staff_router
 from app.teams_api import admin_router as teams_admin_router
@@ -35,6 +37,8 @@ app.include_router(bot_router)
 app.include_router(integrations_router)
 app.include_router(dashboard_router)
 app.include_router(staff_router)
+app.include_router(security_router)
+app.include_router(security_admin_router)
 app.include_router(teams_admin_router)
 app.include_router(teams_router)
 
