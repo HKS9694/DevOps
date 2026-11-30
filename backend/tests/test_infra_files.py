@@ -1,0 +1,70 @@
+"""Static guards for the deployment files. They cannot prove an image builds (CI does that); they catch
+the mistakes that are easy to make and expensive later: root containers, secrets in the image, COPY
+sources that do not exist."""
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+# Dockerfile -> its build context directory
+DOCKERFILES = {
+    "backend/Dockerfile": "backend",
+    "bots/slack/Dockerfile": "bots",
+    "bots/teams/Dockerfile": "bots",
+    "web/Dockerfile": "web",
+}
+SECRETISH = re.compile(r"(SECRET|TOKEN|PASSWORD|API_?KEY|PRIVATE)", re.I)
+
+
+def lines(path: str) -> list[str]:
+    text = (ROOT / path).read_text().replace("\\\n", " ")
+    return [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+@pytest.mark.parametrize("df", DOCKERFILES)
+def test_runs_as_a_non_root_user(df):
+    users = [ln.split(None, 1)[1] for ln in lines(df) if ln.upper().startswith("USER ")]
+    assert users and users[-1] not in ("root", "0")
+
+
+@pytest.mark.parametrize("df", DOCKERFILES)
+def test_no_secrets_are_baked_in(df):
+    for ln in lines(df):
+        if ln.upper().startswith(("ARG ", "ENV ")):
+            assert not SECRETISH.search(ln), ln
+
+
+@pytest.mark.parametrize("df", DOCKERFILES)
+def test_has_a_healthcheck_and_a_start_command(df):
+    ls = lines(df)
+    assert any(ln.upper().startswith("HEALTHCHECK") for ln in ls)
+    assert any(ln.upper().startswith("CMD ") for ln in ls)
+
+
+@pytest.mark.parametrize("df,ctx", DOCKERFILES.items())
+def test_copy_sources_exist_in_the_build_context(df, ctx):
+    for ln in lines(df):
+        if ln.upper().startswith("COPY ") and "--from=" not in ln:
+            parts = [p for p in ln.split()[1:] if not p.startswith("--")]
+            for src in parts[:-1]:
+                assert src == "." or list((ROOT / ctx).glob(src)), f"{df}: {src} not found in {ctx}/"
+
+
+@pytest.mark.parametrize("df", DOCKERFILES)
+def test_base_images_are_pinned_to_a_major_version(df):
+    for ln in lines(df):
+        if ln.upper().startswith("FROM "):
+            image = ln.split()[1]
+            assert ":" in image and not image.endswith(":latest"), ln
+
+
+@pytest.mark.parametrize("ctx", ["backend", "bots", "web"])
+def test_dockerignore_keeps_env_files_and_caches_out(ctx):
+    text = (ROOT / ctx / ".dockerignore").read_text()
+    assert ".env" in text and ("node_modules" in text or "__pycache__" in text)
+
+
+def test_the_backend_image_excludes_dev_tools_and_tests():
+    text = (ROOT / "backend/Dockerfile").read_text()
+    assert "pytest|ruff" in text and "COPY tests" not in text

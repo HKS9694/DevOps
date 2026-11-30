@@ -5,7 +5,7 @@ import uuid
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import crypto, qa, services
@@ -53,6 +53,23 @@ app.include_router(compliance_router)
 app.include_router(compliance_admin_router)
 app.include_router(watchdog_router)
 app.include_router(watchdog_admin_router)
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    """Liveness: the process answers. Touches nothing else, reveals nothing."""
+    return {"ok": True}
+
+
+@app.get("/readyz", include_in_schema=False)
+def readyz(db: Session = Depends(get_db)):
+    """Readiness: the database answers. A failure is a bare 503; details stay in the logs."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001
+        log.warning("readiness check failed")
+        return JSONResponse({"ok": False}, status_code=503)
+    return {"ok": True}
 
 
 @app.middleware("http")

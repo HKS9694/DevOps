@@ -95,3 +95,24 @@ def test_no_secrets_in_logs(client):
 def test_redact():
     assert "abc" not in redact("password=abc")
     assert "itk_xyz" not in redact("key itk_xyz")
+
+
+# ---- health endpoints (Phase 10)
+def test_liveness_and_readiness_are_public_and_reveal_nothing(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    r = client.get("/readyz")
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert "/healthz" not in client.get("/openapi.json").json()["paths"]
+
+
+def test_readiness_is_a_bare_503_when_the_database_fails(client):
+    from app import main
+
+    class Broken:
+        def execute(self, *a, **k):
+            raise RuntimeError("password authentication failed for user admin at db.internal")
+
+    main.app.dependency_overrides[main.get_db] = lambda: Broken()
+    r = client.get("/readyz")
+    assert r.status_code == 503 and r.json() == {"ok": False} and "password" not in r.text
