@@ -62,3 +62,12 @@ cd backend && python -m app.jobs purge     # daily purge of free-check data
 ```
 Data handling, retention, limits, what is unverified and what needs legal review: `docs/leaks.md`.
 Dashboard: admins get a Security page; the public check is at `/free-scan`.
+
+## Cloud Watchdog (Phase 8)
+Read-only AWS checks (Prowler subset + cost checks) turned into plain-language cards. Customers create a
+read-only role from `docs/aws-readonly-role.yaml` / `.tf`; we verify it is read-only before every scan. Never
+auto-fixes. Inert until `WATCHDOG_AWS_ACCOUNT_ID` is set and the module is enabled per company.
+```
+cd backend && python -m app.jobs watchdog    # scan every enabled tenant (daily)
+```
+How it works, what is stored, and what is **not verified against real Prowler/AWS yet**: `docs/cloud-watchdog.md`.

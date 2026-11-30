@@ -38,3 +38,10 @@
   `queue.py` job-queue interface.
 - Alerts are tickets (`security_alert`); any resulting password reset (and optional session revocation) goes
   through the normal `ActionRequest` approval flow. See `docs/leaks.md`.
+
+## Phase 8 additions (Product B: Cloud Watchdog)
+- `app/watchdog/`: `aws.py` (`AwsConnector`/`AwsSession` interfaces, boto3 implementation, fakes), `roles.py`
+  (read-only role checks), `scanner.py` (`ScanRunner`, Prowler subprocess runner and parser), `cost.py`,
+  `catalogue.py` (plain-language cards), `service.py` (scan, reconcile, alerts). API in `watchdog_api.py`.
+- Findings reuse the Phase 7 alert path (`security_alert` tickets + admin notifications). Scans run through the job
+  queue interface. See `docs/cloud-watchdog.md`.

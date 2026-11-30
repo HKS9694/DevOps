@@ -1,0 +1,56 @@
+# Read-only role for the IT Helpdesk Cloud Watchdog (Terraform equivalent of aws-readonly-role.yaml).
+# Fill in the two variables from the Cloud Watchdog page, apply, then paste the role ARN into the page.
+variable "trusted_account_id" {
+  type        = string
+  description = "The AWS account id shown on the Cloud Watchdog page."
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.trusted_account_id))
+    error_message = "Must be a 12-digit AWS account id."
+  }
+}
+
+variable "external_id" {
+  type        = string
+  sensitive   = true
+  description = "The external id shown on the Cloud Watchdog page, unique to your company."
+}
+
+resource "aws_iam_role" "watchdog" {
+  name                 = "it-helpdesk-cloud-watchdog"
+  max_session_duration = 3600
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { AWS = "arn:aws:iam::${var.trusted_account_id}:root" }
+      Action    = "sts:AssumeRole"
+      Condition = { StringEquals = { "sts:ExternalId" = var.external_id } }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "security_audit" {
+  role       = aws_iam_role.watchdog.name
+  policy_arn = "arn:aws:iam::aws:policy/SecurityAudit"
+}
+
+resource "aws_iam_role_policy" "extras" {
+  name = "watchdog-read-only-extras"
+  role = aws_iam_role.watchdog.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "iam:Get*", "iam:List*", "iam:SimulatePrincipalPolicy",
+        "ec2:DescribeVolumes", "ec2:DescribeAddresses", "ec2:DescribeInstances",
+        "cloudwatch:GetMetricStatistics", "ce:GetCostAndUsage",
+      ]
+      Resource = "*"
+    }]
+  })
+}
+
+output "role_arn" {
+  value = aws_iam_role.watchdog.arn
+}

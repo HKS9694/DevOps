@@ -1,0 +1,88 @@
+# Cloud Watchdog (Product B, module 2): read-only AWS checks
+
+Advisory readiness information from automated checks. It is not a certification, an audit result or a
+guarantee that an account is secure, and nothing in the product says otherwise. It never changes
+anything in a customer's AWS account: there is no auto-fix and no write path.
+
+## How a customer connects
+1. We switch the module on for the company (`PUT /admin/tenants/{id}/watchdog`, admin token). This is the paying gate.
+2. The company admin opens **Cloud** in the dashboard and enters their AWS account number and (optionally) up to
+   six regions. We generate a per-company **external ID** (random, stored encrypted, never logged).
+3. They deploy `docs/aws-readonly-role.yaml` (CloudFormation) or `docs/aws-readonly-role.tf` (Terraform), entering our
+   AWS account id and their external ID. The role trusts only our account and only with that external ID
+   (this stops the "confused deputy" problem: another customer cannot point our service at your account).
+4. They paste the role ARN, press **Check role now**, then **Scan now**.
+
+The role = AWS-managed `SecurityAudit` + a small inline policy (`iam:Get*/List*`, `iam:SimulatePrincipalPolicy`,
+EC2 `Describe*` for volumes/addresses/instances, `cloudwatch:GetMetricStatistics`, `ce:GetCostAndUsage`).
+We deliberately do **not** use `ViewOnlyAccess` or `ReadOnlyAccess`: they include actions that read data (for
+example object contents) that the checks do not need.
+
+## How we make sure the role is read-only
+Before connecting **and before every scan** (a customer could widen the role later):
+1. **Policy text:** every Allow statement on the role (attached managed and inline policies) may grant only
+   `Get*/List*/Describe*/BatchGet*/Lookup*/Search*` style actions plus three named read-only extras, and never an
+   action that reads customer data or secrets (`s3:GetObject*`, `secretsmanager:GetSecretValue`, `ssm:GetParameter*`,
+   `lambda:GetFunction`, ...). `NotAction` and unreadable policies are rejected.
+2. **Simulation:** IAM policy simulation of 28 dangerous actions (one per area: create users/keys, change policies,
+   assume roles, write/delete storage, run/terminate instances, open firewalls, read secrets, stop logging, ...).
+   If any is allowed, the role is rejected.
+3. **Fail closed:** if either check cannot run (AccessDenied, throttling, timeout, partial answer) the role is
+   treated as not verified and no scan happens.
+
+Limits, stated plainly: simulation does not model everything (for example service control policies), and the policy-text
+rule is a heuristic over action names. This is a safety net that catches common mistakes, not a proof. The customer
+remains responsible for what they grant.
+
+Short-lived credentials from `AssumeRole` (1 hour) are held in memory and handed to the scan process through its
+environment only; they are never stored or logged. Our own AWS identity needs `sts:AssumeRole` and nothing else.
+
+## What runs
+- **Security checks:** Prowler, a curated list of about 40 checks (public storage, open firewall ports, root/IAM MFA,
+  unencrypted disks and databases, logging off, ...), in the tenant's regions (default `WATCHDOG_DEFAULT_REGIONS`).
+  Prowler runs as a separate process with a scrubbed environment (only `AWS_*` credentials), in a throwaway
+  directory, with a time limit (`WATCHDOG_SCAN_TIMEOUT`). Its raw output is parsed (check id, resource id, region,
+  severity, pass/fail only) and deleted; resource contents and Prowler's detail text are never stored.
+  Running each scan in its own container is Phase 10 infrastructure; the runner is an interface for that reason.
+- **Cost checks** (read-only EC2/CloudWatch/Cost Explorer): unattached EBS volumes, unassociated Elastic IPs, EC2
+  instances with under 5% CPU for 14 days, and services whose bill rose by at least 50% and $100 versus the previous
+  complete month (`WATCHDOG_BILL_JUMP_PCT`, `WATCHDOG_BILL_JUMP_MIN_USD`). Savings are rough estimates from US
+  list prices. **AWS bills about $0.01 per Cost Explorer API request;** we make one per scan.
+- A scan is queued (`POST /security/aws/scan`; RQ when `REDIS_URL` is set, inline in local development) and
+  limited to one per tenant per `WATCHDOG_MIN_SCAN_HOURS` (default 6). `python -m app.jobs watchdog` scans every
+  enabled tenant (schedule it daily).
+
+## Findings and alerts
+- A finding is a failing check on one resource, deduplicated per company; it moves new, acknowledged, resolved.
+  It is resolved only when its check **ran** and now passes: a scanner that silently skipped a check cannot make
+  problems look fixed. A failed security or cost part gives a partial scan (`reason` set) and changes nothing.
+- Each finding is shown as a card: what, why it matters, how to fix (from `app/watchdog/catalogue.py`, advisory wording).
+  Unknown checks get a generic card.
+- New **high**-severity security findings raise one `security_alert` ticket per scan and notify the company admins
+  (Slack/Teams message and dashboard). Nothing is fixed automatically.
+- The "advisory score" is a simple count-based number (100 minus 15 per high, 5 per medium, 1 per low). It is a
+  prioritisation aid only.
+
+## What we store
+| Data | Where | Notes |
+|---|---|---|
+| Account id, role ARN, regions, external id (encrypted), status, reason codes | `aws_connections` | deleted on disconnect |
+| Scan status, counts, reason code | `watchdog_scans` | |
+| Check id, resource id, region, severity, status, estimated saving | `watchdog_findings` | no resource contents, tags or raw output |
+| Audit rows (`aws.*`, `watchdog.*`) | `audit_log` | append-only; reason codes only |
+
+## Run it
+Set `WATCHDOG_AWS_ACCOUNT_ID` (our account; inert without it) and make Prowler available (`PROWLER_BIN`, default
+`prowler` on PATH). See `.env.example` for the tuning variables.
+
+## Not verified / needs a human before launch
+- **Prowler:** command-line flags (`--output-formats json-ocsf`, `--checks`, `--region`, ...), the output field names
+  and **every check id in the catalogue were written from memory of its documentation and never run against a real
+  Prowler.** A wrong check id may make Prowler abort. Run one real scan against a test account, compare the parser
+  and the check list against the Prowler version you pin, and fix what differs. The parser accepts the OCSF and the
+  older JSON shapes and skips records it does not understand.
+- **Test data:** the tests use hand-built Prowler-shaped fixtures and botocore stubs, not recordings from a real account.
+- **AWS side:** the boto3 calls (STS AssumeRole, IAM policy reads and simulation, EC2, CloudWatch, Cost Explorer) were
+  tested against botocore's stubber only. Confirm the `SecurityAudit` policy contents and that the role passes the
+  read-only check in a real account.
+- **Operations:** container-per-scan isolation, the schedule, and our own AWS identity and account are Phase 10.
