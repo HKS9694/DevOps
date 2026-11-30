@@ -7,9 +7,11 @@ JSON shapes and ignores anything it does not recognise."""
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -37,8 +39,20 @@ class RawFinding:
     saving_cents: int | None = None     # cost findings: rough monthly estimate
 
 
+@dataclass(frozen=True)
+class ScanTarget:
+    """Which customer role to scan. Runners that start their own container hand this to it so the
+    container assumes the role itself; the external id is not shown in logs or reprs."""
+    role_arn: str
+    external_id: str
+
+    def __repr__(self) -> str:
+        return f"ScanTarget(role_arn={self.role_arn!r})"
+
+
 class ScanRunner(Protocol):
-    def run(self, env: dict[str, str], regions: list[str], checks: list[str]) -> list[RawFinding]: ...
+    def run(self, env: dict[str, str], regions: list[str], checks: list[str],
+            target: ScanTarget | None = None) -> list[RawFinding]: ...
 
 
 def _clip(v: object, n: int) -> str:
@@ -87,7 +101,8 @@ class ProwlerRunner:
         self._bin = binary or os.environ.get("PROWLER_BIN", "prowler")
         self._timeout = timeout or int(os.environ.get("WATCHDOG_SCAN_TIMEOUT", "1200"))
 
-    def run(self, env: dict[str, str], regions: list[str], checks: list[str]) -> list[RawFinding]:
+    def run(self, env: dict[str, str], regions: list[str], checks: list[str],
+            target: ScanTarget | None = None) -> list[RawFinding]:
         if not all(REGION_RE.match(r) for r in regions) or not all(re.fullmatch(r"[a-z0-9_]{1,120}", c) for c in checks):
             raise ScanError("runner_failed")
         exe = shutil.which(self._bin)
@@ -114,3 +129,96 @@ class ProwlerRunner:
                 return parse_prowler(f.read())
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+
+ROLE_ARN_RE = re.compile(r"^arn:aws:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$")
+
+
+class EcsScanRunner:
+    """Runs each scan in its own Fargate task (the watchdog-scanner image): Prowler only, no database,
+    no application secrets. The task assumes the customer's read-only role itself and writes one result
+    file to the hand-off bucket, which we read and delete. Written from the ECS and S3 API documentation
+    and tested against botocore stubs, never against a real cluster."""
+
+    def __init__(self, cluster: str, task_definition: str, subnets: list[str], security_group: str, bucket: str,
+                 ecs=None, s3=None, poll_seconds: float = 10.0, timeout_seconds: int | None = None,
+                 sleep=time.sleep, clock=time.monotonic):
+        self._cluster, self._task_def, self._subnets, self._sg, self._bucket = cluster, task_definition, subnets, security_group, bucket
+        self._ecs, self._s3 = ecs, s3
+        self._poll, self._sleep, self._clock = poll_seconds, sleep, clock
+        self._timeout = timeout_seconds or int(os.environ.get("WATCHDOG_SCAN_TIMEOUT", "1200"))
+
+    @classmethod
+    def from_env(cls) -> "EcsScanRunner":
+        e = os.environ
+        return cls(e["WATCHDOG_ECS_CLUSTER"], e["WATCHDOG_SCANNER_TASK"], [x for x in e["WATCHDOG_SCANNER_SUBNETS"].split(",") if x],
+                   e["WATCHDOG_SCANNER_SECURITY_GROUP"], e["WATCHDOG_RESULTS_BUCKET"])
+
+    def _clients(self):
+        if self._ecs is None or self._s3 is None:
+            import boto3
+            from botocore.config import Config
+            cfg = Config(connect_timeout=5, read_timeout=30, retries={"max_attempts": 3, "mode": "standard"})
+            self._ecs = self._ecs or boto3.client("ecs", config=cfg)
+            self._s3 = self._s3 or boto3.client("s3", config=cfg)
+        return self._ecs, self._s3
+
+    def run(self, env, regions, checks, target=None):
+        if (target is None or not ROLE_ARN_RE.match(target.role_arn) or not all(REGION_RE.match(r) for r in regions)
+                or not all(re.fullmatch(r"[a-z0-9_]{1,120}", c) for c in checks)):
+            raise ScanError("runner_failed")
+        ecs, s3 = self._clients()
+        key = f"scans/{secrets.token_hex(16)}.json"
+        overrides = {"containerOverrides": [{"name": "scanner", "environment": [
+            {"name": "SCAN_ROLE_ARN", "value": target.role_arn}, {"name": "SCAN_EXTERNAL_ID", "value": target.external_id},
+            {"name": "SCAN_REGIONS", "value": ",".join(regions)}, {"name": "SCAN_CHECKS", "value": ",".join(checks)},
+            {"name": "SCAN_BUCKET", "value": self._bucket}, {"name": "SCAN_KEY", "value": key}]}]}
+        try:
+            r = ecs.run_task(cluster=self._cluster, taskDefinition=self._task_def, launchType="FARGATE", count=1, startedBy="watchdog",
+                             networkConfiguration={"awsvpcConfiguration": {"subnets": self._subnets, "securityGroups": [self._sg], "assignPublicIp": "DISABLED"}},
+                             overrides=overrides)
+            if r.get("failures") or not r.get("tasks"):
+                raise ScanError("runner_unavailable")
+            arn = r["tasks"][0]["taskArn"]
+        except ScanError:
+            raise
+        except Exception:  # noqa: BLE001 - reason code only; botocore text can contain ARNs and request ids
+            raise ScanError("runner_unavailable") from None
+        self._wait(ecs, arn)
+        try:
+            body = s3.get_object(Bucket=self._bucket, Key=key)
+            if body.get("ContentLength", 0) > MAX_OUTPUT_BYTES:
+                raise ScanError("invalid_output")
+            text = body["Body"].read(MAX_OUTPUT_BYTES + 1).decode("utf-8")
+        except ScanError:
+            raise
+        except UnicodeDecodeError:
+            raise ScanError("invalid_output") from None
+        except Exception:  # noqa: BLE001
+            raise ScanError("runner_failed") from None
+        finally:
+            try:
+                s3.delete_object(Bucket=self._bucket, Key=key)
+            except Exception:  # noqa: BLE001 - the bucket also expires objects after a day
+                pass
+        return parse_prowler(text)
+
+    def _wait(self, ecs, arn: str) -> None:
+        deadline = self._clock() + self._timeout
+        while True:
+            try:
+                t = ecs.describe_tasks(cluster=self._cluster, tasks=[arn])["tasks"][0]
+            except Exception:  # noqa: BLE001
+                raise ScanError("runner_unavailable") from None
+            if t.get("lastStatus") == "STOPPED":
+                codes = [c.get("exitCode") for c in t.get("containers", []) if c.get("name") == "scanner"]
+                if codes != [0]:
+                    raise ScanError("runner_failed")
+                return
+            if self._clock() >= deadline:
+                try:
+                    ecs.stop_task(cluster=self._cluster, task=arn, reason="scan timeout")
+                except Exception:  # noqa: BLE001
+                    pass
+                raise ScanError("timeout")
+            self._sleep(self._poll)

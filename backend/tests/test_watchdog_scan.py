@@ -291,3 +291,138 @@ def test_the_working_directory_is_removed_afterwards(tmp_path, monkeypatch):
     exe = fake_prowler(tmp_path, 'while [ $# -gt 0 ]; do [ "$1" = "--output-directory" ] && out="$2"; shift; done\necho "[]" > "$out/out.json"\n')
     assert ProwlerRunner(exe, timeout=20).run({}, ["us-east-1"], ["a_check"]) == []
     assert os.listdir(tmp_path / "t") == []
+
+
+# ---- one Fargate task per scan (EcsScanRunner), against botocore stubs
+def _ecs_rig(task_results, s3_body=None, run_fail=False, s3_fail=False):
+    import boto3
+    from botocore.stub import Stubber
+    ecs = boto3.client("ecs", region_name="ap-south-1", aws_access_key_id="AKIAFAKE", aws_secret_access_key="x")
+    s3 = boto3.client("s3", region_name="ap-south-1", aws_access_key_id="AKIAFAKE", aws_secret_access_key="x")
+    se, ss = Stubber(ecs), Stubber(s3)
+    arn = "arn:aws:ecs:ap-south-1:111111111111:task/c/abc"
+    if run_fail:
+        se.add_client_error("run_task", "ClientException", "arn:aws:iam::111111111111:role/secret-thing is not authorized")
+    else:
+        se.add_response("run_task", {"tasks": [{"taskArn": arn}], "failures": []})
+    for t in task_results:
+        se.add_response("describe_tasks", {"tasks": [t], "failures": []})
+    se.activate()
+    if s3_fail:
+        ss.add_client_error("get_object", "NoSuchKey", "x")
+    elif s3_body is not None:
+        import io
+        ss.add_response("get_object", {"Body": __import__("botocore.response", fromlist=["StreamingBody"]).StreamingBody(io.BytesIO(s3_body), len(s3_body)), "ContentLength": len(s3_body)})
+    ss.add_response("delete_object", {})
+    ss.activate()
+    return ecs, s3, se, ss
+
+
+def _runner(ecs, s3, **kw):
+    from app.watchdog.scanner import EcsScanRunner
+    return EcsScanRunner("cluster", "task-def", ["subnet-1"], "sg-1", "results-bucket", ecs=ecs, s3=s3, poll_seconds=0, sleep=lambda s: None, **kw)
+
+
+STOPPED_OK = {"taskArn": "x", "lastStatus": "STOPPED", "containers": [{"name": "scanner", "exitCode": 0}]}
+
+def _target():
+    from app.watchdog.scanner import ScanTarget
+    return ScanTarget("arn:aws:iam::123456789012:role/it-helpdesk-ro", "ext-id-very-long-0123456789")
+
+
+def test_ecs_runner_starts_one_task_reads_the_result_and_deletes_it():
+    ecs, s3, se, ss = _ecs_rig([{"lastStatus": "RUNNING"}, STOPPED_OK], s3_body=fx.OCSF.encode())
+    out = _runner(ecs, s3).run({}, ["ap-south-1"], ["s3_bucket_level_public_access_block"], _target())
+    assert len(out) == 3 and out[0].failed
+    se.assert_no_pending_responses()
+    ss.assert_no_pending_responses()                        # the hand-off object was deleted
+
+
+def test_ecs_runner_sends_the_role_but_never_credentials_and_hides_the_external_id():
+    from app.watchdog.scanner import ScanTarget
+    t = _target()
+    assert "ext-id" not in repr(t) and isinstance(t, ScanTarget)
+    ecs, s3, se, ss = _ecs_rig([STOPPED_OK], s3_body=b"[]")
+    calls = []
+    ecs.meta.events.register("before-parameter-build.ecs.RunTask", lambda params, **kw: calls.append(params))
+    _runner(ecs, s3).run({"AWS_ACCESS_KEY_ID": "AKIASHOULDNOTBESENT", "AWS_SECRET_ACCESS_KEY": "no"}, ["ap-south-1"], ["a_check"], t)
+    blob = str(calls)
+    assert "AKIASHOULDNOTBESENT" not in blob and "SCAN_ROLE_ARN" in blob and "assignPublicIp': 'DISABLED'" in blob
+    assert "SCAN_BUCKET" in blob and "scans/" in blob
+
+
+@pytest.mark.parametrize("kw", [
+    {"target": None}, {"regions": ["us-east-1; rm"]}, {"checks": ["a b"]}, {"checks": ["--x"]},
+])
+def test_ecs_runner_refuses_unsafe_input_before_starting_anything(kw):
+    ecs, s3, se, ss = _ecs_rig([])
+    se.deactivate()
+    ss.deactivate()
+    args = {"regions": ["ap-south-1"], "checks": ["a_check"], "target": _target(), **kw}
+    with pytest.raises(ScanError) as e:
+        _runner(ecs, s3).run({}, args["regions"], args["checks"], args["target"])
+    assert e.value.reason == "runner_failed"
+    from app.watchdog.scanner import ScanTarget
+    with pytest.raises(ScanError) as e2:                 # refused up front, not because an AWS call happened to fail
+        _runner(ecs, s3).run({}, ["ap-south-1"], ["a_check"], ScanTarget("arn:aws:iam::1:user/x", "ext-id-very-long-0123456789"))
+    assert e2.value.reason == "runner_failed"
+
+
+def test_task_failure_timeout_and_api_errors_are_reason_codes_without_aws_text():
+    bad = {"lastStatus": "STOPPED", "containers": [{"name": "scanner", "exitCode": 1}]}
+    ecs, s3, *_ = _ecs_rig([bad], s3_body=fx.OCSF.encode())     # a result file exists, but the task failed: still an error
+    with pytest.raises(ScanError) as e:
+        _runner(ecs, s3).run({}, ["ap-south-1"], ["a_check"], _target())
+    assert e.value.reason == "runner_failed"
+    ecs, s3, *_ = _ecs_rig([], run_fail=True)
+    with pytest.raises(ScanError) as e:
+        _runner(ecs, s3).run({}, ["ap-south-1"], ["a_check"], _target())
+    assert e.value.reason == "runner_unavailable" and "secret-thing" not in repr(e.value)
+
+
+def test_a_task_that_never_stops_is_stopped_and_reported_as_a_timeout():
+    import boto3
+    from botocore.stub import Stubber
+    ecs = boto3.client("ecs", region_name="ap-south-1", aws_access_key_id="AKIAFAKE", aws_secret_access_key="x")
+    se = Stubber(ecs)
+    se.add_response("run_task", {"tasks": [{"taskArn": "arn:aws:ecs:ap-south-1:111111111111:task/c/abc"}], "failures": []})
+    for _ in range(3):          # t=0 and t=60 are still inside the 100 s limit; t=120 is past it
+        se.add_response("describe_tasks", {"tasks": [{"lastStatus": "RUNNING"}], "failures": []})
+    se.add_response("stop_task", {})
+    se.activate()
+    t = [0.0]
+    from app.watchdog.scanner import EcsScanRunner
+    r = EcsScanRunner("c", "t", ["s"], "sg", "b", ecs=ecs, s3=object(), poll_seconds=0, timeout_seconds=100,
+                      sleep=lambda s: t.__setitem__(0, t[0] + 60), clock=lambda: t[0])
+    with pytest.raises(ScanError) as e:
+        r.run({}, ["ap-south-1"], ["a_check"], _target())
+    assert e.value.reason == "timeout"
+    se.assert_no_pending_responses()
+
+
+def test_a_missing_result_or_garbage_result_is_an_error_not_a_pass():
+    ecs, s3, *_ = _ecs_rig([STOPPED_OK], s3_fail=True)
+    with pytest.raises(ScanError) as e:
+        _runner(ecs, s3).run({}, ["ap-south-1"], ["a_check"], _target())
+    assert e.value.reason == "runner_failed"
+    ecs, s3, *_ = _ecs_rig([STOPPED_OK], s3_body=b"not json {")
+    with pytest.raises(ScanError) as e:
+        _runner(ecs, s3).run({}, ["ap-south-1"], ["a_check"], _target())
+    assert e.value.reason == "invalid_output"
+
+
+def test_the_service_hands_the_runner_the_role_and_external_id(world):
+    go(world, enforce_interval=False)
+    t = world.runner.targets[-1]
+    assert t.role_arn == ARN and t.external_id == "ext" and "ext" not in repr(t).replace("ext-", "")
+
+
+def test_runner_selection_follows_the_environment(monkeypatch):
+    from app import deps
+    from app.watchdog.scanner import EcsScanRunner, ProwlerRunner
+    monkeypatch.delenv("WATCHDOG_ECS_CLUSTER", raising=False)
+    assert isinstance(deps.get_scan_runner(), ProwlerRunner)
+    for k, v in {"WATCHDOG_ECS_CLUSTER": "c", "WATCHDOG_SCANNER_TASK": "t", "WATCHDOG_SCANNER_SUBNETS": "subnet-1,subnet-2",
+                 "WATCHDOG_SCANNER_SECURITY_GROUP": "sg-1", "WATCHDOG_RESULTS_BUCKET": "b"}.items():
+        monkeypatch.setenv(k, v)
+    assert isinstance(deps.get_scan_runner(), EcsScanRunner)

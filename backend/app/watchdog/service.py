@@ -13,7 +13,7 @@ from app.watchdog.aws import AwsConnector, AwsError, AwsSession
 from app.watchdog.catalogue import CURATED_CHECKS, card
 from app.watchdog.cost import cost_findings
 from app.watchdog.roles import check_read_only
-from app.watchdog.scanner import REGION_RE, RawFinding, ScanError, ScanRunner
+from app.watchdog.scanner import REGION_RE, RawFinding, ScanError, ScanRunner, ScanTarget
 
 RUNNING_STALE = timedelta(hours=1)
 
@@ -94,7 +94,8 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
     raw: list[RawFinding] = []
     ran: set[str] | None = None
     try:
-        raw = runner.run(session.env(), regions_for(c), CURATED_CHECKS)
+        raw = runner.run(session.env(), regions_for(c), CURATED_CHECKS,
+                         target=ScanTarget(c.role_arn, crypto.decrypt(c.external_id_enc)))
     except ScanError as e:
         errors.append(f"security:{e.reason}")
     cost_ran: set[str] = set()

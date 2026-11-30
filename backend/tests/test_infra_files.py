@@ -13,6 +13,7 @@ DOCKERFILES = {
     "bots/slack/Dockerfile": "bots",
     "bots/teams/Dockerfile": "bots",
     "web/Dockerfile": "web",
+    "infra/docker/scanner/Dockerfile": "infra/docker/scanner",
 }
 SECRETISH = re.compile(r"(SECRET|TOKEN|PASSWORD|API_?KEY|PRIVATE)", re.I)
 
@@ -39,7 +40,7 @@ def test_no_secrets_are_baked_in(df):
 def test_has_a_healthcheck_and_a_start_command(df):
     ls = lines(df)
     assert any(ln.upper().startswith("HEALTHCHECK") for ln in ls)
-    assert any(ln.upper().startswith("CMD ") for ln in ls)
+    assert any(ln.upper().startswith(("CMD ", "ENTRYPOINT ")) for ln in ls)
 
 
 @pytest.mark.parametrize("df,ctx", DOCKERFILES.items())

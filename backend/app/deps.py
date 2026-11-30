@@ -106,7 +106,10 @@ def get_aws_connector():
 
 
 def get_scan_runner():
-    from app.watchdog.scanner import ProwlerRunner
+    """One Fargate task per scan when the platform configured it (WATCHDOG_ECS_CLUSTER), else a local Prowler subprocess."""
+    from app.watchdog.scanner import EcsScanRunner, ProwlerRunner
+    if os.environ.get("WATCHDOG_ECS_CLUSTER"):
+        return EcsScanRunner.from_env()
     return ProwlerRunner()
 
 
