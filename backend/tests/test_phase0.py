@@ -116,3 +116,22 @@ def test_readiness_is_a_bare_503_when_the_database_fails(client):
     main.app.dependency_overrides[main.get_db] = lambda: Broken()
     r = client.get("/readyz")
     assert r.status_code == 503 and r.json() == {"ok": False} and "password" not in r.text
+
+
+# ---- database URL from parts (Phase 10)
+def test_database_url_prefers_the_full_url_then_parts_then_local(monkeypatch):
+    from app.db import database_url
+    for k in ("DATABASE_URL", "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_PORT", "DB_SSLMODE"):
+        monkeypatch.delenv(k, raising=False)
+    assert database_url() == "sqlite:///./local.db"
+    monkeypatch.setenv("DB_HOST", "db.internal")
+    monkeypatch.setenv("DB_USER", "app")
+    monkeypatch.setenv("DB_PASSWORD", "p@ss/w:rd#1")
+    monkeypatch.setenv("DB_NAME", "helpdesk")
+    url = database_url()
+    assert url.startswith("postgresql+psycopg2://app:") and "@db.internal:5432/helpdesk" in url and url.endswith("sslmode=require")
+    assert "p@ss/w:rd#1" not in url and "p%40ss%2Fw%3Ard%231" in url                      # escaped, so it parses back correctly
+    monkeypatch.setenv("DB_SSLMODE", "verify-full")
+    assert database_url().endswith("sslmode=verify-full")
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///explicit.db")
+    assert database_url() == "sqlite:///explicit.db"
