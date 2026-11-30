@@ -63,7 +63,10 @@ def _execute(provider, a: m.ActionRequest, target: m.User) -> str | None:
     """Runs an approved action. Returns optional non-secret detail for the requester."""
     params = json.loads(a.params) if a.params else {}
     if a.action_type == "password_reset":
-        return provider.begin_password_reset(target.email).url
+        url = provider.begin_password_reset(target.email).url
+        if params.get("revoke_sessions"):   # only set by the leaked-password flow, on tenant opt-in
+            provider.revoke_sessions(target.email)
+        return url
     if a.action_type == "add_to_group":
         provider.add_user_to_group(target.email, params["group_id"])
     elif a.action_type == "remove_from_group":

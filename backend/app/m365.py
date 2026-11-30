@@ -172,3 +172,8 @@ class M365Provider(HttpProvider):
 
     def enable_user(self, email: str) -> None:
         self._set_enabled(email, True)
+
+    def revoke_sessions(self, email: str) -> None:
+        """Invalidates the user's refresh tokens and session cookies (needs User.RevokeSessions.All)."""
+        uid = _check_guid(self._resolve_user(email)["id"], "user_id")
+        self._request("POST", f"{GRAPH}/users/{uid}/revokeSignInSessions", ok=(200, 204))

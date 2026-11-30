@@ -80,7 +80,10 @@ def notification_items(db: Session, rows, key: str) -> list[dict]:
             a = db.get(m.ActionRequest, n.action_id)
             item["action_type"] = a.action_type
             item["target_name"] = db.get(m.User, a.target_user_id).name
-            item["group_name"] = json.loads(a.params).get("group_name") if a.params else None
+            params = json.loads(a.params) if a.params else {}
+            item["group_name"] = params.get("group_name")
+            item["reason"] = params.get("reason")
+            item["revoke_sessions"] = bool(params.get("revoke_sessions"))
         out.append(item)
     return out
 

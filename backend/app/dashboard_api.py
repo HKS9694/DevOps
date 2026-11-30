@@ -20,7 +20,7 @@ from app.services import audit
 router = APIRouter()
 
 STATUSES = ("open", "waiting_approval", "resolved", "escalated")
-CATEGORY_FILTERS = (*CATEGORIES, "account_admin")
+CATEGORY_FILTERS = (*CATEGORIES, "account_admin", "security_alert")
 
 
 def iso(dt: datetime | None) -> str | None:
@@ -118,6 +118,7 @@ def ticket_detail(ticket_id: int, actor: Actor = Depends(current_actor),
 def _approval(db: Session, a: m.ActionRequest) -> dict:
     params = json.loads(a.params) if a.params else {}
     return {"id": a.id, "action_type": a.action_type, "status": a.status,
+            "reason": params.get("reason"), "revoke_sessions": bool(params.get("revoke_sessions")),
             "approver_name": db.get(m.User, a.approver_id).name,
             "target_name": db.get(m.User, a.target_user_id).name,
             "group_name": params.get("group_name"), "expires_at": iso(a.expires_at)}

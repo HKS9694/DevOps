@@ -256,3 +256,22 @@ def test_http_client_url_logging_is_quiet():
     setup_logging()
     for name in ("httpx", "httpx2", "httpcore", "anthropic"):
         assert logging.getLogger(name).level >= logging.WARNING
+
+
+def test_revoke_sessions_calls_graph_with_the_users_id():
+    p, g, _ = make()
+    p.revoke_sessions("emp@x.com")
+    req = [r for r in g.graph_requests() if r.method == "POST"][0]
+    assert req.url.path == f"/v1.0/users/{UID_EMP}/revokeSignInSessions"
+    assert g.revoked == [UID_EMP]
+
+
+def test_revoke_sessions_failures_are_safe_codes():
+    p, g, _ = make()
+    g.force["POST /v1.0/users"] = 403
+    with pytest.raises(ProviderError) as e:
+        p.revoke_sessions("emp@x.com")
+    assert reason(e).startswith("graph_403") and SECRET not in reason(e)
+    with pytest.raises(ProviderError) as e:
+        p.revoke_sessions("nobody@x.com")
+    assert reason(e) == "user_not_found"

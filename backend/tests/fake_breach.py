@@ -9,6 +9,7 @@ class FakeBreachSource:
         self.by_domain: dict[str, dict[str, list[str]]] = {}
         self.details: dict[str, Breach] = {}
         self.fail: str | None = None
+        self.fail_emails: dict[str, str] = {}
         self.email_calls: list[str] = []
         self.domain_calls: list[str] = []
 
@@ -19,6 +20,8 @@ class FakeBreachSource:
     def lookup_email(self, email):
         self.email_calls.append(email)
         self._maybe_fail()
+        if email.lower() in self.fail_emails:
+            raise BreachSourceError(self.fail_emails[email.lower()])
         return list(self.by_email.get(email.lower(), []))
 
     def lookup_domain(self, domain):

@@ -136,6 +136,11 @@ def render_notification(n: dict) -> Message:
     if n["event"] == "approval_requested":
         asker = B(n.get("requester_name") or "Someone")
         a = n["action_id"]
+        if kind == "password_reset" and n.get("reason") == "leak_alert":
+            extra = " They will also be signed out of all sessions." if n.get("revoke_sessions") else ""
+            return msg("A leaked-password alert (ticket ", f"#{tid}", ") suggests a password reset for ",
+                       B(who), ". Approving points them to the self-service reset page; no password "
+                       "is shared." + extra, approve=a)
         if kind == "password_reset":
             return msg(asker, f" is asking for a password reset (ticket #{tid}). Approving points "
                        "them to the self-service reset page; no password is shared.", approve=a)
@@ -169,6 +174,13 @@ def render_notification(n: dict) -> Message:
                        ". No password is ever sent in chat.")
         return msg(head, " Use your company's self-service password reset page. "
                    "No password is ever sent in chat.")
+    if n["event"] == "exposure_alert":
+        return msg(f"Security alert, ticket #{tid}: ", T(n.get("detail") or "an exposure was found"),
+                   " Review it in the dashboard. Advisory only.")
+    if n["event"] == "exposure_alert_user":
+        return msg(f"Ticket #{tid}: your work email appeared in a known data breach. ",
+                   T(n.get("detail") or ""), " Please change that password wherever you reuse it; "
+                   "IT will follow up. No password is ever requested in chat.")
     if n["event"] == "ticket_resolved":
         return msg(f"Ticket #{tid} has been resolved by the IT team.")
     return msg(f"Ticket #{tid} has been passed to a human on the IT team.")

@@ -3,9 +3,10 @@
 Everything here needs a tenant admin AND the module switched on for the tenant (by us, with the
 internal admin token). Every query filters by the caller's tenant.
 """
+import json
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.auth import current_user
-from app.deps import get_db, get_dns, require_admin_token
+from app.breach import BreachSource
+from app.deps import get_breach_source, get_db, get_dns, require_admin_token
 from app.domains import (
     MAX_DOMAINS_PER_TENANT,
     DnsError,
@@ -23,11 +25,14 @@ from app.domains import (
     normalize_domain,
     record_present,
 )
+from app.leaks import scan_all
 from app.services import audit
 
 router = APIRouter(prefix="/security")
 admin_router = APIRouter(prefix="/admin/tenants/{tenant_id}/leaks",
                          dependencies=[Depends(require_admin_token)])
+
+admin_run_router = APIRouter(dependencies=[Depends(require_admin_token)])
 
 MIN_RECHECK = timedelta(seconds=30)
 
@@ -146,3 +151,86 @@ def remove_domain(domain_id: int, user: m.User = Depends(module_admin),
 def _utc(dt):
     from datetime import timezone
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+# ---------------------------------------------------------------- settings: what happens after an alert
+class SettingsIn(BaseModel):
+    notify_users: bool = False       # tell the affected employee (and let them see the ticket)
+    auto_reset: bool = False         # raise a password-reset request for their manager to approve
+    revoke_sessions: bool = False    # also sign them out everywhere once that reset is approved
+
+
+def _settings(t: m.Tenant) -> dict:
+    return {"notify_users": t.leak_notify_users, "auto_reset": t.leak_auto_reset,
+            "revoke_sessions": t.leak_revoke_sessions}
+
+
+@router.get("/settings")
+def get_settings(user: m.User = Depends(module_admin), db: Session = Depends(get_db)):
+    return _settings(db.get(m.Tenant, user.tenant_id))
+
+
+@router.put("/settings")
+def put_settings(body: SettingsIn, user: m.User = Depends(module_admin), db: Session = Depends(get_db)):
+    t = db.get(m.Tenant, user.tenant_id)
+    if body.revoke_sessions and not body.auto_reset:
+        raise HTTPException(422, "revoke_sessions only applies to automatic reset requests")
+    new = {"leak_notify_users": body.notify_users, "leak_auto_reset": body.auto_reset,
+           "leak_revoke_sessions": body.revoke_sessions}
+    if any(getattr(t, k) != v for k, v in new.items()):
+        for k, v in new.items():
+            setattr(t, k, v)
+        audit(db, t.id, user.email, "leaks.settings_changed", "tenant", t.id,
+              json.dumps(_settings(t), sort_keys=True))
+        db.commit()
+    return _settings(t)
+
+
+# ---------------------------------------------------------------- exposures
+def _exposure_out(e: m.Exposure) -> dict:
+    return {"id": e.id, "email": e.email, "breach": e.breach_name, "breach_date": e.breach_date,
+            "data_classes": json.loads(e.data_classes), "severity": e.severity, "status": e.status,
+            "first_seen_at": e.first_seen_at.isoformat() if e.first_seen_at else None}
+
+
+@router.get("/exposures")
+def list_exposures(response: Response, severity: str | None = None, status: str | None = None,
+                   limit: int = 50, offset: int = 0, user: m.User = Depends(module_admin),
+                   db: Session = Depends(get_db)):
+    if severity not in (None, "high", "medium", "low") or status not in (None, "new", "acknowledged"):
+        raise HTTPException(422, "unknown filter")
+    if not (1 <= limit <= 200) or offset < 0:
+        raise HTTPException(422, "invalid paging")
+    where = [m.Exposure.tenant_id == user.tenant_id]
+    if severity:
+        where.append(m.Exposure.severity == severity)
+    if status:
+        where.append(m.Exposure.status == status)
+    total = db.scalar(select(func.count()).select_from(m.Exposure).where(*where)) or 0
+    rows = db.scalars(select(m.Exposure).where(*where).order_by(m.Exposure.id.desc())
+                      .limit(limit).offset(offset)).all()
+    response.headers["X-Total-Count"] = str(total)
+    return [_exposure_out(e) for e in rows]
+
+
+@router.post("/exposures/{exposure_id}/acknowledge")
+def acknowledge(exposure_id: int, user: m.User = Depends(module_admin), db: Session = Depends(get_db)):
+    e = db.scalar(select(m.Exposure).where(m.Exposure.id == exposure_id,
+                                           m.Exposure.tenant_id == user.tenant_id))
+    if not e:
+        raise HTTPException(404, "exposure not found")
+    if e.status != "acknowledged":
+        e.status = "acknowledged"
+        audit(db, user.tenant_id, user.email, "exposure.acknowledged", "exposure", e.id, e.breach_name)
+        db.commit()
+    return _exposure_out(e)
+
+
+# ---------------------------------------------------------------- us: run the scan now
+@admin_run_router.post("/admin/leaks/run")
+def run_scan(db: Session = Depends(get_db), dns: DnsResolver = Depends(get_dns),
+             source: BreachSource | None = Depends(get_breach_source)):
+    """Runs the daily scan (also `python -m app.jobs leaks`). Inert without a configured source."""
+    if source is None:
+        raise HTTPException(503, "no breach data source configured")
+    return scan_all(db, source, dns)

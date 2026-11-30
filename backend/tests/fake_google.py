@@ -13,7 +13,7 @@ import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 
-from app.google import ALL_SCOPES, SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, TOKEN_URL
+from app.google import ALL_SCOPES, SCOPE_SECURITY, SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, TOKEN_URL
 
 _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 KEY_PEM = _KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -174,6 +174,11 @@ class FakeGoogle:
             if not grp or g.group(2) not in self.members[grp["id"]]:
                 return self.err(404, "notFound")
             self.members[grp["id"]].discard(g.group(2))
+            return httpx.Response(204)
+        if req.method == "POST" and (u := re.fullmatch(r"/users/([^/]+)/signOut", path)):
+            if SCOPE_SECURITY not in scopes:
+                return self.err(403, "insufficientPermissions")
+            self.signed_out = getattr(self, "signed_out", []) + [u.group(1)]
             return httpx.Response(204)
         if req.method == "PATCH" and (u := re.fullmatch(r"/users/([^/]+)", path)):
             if not write_users:

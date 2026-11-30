@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.breach import Breach
-from app.domains import normalize_domain
+from app.domains import email_domain_of
 from app.services import audit
 
 HIGH = {"passwords", "auth tokens", "api keys", "private keys", "session tokens"}
@@ -23,16 +23,12 @@ def severity_for(data_classes) -> str:
     return "medium" if labels & MEDIUM else "low"
 
 
-def email_domain(email: str) -> str | None:
-    return normalize_domain(email.rsplit("@", 1)[-1]) if "@" in email else None
-
-
 def record_exposures(db: Session, tenant_id: int, email: str, breaches: list[Breach],
                      verified: set[str]) -> list[m.Exposure]:
     """Stores exposures not seen before and returns the new ones. Refuses addresses outside the
     tenant's verified domains (defence in depth: the scan job already only asks about those)."""
     email = email.strip().lower()
-    if email_domain(email) not in verified:
+    if email_domain_of(email) not in verified:
         return []
     user = db.scalar(select(m.User).where(m.User.tenant_id == tenant_id, m.User.email == email))
     known = set(db.scalars(select(m.Exposure.breach_name).where(

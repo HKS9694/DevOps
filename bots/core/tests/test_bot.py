@@ -302,3 +302,26 @@ def test_assert_implements_catches_drift():
         def user_email(self, user_id): ...
     with pytest.raises(AssertionError):
         assert_implements(ChatGateway, Missing)
+
+
+def test_leak_alert_approval_names_the_target_and_the_signout(env):
+    bot, be, gw = env
+    be.pending = [note(reason="leak_alert", target_name="Jane", revoke_sessions=True)]
+    bot.deliver_notifications()
+    m = gw.sent[0][1]
+    assert "leaked-password alert" in m.plain() and "Jane" in m.plain()
+    assert "signed out of all sessions" in m.plain() and m.approve_action_id == 3
+    be.pending, gw.sent = [note(id=2, reason="leak_alert", target_name="Jane")], []
+    bot.deliver_notifications()
+    assert "signed out" not in gw.sent[0][1].plain()
+
+
+def test_exposure_notifications_are_plain_text_and_carry_no_buttons(env):
+    bot, be, gw = env
+    be.pending = [note(id=5, event="exposure_alert", detail="*bold* jane@x.com: 1 breach(es), worst severity high."),
+                  note(id=6, event="exposure_alert_user", detail="Passwords were exposed in 1 breach.")]
+    assert bot.deliver_notifications() == 2
+    for _, m in gw.sent:
+        assert m.approve_action_id is None
+    assert "worst severity high" in gw.sent[0][1].plain() and "Advisory" in gw.sent[0][1].plain()
+    assert "never requested" not in gw.sent[1][1].plain() and "change that password" in gw.sent[1][1].plain()

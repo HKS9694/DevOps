@@ -46,6 +46,11 @@ def normalize_domain(value: str) -> str | None:
     return d
 
 
+def email_domain_of(email: str) -> str | None:
+    """The normalised domain part of an address (None if there isn't a usable one)."""
+    return normalize_domain(email.rsplit("@", 1)[-1]) if isinstance(email, str) and "@" in email else None
+
+
 class DnsError(Exception):
     """The lookup could not be completed (as opposed to: the record does not exist)."""
 

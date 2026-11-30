@@ -97,6 +97,9 @@ class FakeGraph:
                 return httpx.Response(404, json={"error": {"code": "Request_ResourceNotFound"}})
             self.members[g.group(1)].discard(g.group(2))
             return httpx.Response(204)
+        if req.method == "POST" and (u := re.fullmatch(r"/users/([^/]+)/revokeSignInSessions", path)):
+            self.revoked = getattr(self, "revoked", []) + [u.group(1)]
+            return httpx.Response(200, json={"value": True})
         if req.method == "PATCH" and (u := re.fullmatch(r"/users/([^/]+)", path)):
             self.users[u.group(1)]["accountEnabled"] = json.loads(req.content)["accountEnabled"]
             return httpx.Response(204)

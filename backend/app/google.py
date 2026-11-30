@@ -36,7 +36,8 @@ _A = "https://www.googleapis.com/auth/admin.directory"
 SCOPES_READ = f"{_A}.user.readonly {_A}.group.readonly {_A}.group.member.readonly"
 SCOPE_WRITE_MEMBERS = f"{_A}.group.member"
 SCOPE_WRITE_USERS = f"{_A}.user"
-ALL_SCOPES = (*SCOPES_READ.split(), SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS)
+SCOPE_SECURITY = f"{_A}.user.security"   # only requested for sign-out (session revoke)
+ALL_SCOPES = (*SCOPES_READ.split(), SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, SCOPE_SECURITY)
 
 MAX_PAGES = 10
 _SA_EMAIL = re.compile(r"^[A-Za-z0-9\-]{1,64}@[A-Za-z0-9\-]{1,64}\.iam\.gserviceaccount\.com$")
@@ -236,6 +237,11 @@ class GoogleProvider(HttpProvider):
 
     def enable_user(self, email: str) -> None:
         self._set_suspended(email, False)
+
+    def revoke_sessions(self, email: str) -> None:
+        """users.signOut: resets sign-in cookies and invalidates tokens (scope user.security)."""
+        user = self._resolve_user(email)
+        self._request("POST", f"{DIRECTORY}/users/{user['id']}/signOut", scope=SCOPE_SECURITY)
 
 
 def _is_email(value: str) -> bool:

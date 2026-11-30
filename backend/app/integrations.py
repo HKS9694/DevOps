@@ -32,6 +32,8 @@ class IdentityProvider(Protocol):
     def remove_user_from_group(self, email: str, group_id: str) -> None: ...
     def disable_user(self, email: str) -> None: ...
     def enable_user(self, email: str) -> None: ...
+    def revoke_sessions(self, email: str) -> None:
+        """Sign the user out everywhere (existing sessions/tokens stop working)."""
 
 
 # (db session, tenant_id) -> provider configured for that tenant; raises ProviderError if none.
@@ -46,6 +48,7 @@ class FakeIdentityProvider:
         self.groups: dict[str, str] = {}           # group id -> name
         self.members: dict[str, set[str]] = {}     # group id -> emails
         self.disabled: set[str] = set()
+        self.revoked: list[str] = []
 
     def _check(self) -> None:
         if self.fail:
@@ -81,3 +84,7 @@ class FakeIdentityProvider:
     def enable_user(self, email):
         self._check()
         self.disabled.discard(email)
+
+    def revoke_sessions(self, email):
+        self._check()
+        self.revoked.append(email)

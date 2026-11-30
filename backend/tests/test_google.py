@@ -1,6 +1,7 @@
 import pytest
 
 from app.google import (
+    SCOPE_SECURITY,
     SCOPE_WRITE_MEMBERS,
     SCOPE_WRITE_USERS,
     SCOPES_READ,
@@ -288,3 +289,20 @@ def test_custom_recovery_url():
     p = GoogleProvider(GoogleConfig(SA, KEY_PEM, ADMIN, "https://recover.corp.example/"),
                        client=g.client())
     assert p.begin_password_reset("emp@x.com").url == "https://recover.corp.example/"
+
+
+def test_revoke_sessions_uses_only_the_security_scope():
+    p, g, _ = make()
+    p.revoke_sessions("emp@x.com")
+    assert g.signed_out == [UID_EMP]
+    assert {SCOPE_SECURITY} in g.issued                            # a token with just that scope
+    assert all(not (SCOPE_SECURITY in s and len(s) > 1) for s in g.issued)
+
+
+def test_revoke_needs_the_scope_to_be_authorised_by_the_customer():
+    p, g, _ = make()
+    g.granted = set(g.granted) - {SCOPE_SECURITY}                  # customer did not grant it
+    p.get_group(G_FIN)
+    with pytest.raises(ProviderError) as e:
+        p.revoke_sessions("emp@x.com")
+    assert reason(e) == "auth_failed:unauthorized_client" and not getattr(g, "signed_out", [])

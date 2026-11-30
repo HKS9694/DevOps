@@ -30,6 +30,10 @@ class Tenant(Base):
     ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Leaked-password module: switched on by us only (the "paying customer" gate).
     leak_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Tenant opt-ins for what happens after an alert (all off by default).
+    leak_notify_users: Mapped[bool] = mapped_column(default=False, server_default=false())
+    leak_auto_reset: Mapped[bool] = mapped_column(default=False, server_default=false())
+    leak_revoke_sessions: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class User(Base):
@@ -40,6 +44,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(200))
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     is_admin: Mapped[bool] = mapped_column(default=False, server_default="0")
+    leak_last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Ticket(Base):
