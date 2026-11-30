@@ -1,17 +1,20 @@
 """Bolt wiring. Request signatures are verified by Bolt using SLACK_SIGNING_SECRET."""
 import os
 
+from it_bot_core import crypto
+from it_bot_core.bot import Bot
+from it_bot_core.errors import BackendError, BackendUnavailable, WorkspaceNotRegistered
+from it_bot_core.gateway import ChatGateway
+from it_bot_core.message import MessageRef, msg
 from slack_bolt import App
 from slack_bolt.authorization import AuthorizeResult
 
-from it_slack_bot import crypto
-from it_slack_bot.backend import Backend, BackendError, BackendUnavailable
-from it_slack_bot.core import APPROVE_ID, REJECT_ID, Bot, WorkspaceNotRegistered
-from it_slack_bot.gateway import SlackGateway, WebClientGateway
+from it_slack_bot.backend import SlackBackend
+from it_slack_bot.gateway import APPROVE_ID, REJECT_ID, WebClientGateway
 
 
-def make_gateway_factory(backend: Backend):
-    def gateway_for(team_id: str) -> SlackGateway:
+def make_gateway_factory(backend: SlackBackend):
+    def gateway_for(team_id: str) -> ChatGateway:
         try:
             token = crypto.decrypt(backend.workspace_token_enc(team_id))
         except (BackendError, BackendUnavailable, crypto.CryptoError):
@@ -20,7 +23,7 @@ def make_gateway_factory(backend: Backend):
     return gateway_for
 
 
-def create_app(bot: Bot, backend: Backend, signing_secret: str | None = None) -> App:
+def create_app(bot: Bot, backend: SlackBackend, signing_secret: str | None = None) -> App:
     def authorize(enterprise_id, team_id, user_id):
         # Bolt needs a token per request; it comes from our DB (decrypted), never from env.
         try:
@@ -42,7 +45,7 @@ def create_app(bot: Bot, backend: Backend, signing_secret: str | None = None) ->
         team = body["team_id"]
         reply = bot.handle_text(team, event["user"], event.get("text", ""))
         try:
-            bot.gateway_for(team).post(event["channel"], reply)
+            bot.gateway_for(team).send(event["channel"], msg(reply))
         except Exception:  # noqa: BLE001 - never crash the listener; nothing sensitive to log
             pass
 
@@ -56,17 +59,13 @@ def create_app(bot: Bot, backend: Backend, signing_secret: str | None = None) ->
             ack()
             message = body.get("message", {})
             container = body.get("container", {})
-            bot.handle_decision(
-                body["team"]["id"], body["user"]["id"], int(action["value"]), approve,
-                container.get("channel_id") or body["channel"]["id"],
-                container.get("message_ts") or message.get("ts", ""),
-                _strip_outcome(message.get("text", "")))
+            ref = MessageRef(container.get("channel_id") or body["channel"]["id"],
+                             container.get("message_ts") or message.get("ts", ""),
+                             message.get("text", "").split("\n")[0])  # the request line only
+            bot.handle_decision(body["team"]["id"], body["user"]["id"], int(action["value"]),
+                                approve, ref)
         return handler
 
     app.action(APPROVE_ID)(_decision(True))
     app.action(REJECT_ID)(_decision(False))
     return app
-
-
-def _strip_outcome(text: str) -> str:
-    return text.split("\n_")[0].split("\n*")[0]

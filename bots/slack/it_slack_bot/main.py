@@ -4,9 +4,10 @@ import os
 import threading
 import time
 
+from it_bot_core.bot import Bot
+
 from it_slack_bot.app import create_app, make_gateway_factory
-from it_slack_bot.backend import HttpBackend
-from it_slack_bot.core import Bot
+from it_slack_bot.backend import SlackBackend
 
 POLL_SECONDS = 3
 
@@ -22,7 +23,7 @@ def _poll_forever(bot: Bot) -> None:
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
-    backend = HttpBackend()
+    backend = SlackBackend()
     bot = Bot(backend, make_gateway_factory(backend))
     app = create_app(bot, backend)
     threading.Thread(target=_poll_forever, args=(bot,), daemon=True).start()

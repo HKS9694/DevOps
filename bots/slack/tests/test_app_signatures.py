@@ -4,11 +4,11 @@ from urllib.parse import urlencode
 
 import pytest
 from cryptography.fernet import Fernet
+from it_bot_core.bot import Bot
 from slack_bolt.request import BoltRequest
 from slack_sdk.signature import SignatureVerifier
 
 from it_slack_bot.app import create_app
-from it_slack_bot.core import Bot
 from tests.fakes import FakeBackend, FakeGateway, gateways
 
 SECRET = "test-signing-secret"

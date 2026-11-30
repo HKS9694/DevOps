@@ -1,4 +1,4 @@
-"""Decrypts workspace bot tokens stored by the backend. Errors never include key material."""
+"""Decrypts credentials stored (encrypted) by the backend. Errors never include key material."""
 import os
 
 from cryptography.fernet import Fernet, InvalidToken
