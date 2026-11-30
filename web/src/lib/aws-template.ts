@@ -1,0 +1,54 @@
+/** The CloudFormation template the customer deploys to create the read-only role. It is the same
+ *  text as docs/aws-readonly-role.yaml (a test keeps them identical). Contains no secrets: the two
+ *  parameters are filled in by the customer in their own AWS console. */
+export const AWS_TEMPLATE = `AWSTemplateFormatVersion: "2010-09-09"
+Description: Read-only role for the IT Helpdesk Cloud Watchdog. It can look at your configuration and costs; it cannot change anything.
+Parameters:
+  TrustedAccountId:
+    Type: String
+    AllowedPattern: "[0-9]{12}"
+    Description: The AWS account id shown on the Cloud Watchdog page (the account allowed to assume this role).
+  ExternalId:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+    Description: The external id shown on the Cloud Watchdog page, unique to your company.
+Resources:
+  WatchdogRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: it-helpdesk-cloud-watchdog
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::\${TrustedAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit
+      Policies:
+        - PolicyName: watchdog-read-only-extras
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:Get*
+                  - iam:List*
+                  - iam:SimulatePrincipalPolicy
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeInstances
+                  - cloudwatch:GetMetricStatistics
+                  - ce:GetCostAndUsage
+                Resource: "*"
+Outputs:
+  RoleArn:
+    Description: Paste this into the Cloud Watchdog page.
+    Value: !GetAtt WatchdogRole.Arn
+`;

@@ -28,6 +28,7 @@ export default async function globalSetup() {
   const jane = { email: "jane@leaky-e2e.com", name: "Jane Leaky", manager_email: "boss@acme.test" };
   await call("POST", "/users", ak, jane);
   await call("PUT", `/admin/tenants/${acme.id}/leaks`, ADMIN, { enabled: true });
+  await call("PUT", `/admin/tenants/${acme.id}/watchdog`, ADMIN, { enabled: true });
   await call("POST", "/users", gk, { email: "gus@globex.test", name: "Gus Globex" });
   await call("PUT", "/admin/staff/agent@it.example/tenants", ADMIN, { tenant_ids: [acme.id] });
   await call("PUT", "/admin/staff/agent2@it.example/tenants", ADMIN, { tenant_ids: [acme.id, globex.id] });

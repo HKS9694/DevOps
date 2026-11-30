@@ -1,0 +1,114 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { seed, signIn } from "./helpers";
+
+const OK_ARN = "arn:aws:iam::123456789012:role/e2e-ok";
+const BAD_ARN = "arn:aws:iam::123456789012:role/e2e-admin";
+
+async function connect(page: import("@playwright/test").Page, arn: string, regions = "") {
+  await page.getByLabel("AWS account number").fill("123456789012");
+  await page.getByLabel(/Regions to check/).fill(regions);
+  await page.getByLabel("Role ARN").fill(arn);
+  await page.getByRole("button", { name: /(Save|Update) connection/ }).click();
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("cloud watchdog (company admin)", () => {
+  test("connect, get rejected for a role that can write, then connect a read-only role", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud");
+    await expect(page.getByRole("heading", { name: "Cloud Watchdog" })).toBeVisible();
+    await expect(page.getByText(/never changes anything in your account/i)).toBeVisible();
+    await expect(page.getByText(/not a guarantee or a certification/i)).toBeVisible();
+
+    // input validation
+    await connect(page, "not-an-arn");
+    await expect(page.locator("main").getByRole("alert")).toContainText("12-digit AWS account number");
+    await connect(page, OK_ARN, "EU!!");
+    await expect(page.locator("main").getByRole("alert")).toContainText("up to six AWS regions");
+
+    // a role that can write is rejected, with the reason in plain words
+    await connect(page, BAD_ARN);
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByText("ExternalId")).toBeVisible();
+    await expect(page.getByText("999999999999")).toBeVisible();
+    await page.getByRole("button", { name: "Check role now" }).click();
+    await expect(page.getByText(/Role rejected/)).toBeVisible();
+    await expect(page.getByText(/allows “s3:\*”/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Scan now" })).toHaveCount(0);
+
+    // the external id is stable and never put in the URL
+    const ext = (await page.locator("dd code").nth(1).textContent()) ?? "";
+    expect(ext.length).toBeGreaterThan(30);
+    expect(page.url()).not.toContain(ext);
+
+    // switch to the read-only role
+    await connect(page, OK_ARN, "us-east-1");
+    await expect(page.locator("dd code").nth(1)).toHaveText(ext);
+    await page.getByRole("button", { name: "Check role now" }).click();
+    await expect(page.getByText(/Connected, read-only role confirmed/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Scan now" })).toBeVisible();
+  });
+
+  test("the role template downloads and cannot write", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud");
+    const res = await page.request.get("/cloud/template");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-disposition"]).toContain("attachment");
+    const body = await res.text();
+    expect(body).toContain("sts:ExternalId");
+    expect(body).not.toMatch(/s3:Put|iam:Create|Action: "?\*"?\s*$/m);
+    const doc = fs.readFileSync(path.join(import.meta.dirname, "../../docs/aws-readonly-role.yaml"), "utf8");
+    expect(body).toBe(doc);
+  });
+
+  test("scan, read the cards, acknowledge", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud");
+    await page.getByRole("button", { name: "Scan now" }).click();
+    await expect(page.getByText(/Scan started/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/Last scan: finished/)).toBeVisible();
+    const card = page.getByRole("listitem").filter({ hasText: "Remote login (SSH) open to the internet" });
+    await expect(card).toContainText("High");
+    await expect(card).toContainText("sg-e2e-open");
+    await expect(card).toContainText("Why it matters");
+    await expect(card).toContainText("How to fix");
+    const cost = page.getByRole("listitem").filter({ hasText: "Disk is not attached to anything" });
+    await expect(cost).toContainText("About $8.00 per month (rough estimate)");
+    await expect(page.getByText("Advisory score")).toBeVisible();
+    await expect(page.getByText(/Possible monthly saving/)).toBeVisible();
+
+    // an alert ticket was raised for the high finding
+    await page.goto("/tickets?category=security_alert");
+    await expect(page.locator("main").getByText(/Cloud Watchdog found 1 new high-severity issue/).first()).toBeVisible();
+
+    await page.goto("/cloud");
+    await page.getByLabel("Type").selectOption("cost");
+    await page.getByRole("button", { name: "Filter" }).click();
+    await expect(page.getByText("Remote login (SSH)")).toHaveCount(0);
+    await page.goto("/cloud");
+    await page.getByRole("button", { name: /Acknowledge Remote login/ }).click();
+    await expect(page.getByText("Marked as acknowledged.")).toBeVisible();
+    await expect(card.getByText("Acknowledged")).toBeVisible();
+  });
+
+  test("disconnect removes the connection and the findings page", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud");
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByText(/delete the role in your AWS account too/)).toBeVisible();
+    await expect(page.getByText("Advisory score")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();
+  });
+
+  test("employees, staff and companies without the module do not get the page", async ({ page }) => {
+    await signIn(page, "emma@acme.test", "/cloud");
+    await expect(page.locator("main").getByRole("status")).toContainText("company administrators");
+    expect((await page.request.get("/cloud/template")).status()).toBe(403);
+    await expect(page.getByRole("link", { name: "Cloud" })).toHaveCount(0);
+    await page.context().clearCookies();
+    await signIn(page, "admin@globex.test", "/cloud");
+    await expect(page.locator("main").getByRole("status")).toContainText("not switched on");
+    expect(seed().globex.id).not.toBe(seed().acme.id);
+  });
+});

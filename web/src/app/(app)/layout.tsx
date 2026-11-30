@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {rights.canApprove && <NavLink href="/approvals">Approvals</NavLink>}
             {rights.canSeeQa && <NavLink href="/qa">Quality report</NavLink>}
             {rights.canSeeSecurity && <NavLink href="/security">Security</NavLink>}
+            {rights.canSeeCloud && <NavLink href="/cloud">Cloud</NavLink>}
             {rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">

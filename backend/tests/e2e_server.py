@@ -13,7 +13,11 @@ from app.breach import Breach
 from app.db import SessionLocal
 from app.domains import RECORD_PREFIX, VALUE_PREFIX
 from app.integrations import FakeIdentityProvider
+from app.watchdog.aws import FakeAwsConnector, FakeAwsSession, PolicyDoc
+from app.watchdog.cost import FakeCostData, Volume
+from app.watchdog.scanner import RawFinding
 from tests.fake_breach import FakeBreachSource
+from tests.fake_scanner import FakeScanRunner
 
 provider = FakeIdentityProvider(sspr_url="https://sspr.e2e.test/")
 provider.groups["cccccccc-0000-0000-0000-000000000001"] = "Finance"
@@ -45,6 +49,21 @@ breaches.by_email["pwned@free.test"] = [Breach("Adobe", "2013-10-04", ("Email ad
 main.app.dependency_overrides[deps.get_dns] = lambda: E2eDns()
 main.app.dependency_overrides[deps.get_breach_source] = lambda: breaches
 main.app.dependency_overrides[deps.get_email_sender] = lambda: E2eMail()
+
+# Cloud Watchdog: a read-only role, one that can write, and no other role can be assumed.
+OK_ARN = "arn:aws:iam::123456789012:role/e2e-ok"
+BAD_ARN = "arn:aws:iam::123456789012:role/e2e-admin"
+_ro = [PolicyDoc("ro", {"Statement": [{"Effect": "Allow", "Action": ["ec2:Describe*", "iam:Get*"], "Resource": "*"}]})]
+_rw = [PolicyDoc("rw", {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]})]
+aws = FakeAwsConnector(sessions={
+    OK_ARN: FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]})),
+    BAD_ARN: FakeAwsSession(_rw)})
+scanner = FakeScanRunner([
+    RawFinding("ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22", "sg-e2e-open", "us-east-1", "high", True),
+    RawFinding("s3_bucket_default_encryption", "arn:aws:s3:::e2e-bucket", "us-east-1", "low", True)])
+main.app.dependency_overrides[deps.get_aws_connector] = lambda: aws
+deps.get_aws_connector = lambda: aws          # the queue job body looks it up directly
+deps.get_scan_runner = lambda: scanner
 
 if __name__ == "__main__":
     uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("PORT", "8100")), log_level="warning")

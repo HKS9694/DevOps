@@ -58,6 +58,8 @@ export default defineConfig({
         FREE_SCAN_PER_IP_HOUR: "1000",
         FREE_SCAN_PER_EMAIL_DAY: "50",
         FREE_SCAN_PER_DOMAIN_DAY: "1000",
+        WATCHDOG_AWS_ACCOUNT_ID: "999999999999",
+        WATCHDOG_MIN_SCAN_HOURS: "0",
         E2E_MAIL_FILE: `${tmp}/last-mail.txt`,
       },
     },
