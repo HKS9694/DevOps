@@ -6,8 +6,10 @@ test("anonymous visitors are sent to sign in, then back to where they were going
   await expect(page).toHaveURL(/\/login\?returnTo=%2F/);
   await expect(page.getByRole("heading", { name: "IT Helpdesk" })).toBeVisible();
   await signIn(page, "emma@acme.test");
-  await expect(page.getByRole("heading", { name: /Welcome, Emma Employee/ })).toBeVisible();
+  await expect(page).toHaveURL("/tickets");                      // "/" lands on the tickets list
+  await expect(page.getByRole("heading", { name: "My tickets" })).toBeVisible();
   await expect(page.getByText("Acme Ltd").first()).toBeVisible();
+  await expect(page.getByText("Emma Employee").first()).toBeVisible();
 });
 
 test("the session cookie is httpOnly, SameSite=Lax, encrypted and invisible to page scripts", async ({ page, context }) => {
@@ -51,7 +53,8 @@ for (const evil of ["https://evil.example/", "//evil.example", "/\\evil.example"
     await page.getByRole("button", { name: /sign-?in/i }).click();
     await page.getByRole("button", { name: "Continue" }).click({ timeout: 5_000 }).catch(() => undefined);
     await page.waitForURL((u) => u.origin === "http://localhost:3100");
-    expect(new URL(page.url()).pathname).toBe("/");
+    expect(new URL(page.url()).origin).toBe("http://localhost:3100");   // never off-site
+    expect(new URL(page.url()).pathname).toBe("/tickets");              // the safe default ("/")
   });
 }
 

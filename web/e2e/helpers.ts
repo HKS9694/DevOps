@@ -31,3 +31,9 @@ export async function signIn(page: Page, email: string, returnTo = "/") {
   await consent.click({ timeout: 10_000 }).catch(() => undefined); // only shown the first time
   await page.waitForURL((u) => u.origin === "http://localhost:3100");
 }
+
+/** Ticket ids of a user (via the API, as the user). */
+export async function ticketIds(tenant: "acme" | "globex", email: string): Promise<number[]> {
+  const r = await fetch(`${API}/tickets`, { headers: { "X-API-Key": seed()[tenant].api_key, "X-User-Email": email } });
+  return ((await r.json()) as { id: number }[]).map((t) => t.id);
+}

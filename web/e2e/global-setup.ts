@@ -21,12 +21,15 @@ export default async function globalSetup() {
   await call("POST", "/users", ak, { email: "boss@acme.test", name: "Bea Boss" });
   await call("POST", "/users", ak, { email: "emma@acme.test", name: "Emma Employee", manager_email: "boss@acme.test" });
   await call("POST", "/users", ak, { email: "eli@acme.test", name: "Eli Employee", manager_email: "boss@acme.test" });
+  for (const [email, name] of [["paula@acme.test", "Paula Pager"], ["xena@acme.test", "Xena Xss"], ["ron@acme.test", "Ron Resolve"], ["rita@acme.test", "Rita Resolve"]]) {
+    await call("POST", "/users", ak, { email, name, manager_email: "boss@acme.test" });
+  }
   await call("POST", "/users", gk, { email: "gus@globex.test", name: "Gus Globex" });
   await call("PUT", "/admin/staff/agent@it.example/tenants", ADMIN, { tenant_ids: [acme.id] });
 
   const as = (key: string, user: string) => ({ "X-API-Key": key, "X-User-Email": user, "Content-Type": "application/json" });
   await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Laptop screen flickers when docked" });
-  await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Please install Excel on my laptop" });
+  await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Please install Excel for me" });
   await call("POST", "/tickets", as(acme.api_key, "eli@acme.test"), { text: "Eli's keyboard has sticky keys" });
   await call("POST", "/tickets", as(globex.api_key, "gus@globex.test"), { text: "GLOBEX-ONLY ticket about a monitor" });
 
