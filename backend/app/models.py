@@ -30,6 +30,8 @@ class Tenant(Base):
     ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Leaked-password module: switched on by us only (the "paying customer" gate).
     leak_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Cloud Watchdog module: switched on by us only (the "paying customer" gate).
+    watchdog_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Tenant opt-ins for what happens after an alert (all off by default).
     leak_notify_users: Mapped[bool] = mapped_column(default=False, server_default=false())
     leak_auto_reset: Mapped[bool] = mapped_column(default=False, server_default=false())
@@ -280,3 +282,18 @@ class FreeScan(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     breach_count: Mapped[int | None] = mapped_column(nullable=True)
     severity: Mapped[str | None] = mapped_column(String(8), nullable=True)
+
+
+class AwsConnection(Base):
+    """A tenant's read-only cross-account role. The external ID is not a password but is stored
+    encrypted and never logged; AWS credentials obtained by assuming the role are never stored."""
+    __tablename__ = "aws_connections"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    account_id: Mapped[str] = mapped_column(String(12))
+    role_arn: Mapped[str] = mapped_column(String(600))
+    external_id_enc: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="pending")    # pending|connected|rejected|error
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)       # reason codes only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

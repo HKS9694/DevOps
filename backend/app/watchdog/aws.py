@@ -1,0 +1,168 @@
+"""AWS access behind an interface. Read-only by construction: the only calls made are STS
+AssumeRole into the customer's role and read/list/simulate calls through it. Short-lived
+credentials live in memory only; error messages carry reason codes, never AWS response bodies."""
+from dataclasses import dataclass, field
+from typing import Callable, Protocol
+
+
+class AwsError(Exception):
+    """reason: cannot_assume | access_denied | throttled | unavailable | timeout | invalid_response"""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class PolicyDoc:
+    name: str
+    document: dict
+
+
+class AwsSession(Protocol):
+    """One assumed-role session in a customer account."""
+
+    def role_policies(self) -> list[PolicyDoc]:
+        """Attached managed policies (default version) and inline policies of the role."""
+
+    def simulate(self, actions: list[str]) -> dict[str, bool]:
+        """action -> whether the role's effective policies allow it (IAM policy simulation)."""
+
+
+class AwsConnector(Protocol):
+    def assume(self, account_id: str, role_arn: str, external_id: str) -> AwsSession: ...
+
+
+@dataclass
+class FakeAwsSession:
+    policies: list[PolicyDoc] = field(default_factory=list)
+    allowed: set[str] = field(default_factory=set)       # actions the simulator reports as allowed
+    fail: str | None = None                              # reason raised by every call
+
+    def role_policies(self):
+        if self.fail:
+            raise AwsError(self.fail)
+        return list(self.policies)
+
+    def simulate(self, actions):
+        if self.fail:
+            raise AwsError(self.fail)
+        return {a: a in self.allowed for a in actions}
+
+
+@dataclass
+class FakeAwsConnector:
+    sessions: dict[str, FakeAwsSession] = field(default_factory=dict)   # role_arn -> session
+    external_ids: dict[str, str] = field(default_factory=dict)          # role_arn -> expected id
+    calls: list[tuple[str, str]] = field(default_factory=list)
+    fail: str | None = None
+
+    def assume(self, account_id, role_arn, external_id):
+        self.calls.append((role_arn, external_id))
+        if self.fail:
+            raise AwsError(self.fail)
+        if role_arn not in self.sessions or self.external_ids.get(role_arn, external_id) != external_id:
+            raise AwsError("cannot_assume")
+        return self.sessions[role_arn]
+
+
+# ---------------------------------------------------------------- real implementation (boto3)
+_CODES = {
+    "AccessDenied": "cannot_assume", "AccessDeniedException": "access_denied",
+    "ExpiredToken": "cannot_assume", "InvalidClientTokenId": "cannot_assume",
+    "Throttling": "throttled", "ThrottlingException": "throttled", "RequestLimitExceeded": "throttled",
+    "ServiceUnavailable": "unavailable", "InternalFailure": "unavailable",
+    "NoSuchEntity": "access_denied", "MalformedPolicyDocument": "invalid_response",
+}
+
+
+def map_error(e: Exception, assuming: bool = False) -> AwsError:
+    """Reason code only. The botocore message can echo ARNs and request ids, so it is dropped."""
+    from botocore.exceptions import (
+        BotoCoreError,
+        ClientError,
+        ConnectTimeoutError,
+        ReadTimeoutError,
+    )
+    if isinstance(e, (ConnectTimeoutError, ReadTimeoutError)):
+        return AwsError("timeout")
+    if isinstance(e, ClientError):
+        code = e.response.get("Error", {}).get("Code", "")
+        if code in ("AccessDenied", "AccessDeniedException") and not assuming:
+            return AwsError("access_denied")
+        return AwsError(_CODES.get(code, "unavailable"))
+    if isinstance(e, BotoCoreError):
+        return AwsError("unavailable")
+    return AwsError("unavailable")
+
+
+class BotoSession:
+    def __init__(self, role_arn: str, iam):
+        self._role_arn, self._iam = role_arn, iam
+
+    @property
+    def _role_name(self) -> str:
+        return self._role_arn.split(":role/", 1)[1].rsplit("/", 1)[-1]
+
+    def role_policies(self) -> list[PolicyDoc]:
+        out: list[PolicyDoc] = []
+        try:
+            name = self._role_name
+            for page in self._iam.get_paginator("list_attached_role_policies").paginate(RoleName=name):
+                for p in page["AttachedPolicies"]:
+                    meta = self._iam.get_policy(PolicyArn=p["PolicyArn"])["Policy"]
+                    ver = self._iam.get_policy_version(PolicyArn=p["PolicyArn"], VersionId=meta["DefaultVersionId"])
+                    out.append(PolicyDoc(p["PolicyName"], ver["PolicyVersion"]["Document"]))
+            for page in self._iam.get_paginator("list_role_policies").paginate(RoleName=name):
+                for pname in page["PolicyNames"]:
+                    doc = self._iam.get_role_policy(RoleName=name, PolicyName=pname)["PolicyDocument"]
+                    out.append(PolicyDoc(pname, doc))
+        except (KeyError, TypeError, ValueError):
+            raise AwsError("invalid_response") from None
+        except Exception as e:  # noqa: BLE001 - mapped to a reason code
+            raise map_error(e) from None
+        return out
+
+    def simulate(self, actions: list[str]) -> dict[str, bool]:
+        result = {a: False for a in actions}
+        try:
+            for i in range(0, len(actions), 100):
+                chunk = actions[i:i + 100]
+                for page in self._iam.get_paginator("simulate_principal_policy").paginate(
+                        PolicySourceArn=self._role_arn, ActionNames=chunk, ResourceArns=["*"]):
+                    for r in page["EvaluationResults"]:
+                        result[r["EvalActionName"]] = r["EvalDecision"] == "allowed"
+        except (KeyError, TypeError):
+            raise AwsError("invalid_response") from None
+        except Exception as e:  # noqa: BLE001
+            raise map_error(e) from None
+        return result
+
+
+class BotoConnector:
+    """Assumes the customer's role from this service's own AWS identity (default credential chain,
+    which must hold sts:AssumeRole and nothing else). `client_factory` is for tests."""
+
+    def __init__(self, client_factory: Callable[..., object] | None = None):
+        self._factory = client_factory
+
+    def _client(self, service: str, **kw):
+        if self._factory:
+            return self._factory(service, **kw)
+        import boto3
+        from botocore.config import Config
+        cfg = Config(connect_timeout=5, read_timeout=15, retries={"max_attempts": 3, "mode": "standard"})
+        return boto3.client(service, config=cfg, **kw)
+
+    def assume(self, account_id: str, role_arn: str, external_id: str) -> AwsSession:
+        try:
+            r = self._client("sts").assume_role(RoleArn=role_arn, RoleSessionName="it-helpdesk-watchdog",
+                                                ExternalId=external_id, DurationSeconds=3600)
+            c = r["Credentials"]
+            iam = self._client("iam", aws_access_key_id=c["AccessKeyId"], aws_secret_access_key=c["SecretAccessKey"],
+                               aws_session_token=c["SessionToken"])
+        except KeyError:
+            raise AwsError("invalid_response") from None
+        except Exception as e:  # noqa: BLE001
+            raise map_error(e, assuming=True) from None
+        return BotoSession(role_arn, iam)

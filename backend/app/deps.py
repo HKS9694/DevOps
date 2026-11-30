@@ -94,3 +94,12 @@ def get_email_sender() -> EmailSender | None:
         return None
     return SmtpSender(host, int(os.environ.get("SMTP_PORT", "587")), os.environ.get("SMTP_USER", ""),
                       os.environ.get("SMTP_PASSWORD", ""), os.environ.get("SMTP_FROM", ""))
+
+
+def get_aws_connector():
+    """Connector that assumes customers' read-only roles, or None unless WATCHDOG_AWS_ACCOUNT_ID
+    (our AWS account, which the customer's role trusts) is configured."""
+    if not os.environ.get("WATCHDOG_AWS_ACCOUNT_ID"):
+        return None
+    from app.watchdog.aws import BotoConnector
+    return BotoConnector()

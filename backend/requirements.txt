@@ -12,3 +12,4 @@ pyjwt[crypto]>=2.8
 dnspython>=2.6
 rq>=1.16
 redis>=5
+boto3>=1.34

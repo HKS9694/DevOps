@@ -29,6 +29,8 @@ from app.services import ServiceError, audit
 from app.staff_api import router as staff_router
 from app.teams_api import admin_router as teams_admin_router
 from app.teams_api import router as teams_router
+from app.watchdog_api import admin_router as watchdog_admin_router
+from app.watchdog_api import router as watchdog_router
 
 setup_logging()
 log = logging.getLogger("app")
@@ -45,6 +47,8 @@ app.include_router(security_run_router)
 app.include_router(teams_admin_router)
 app.include_router(teams_router)
 app.include_router(public_router)
+app.include_router(watchdog_router)
+app.include_router(watchdog_admin_router)
 
 
 @app.middleware("http")
