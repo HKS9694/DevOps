@@ -173,3 +173,28 @@ class StaffAssignment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+
+
+class TeamsBot(Base):
+    """A customer's Teams bot registration (their own Azure Bot + Entra app). One per tenant."""
+    __tablename__ = "teams_bots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    bot_key: Mapped[str] = mapped_column(String(64), unique=True)     # opaque id in the messaging URL
+    aad_tenant_id: Mapped[str] = mapped_column(String(36))            # the customer's Entra tenant
+    app_id: Mapped[str] = mapped_column(String(36))
+    app_secret_enc: Mapped[str] = mapped_column(Text)                 # Fernet ciphertext only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TeamsConversation(Base):
+    """Where to reach a user in Teams (1:1 chat), needed to message them first (approvals)."""
+    __tablename__ = "teams_conversations"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    aad_object_id: Mapped[str] = mapped_column(String(64))
+    conversation_id: Mapped[str] = mapped_column(String(256))
+    service_url: Mapped[str] = mapped_column(String(200))             # validated against an allowlist
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

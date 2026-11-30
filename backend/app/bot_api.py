@@ -1,4 +1,4 @@
-"""Endpoints used only by the chat bots (Slack now, Teams later).
+"""Endpoints used only by the Slack bot (Teams has its own in teams_api.py).
 
 Authenticated by a service token (BOT_SERVICE_TOKEN). The tenant is always derived from the
 workspace mapping in our database, never from anything the bot or a chat user claims. The acting
@@ -49,16 +49,60 @@ def _workspace(db: Session, team_id: str) -> m.SlackWorkspace:
     return ws
 
 
-def _resolve_user(db: Session, who: Actor) -> m.User:
-    ws = _workspace(db, who.team_id)
-    user = db.scalar(select(m.User).where(m.User.tenant_id == ws.tenant_id,
-                                          m.User.email == who.email.lower()))
+def resolve_tenant_user(db: Session, tenant_id: int, email: str, chat_user_id: str) -> m.User:
+    """The user a chat identity maps to inside one tenant. Unknown users are refused and audited
+    (with the chat user id only, never message text)."""
+    user = db.scalar(select(m.User).where(m.User.tenant_id == tenant_id,
+                                          m.User.email == email.lower()))
     if not user:
-        audit(db, ws.tenant_id, "bot", "bot.unknown_user", "user", None,
-              f"slack_user_id={who.slack_user_id[:32]}")
+        audit(db, tenant_id, "bot", "bot.unknown_user", "user", None,
+              f"chat_user_id={chat_user_id[:32]}")
         db.commit()
         raise ServiceError(403, "unknown user")
     return user
+
+
+def _resolve_user(db: Session, who: Actor) -> m.User:
+    ws = _workspace(db, who.team_id)
+    return resolve_tenant_user(db, ws.tenant_id, who.email, who.slack_user_id)
+
+
+def notification_items(db: Session, rows, key: str) -> list[dict]:
+    """Serialises outbox rows (Notification, workspace key, User, Ticket) for a bot."""
+    out = []
+    for n, workspace, user, ticket in rows:
+        item = {"id": n.id, key: workspace, "event": n.event, "recipient_email": user.email,
+                "ticket_id": ticket.id, "ticket_status": ticket.status,
+                "ticket_text": ticket.text, "action_id": n.action_id, "detail": n.detail}
+        if n.event == "approval_requested":
+            item["requester_name"] = db.get(m.User, ticket.requester_id).name
+        if n.action_id:
+            a = db.get(m.ActionRequest, n.action_id)
+            item["action_type"] = a.action_type
+            item["target_name"] = db.get(m.User, a.target_user_id).name
+            item["group_name"] = json.loads(a.params).get("group_name") if a.params else None
+        out.append(item)
+    return out
+
+
+def ack_notification_for(db: Session, tenant_id: int, notification_id: int, delivered: bool) -> dict:
+    """Records a delivery result, always scoped to the caller's own tenant."""
+    n = db.scalar(select(m.Notification).where(m.Notification.id == notification_id,
+                                               m.Notification.tenant_id == tenant_id))
+    if not n:
+        raise HTTPException(404, "notification not found")
+    if n.status != "pending":
+        return {"status": n.status}
+    if delivered:
+        n.status, n.delivered_at = "delivered", m.now()
+        audit(db, n.tenant_id, "bot", "notification.delivered", "notification", n.id, n.event)
+    else:
+        n.attempts += 1
+        if n.attempts >= MAX_DELIVERY_ATTEMPTS:
+            n.status = "failed"
+            audit(db, n.tenant_id, "bot", "notification.failed", "notification", n.id, n.event)
+    db.commit()
+    return {"status": n.status}
 
 
 @router.get("/workspaces/{team_id}")
@@ -83,7 +127,7 @@ def bot_decide(action_id: int, body: BotDecisionIn, db: Session = Depends(get_db
 
 @router.get("/notifications")
 def pending_notifications(limit: int = 50, db: Session = Depends(get_db)):
-    """Pending notifications for tenants that have a Slack workspace."""
+    """Pending notifications for tenants that use Slack."""
     limit = max(1, min(limit, 100))
     rows = db.execute(
         select(m.Notification, m.SlackWorkspace.team_id, m.User, m.Ticket)
@@ -92,40 +136,10 @@ def pending_notifications(limit: int = 50, db: Session = Depends(get_db)):
         .join(m.Ticket, m.Ticket.id == m.Notification.ticket_id)
         .where(m.Notification.status == "pending")
         .order_by(m.Notification.id).limit(limit)).all()
-    out = []
-    for n, team_id, user, ticket in rows:
-        item = {"id": n.id, "team_id": team_id, "event": n.event, "recipient_email": user.email,
-                "ticket_id": ticket.id, "ticket_status": ticket.status,
-                "ticket_text": ticket.text, "action_id": n.action_id}
-        item["detail"] = n.detail
-        if n.event == "approval_requested":
-            requester = db.get(m.User, ticket.requester_id)
-            item["requester_name"] = requester.name
-        if n.action_id:
-            a = db.get(m.ActionRequest, n.action_id)
-            item["action_type"] = a.action_type
-            item["target_name"] = db.get(m.User, a.target_user_id).name
-            item["group_name"] = json.loads(a.params).get("group_name") if a.params else None
-        out.append(item)
-    return out
+    return notification_items(db, rows, "team_id")
 
 
 @router.post("/notifications/{notification_id}/ack")
 def ack_notification(notification_id: int, body: AckIn, db: Session = Depends(get_db)):
     ws = _workspace(db, body.team_id)
-    n = db.scalar(select(m.Notification).where(m.Notification.id == notification_id,
-                                               m.Notification.tenant_id == ws.tenant_id))
-    if not n:
-        raise HTTPException(404, "notification not found")
-    if n.status != "pending":
-        return {"status": n.status}
-    if body.delivered:
-        n.status, n.delivered_at = "delivered", m.now()
-        audit(db, n.tenant_id, "bot", "notification.delivered", "notification", n.id, n.event)
-    else:
-        n.attempts += 1
-        if n.attempts >= MAX_DELIVERY_ATTEMPTS:
-            n.status = "failed"
-            audit(db, n.tenant_id, "bot", "notification.failed", "notification", n.id, n.event)
-    db.commit()
-    return {"status": n.status}
+    return ack_notification_for(db, ws.tenant_id, notification_id, body.delivered)

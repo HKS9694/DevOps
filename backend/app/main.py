@@ -23,6 +23,8 @@ from app.oidc import AuthError
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
 from app.staff_api import router as staff_router
+from app.teams_api import admin_router as teams_admin_router
+from app.teams_api import router as teams_router
 
 setup_logging()
 log = logging.getLogger("app")
@@ -33,6 +35,8 @@ app.include_router(bot_router)
 app.include_router(integrations_router)
 app.include_router(dashboard_router)
 app.include_router(staff_router)
+app.include_router(teams_admin_router)
+app.include_router(teams_router)
 
 
 @app.middleware("http")
@@ -122,6 +126,8 @@ def register_slack_workspace(body: WorkspaceIn, db: Session = Depends(get_db)):
         raise HTTPException(404, "tenant not found")
     if db.scalar(select(m.SlackWorkspace).where(m.SlackWorkspace.team_id == body.team_id)):
         raise HTTPException(409, "workspace already registered")
+    if db.scalar(select(m.TeamsBot).where(m.TeamsBot.tenant_id == body.tenant_id)):
+        raise HTTPException(409, "tenant already uses Teams; remove the Teams bot first")
     try:
         enc = crypto.encrypt(body.bot_token)
     except crypto.CryptoError:
