@@ -52,3 +52,13 @@ cd bots/teams && pip install -r requirements.txt -r ../core/requirements.txt && 
 ```
 Per-customer setup, the security model and what is not verified: `docs/teams-setup.md`.
 Why we implement the transport ourselves: `docs/adr/0001-teams-transport.md`.
+
+## Leaked Password Alert (Phase 7)
+Alerts when staff addresses on a verified company domain appear in known breaches, plus a public
+single-address free check. Inert until `HIBP_API_KEY` is set (and `SMTP_HOST` + `FREE_SCAN_PEPPER` for the free check).
+```
+cd backend && python -m app.jobs leaks     # daily scan
+cd backend && python -m app.jobs purge     # daily purge of free-check data
+```
+Data handling, retention, limits, what is unverified and what needs legal review: `docs/leaks.md`.
+Dashboard: admins get a Security page; the public check is at `/free-scan`.

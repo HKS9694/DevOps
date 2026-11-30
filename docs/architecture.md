@@ -30,3 +30,11 @@
 ## Phase 6 additions
 21. `bots/core` holds all bot behaviour (ticket flow, approval clicks, notification delivery, redaction, a platform-neutral message model). Slack and Teams adapters implement `ChatGateway` (render + send + identity) and a backend client; a structural contract test keeps them aligned.
 22. Teams: one customer-owned bot registration per tenant (`teams_bots`, secret encrypted, opaque `bot_key` in the messaging URL), stored 1:1 conversation references (`teams_conversations`, service URL allowlisted), `/bot/teams/*` endpoints, and one chat platform per tenant. Inbound verification follows the Bot Framework rules (RS256, issuer, audience, expiry, `serviceurl` claim). See `docs/teams-setup.md` and `docs/adr/0001-teams-transport.md`.
+
+## Phase 7 additions (Product B: Leaked Password Alert)
+- `domains.py` DNS-proof domain ownership; `breach.py` `BreachSource` interface (+ HIBP adapter, fake in tests);
+  `exposures.py` minimised storage + severity; `leaks.py` scan job (budgeted, paced, fail-safe) and alerts;
+  `freescan.py` + `public_api.py` public single-address check; `emailer.py` `EmailSender` (SMTP adapter, fake);
+  `queue.py` job-queue interface.
+- Alerts are tickets (`security_alert`); any resulting password reset (and optional session revocation) goes
+  through the normal `ActionRequest` approval flow. See `docs/leaks.md`.
