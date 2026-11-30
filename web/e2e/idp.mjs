@@ -17,6 +17,7 @@ export const USERS = {
   "gus@globex.test": { name: "Gus Globex" },
   "admin@rotato.test": { name: "Rosa Rotato" },
   "agent@it.example": { name: "Sam Staff", roles: ["it-staff"] },
+  "agent2@it.example": { name: "Sue Staff", roles: ["it-staff"] },
   "unknown@nowhere.test": { name: "Nobody Known" },
 };
 

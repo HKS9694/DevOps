@@ -27,6 +27,7 @@ export default async function globalSetup() {
   }
   await call("POST", "/users", gk, { email: "gus@globex.test", name: "Gus Globex" });
   await call("PUT", "/admin/staff/agent@it.example/tenants", ADMIN, { tenant_ids: [acme.id] });
+  await call("PUT", "/admin/staff/agent2@it.example/tenants", ADMIN, { tenant_ids: [acme.id, globex.id] });
 
   const as = (key: string, user: string) => ({ "X-API-Key": key, "X-User-Email": user, "Content-Type": "application/json" });
   await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Laptop screen flickers when docked" });

@@ -81,7 +81,7 @@ test.describe("tickets: employee", () => {
   });
 
   test("HTML in a ticket is shown as text and never runs", async ({ page }) => {
-    const marker = `XSS-${Date.now()}`;
+    const marker = `xsscheck${Math.random().toString(36).replace(/[0-9.]/g, "").slice(0, 8)}`; // letters only: long digit runs can look like card numbers and be redacted
     const evil = `${marker} <img src=x onerror="window.__xss=1"> <script>window.__xss=2</script> "q" & <b>bold</b>`;
     const t = await createTicket("acme", "xena@acme.test", evil);
     let dialogs = 0;
