@@ -44,3 +44,19 @@ def run_leak_scan() -> dict:
         return {"skipped": "no breach data source configured"}
     with SessionLocal() as db:
         return scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6")))
+
+
+def run_watchdog_scan(tenant_id: int) -> dict:
+    """Job body for one tenant's Cloud Watchdog scan (importable by RQ workers)."""
+    from app.db import SessionLocal
+    from app.deps import get_aws_connector, get_scan_runner
+    from app.watchdog.service import ScanRefused, run_scan
+    aws = get_aws_connector()
+    if aws is None:
+        return {"skipped": "not configured"}
+    with SessionLocal() as db:
+        try:
+            scan, new = run_scan(db, tenant_id, aws, get_scan_runner(), actor="system")
+        except ScanRefused as e:
+            return {"skipped": e.reason}
+    return {"status": scan.status, "new_findings": len(new)}

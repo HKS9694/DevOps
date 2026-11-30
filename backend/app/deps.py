@@ -108,3 +108,9 @@ def get_aws_connector():
 def get_scan_runner():
     from app.watchdog.scanner import ProwlerRunner
     return ProwlerRunner()
+
+
+def get_queue():
+    """RQ when REDIS_URL is set, otherwise run jobs inline (local development only: the request waits)."""
+    from app.queue import InlineQueue, RqQueue
+    return RqQueue() if os.environ.get("REDIS_URL") else InlineQueue()

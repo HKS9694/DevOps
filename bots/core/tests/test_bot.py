@@ -325,3 +325,12 @@ def test_exposure_notifications_are_plain_text_and_carry_no_buttons(env):
         assert m.approve_action_id is None
     assert "worst severity high" in gw.sent[0][1].plain() and "Advisory" in gw.sent[0][1].plain()
     assert "never requested" not in gw.sent[1][1].plain() and "change that password" in gw.sent[1][1].plain()
+
+
+def test_watchdog_alert_is_plain_text_without_buttons(env):
+    bot, be, gw = env
+    be.pending = [note(id=9, event="watchdog_alert", detail="2 new high-severity AWS issue(s): *Remote login* open")]
+    assert bot.deliver_notifications() == 1
+    m = gw.sent[0][1]
+    assert m.approve_action_id is None and "Cloud Watchdog" in m.plain() and "Nothing was changed automatically" in m.plain()
+    assert "2 new high-severity" in m.plain()

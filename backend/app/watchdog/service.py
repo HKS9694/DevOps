@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
-from app.services import audit
+from app.services import audit, notify
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
-from app.watchdog.catalogue import CURATED_CHECKS
+from app.watchdog.catalogue import CURATED_CHECKS, card
 from app.watchdog.cost import cost_findings
 from app.watchdog.roles import check_read_only
 from app.watchdog.scanner import REGION_RE, RawFinding, ScanError, ScanRunner
@@ -116,12 +116,57 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
         m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.status != "resolved")).all())
     for f in new:
         audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
+    alert_new_findings(db, tenant_id, new)
     if errors:
         audit(db, tenant_id, actor, "watchdog.scan_partial", "watchdog_scan", scan.id, scan.reason)
     audit(db, tenant_id, actor, "watchdog.scan_finished", "watchdog_scan", scan.id,
           f"new={len(new)} open={scan.findings_open}")
     db.commit()
     return scan, new
+
+
+def precheck(db: Session, tenant_id: int, enforce_interval: bool = True) -> None:
+    """The refusals run_scan would make, without doing anything (so an endpoint can answer at once)."""
+    if db.scalar(select(m.AwsConnection.id).where(m.AwsConnection.tenant_id == tenant_id)) is None:
+        raise ScanRefused("no_connection")
+    now = m.now()
+    for prev in db.scalars(select(m.WatchdogScan).where(m.WatchdogScan.tenant_id == tenant_id)
+                           .order_by(m.WatchdogScan.id.desc()).limit(5)):
+        if prev.status == "running" and now - _aware(prev.started_at) < RUNNING_STALE:
+            raise ScanRefused("already_running")
+        if enforce_interval and prev.status == "done" and now - _aware(prev.started_at) < min_interval():
+            raise ScanRefused("too_soon")
+
+
+def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]) -> m.Ticket | None:
+    """One alert ticket per scan for new high-severity security findings: the company admins are
+    notified and a human decides. Nothing is changed in the customer's account, ever."""
+    high = [f for f in new if f.category == "security" and f.severity == "high"]
+    admins = db.scalars(select(m.User).where(m.User.tenant_id == tenant_id, m.User.is_admin.is_(True))
+                        .order_by(m.User.id)).all()
+    if not high or not admins:
+        return None
+    titles: dict[str, int] = {}
+    for f in high:
+        t = card(f.check_id)["title"]
+        titles[t] = titles.get(t, 0) + 1
+    listing = "; ".join(f"{t} ({n})" if n > 1 else t for t, n in list(titles.items())[:5])
+    if len(titles) > 5:
+        listing += f"; and {len(titles) - 5} more kinds"
+    text = (f"Security alert: Cloud Watchdog found {len(high)} new high-severity issue{'s' if len(high) != 1 else ''} "
+            f"in your AWS account: {listing}. Review them on the Cloud Watchdog page; fix steps are shown for each. "
+            "Nothing was changed automatically.")
+    ticket = m.Ticket(tenant_id=tenant_id, requester_id=admins[0].id, text=text, category="security_alert",
+                      status="escalated", classifier="rules")
+    db.add(ticket)
+    db.flush()
+    audit(db, tenant_id, "system", "ticket.created", "ticket", ticket.id, "security_alert")
+    for f in high:
+        f.alerted_at = m.now()
+    summary = f"{len(high)} new high-severity AWS issue(s): {listing}"[:500]
+    for a in admins:
+        notify(db, tenant_id, a.id, ticket.id, "watchdog_alert", detail=summary)
+    return ticket
 
 
 def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[str] | None = None) -> list[m.WatchdogFinding]:

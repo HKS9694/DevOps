@@ -177,6 +177,9 @@ def render_notification(n: dict) -> Message:
     if n["event"] == "exposure_alert":
         return msg(f"Security alert, ticket #{tid}: ", T(n.get("detail") or "an exposure was found"),
                    " Review it in the dashboard. Advisory only.")
+    if n["event"] == "watchdog_alert":
+        return msg(f"Security alert, ticket #{tid}: ", T(n.get("detail") or "new issues were found in your AWS account."),
+                   " Review them on the Cloud Watchdog page. Nothing was changed automatically. Advisory only.")
     if n["event"] == "exposure_alert_user":
         return msg(f"Ticket #{tid}: your work email appeared in a known data breach. ",
                    T(n.get("detail") or ""), " Please change that password wherever you reuse it; "
