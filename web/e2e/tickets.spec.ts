@@ -16,13 +16,16 @@ test.describe("tickets: employee", () => {
   test("search and filters narrow the list, and Clear resets them", async ({ page }) => {
     await signIn(page, "emma@acme.test", "/tickets");
     const rows = page.getByRole("table").locator("tbody tr");
-    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "Laptop screen flickers" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "Please install Excel" })).toHaveCount(1);
     await page.getByLabel("Search").fill("excel");
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page).toHaveURL(/q=excel/);
     await expect(rows).toHaveCount(1);
     await page.getByRole("link", { name: "Clear" }).click();
-    await expect(rows).toHaveCount(2);
+    await expect(page).toHaveURL(/\/tickets$/);
+    await expect(rows.filter({ hasText: "Laptop screen flickers" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "Please install Excel" })).toHaveCount(1);
     await page.getByLabel("Category").selectOption("hardware");
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(rows).toHaveCount(1);

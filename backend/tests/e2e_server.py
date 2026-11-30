@@ -8,6 +8,7 @@ from app import main
 from app.integrations import FakeIdentityProvider
 
 provider = FakeIdentityProvider(sspr_url="https://sspr.e2e.test/")
+provider.groups["cccccccc-0000-0000-0000-000000000001"] = "Finance"
 main.app.dependency_overrides[main.get_provider_factory] = lambda: (lambda db, tenant_id: provider)
 
 if __name__ == "__main__":

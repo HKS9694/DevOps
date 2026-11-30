@@ -1,0 +1,30 @@
+import { ACTION_LABEL } from "./labels";
+
+export type Pending = {
+  id: number; action_type: string; ticket_id: number; ticket_text: string; requester_name: string;
+  target_name: string; group_name: string | null; expires_at: string;
+};
+
+/** One plain sentence describing what the approver is being asked to allow. */
+export function describeRequest(p: Pending): string {
+  const group = p.group_name ?? "the group";
+  switch (p.action_type) {
+    case "password_reset":
+      return `${p.requester_name} asks for a password reset. Approving sends them to the self-service reset page; no password is shared.`;
+    case "add_to_group":
+      return `${p.requester_name} asks to add ${p.target_name} to the group ${group}.`;
+    case "remove_from_group":
+      return `${p.requester_name} asks to remove ${p.target_name} from the group ${group}.`;
+    case "disable_account":
+      return `${p.requester_name} asks to disable the account of ${p.target_name}. They will not be able to sign in until it is enabled again.`;
+    case "enable_account":
+      return `${p.requester_name} asks to enable the account of ${p.target_name} again.`;
+    default:
+      return `${p.requester_name} asks for an IT change (${ACTION_LABEL[p.action_type] ?? p.action_type}).`;
+  }
+}
+
+/** Actions that are hard to undo ask for an explicit extra confirmation before approving. */
+export function needsConfirmation(actionType: string): boolean {
+  return actionType === "disable_account";
+}

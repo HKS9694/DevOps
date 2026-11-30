@@ -16,6 +16,7 @@ export default async function globalSetup() {
   fs.mkdirSync(tmp, { recursive: true });
   const acme = await call("POST", "/admin/tenants", ADMIN, { name: "Acme Ltd", admin_email: "admin@acme.test", admin_name: "Ada Admin" });
   const globex = await call("POST", "/admin/tenants", ADMIN, { name: "Globex Inc", admin_email: "admin@globex.test", admin_name: "Gina Globex" });
+  const rotato = await call("POST", "/admin/tenants", ADMIN, { name: "Rotato Ltd", admin_email: "admin@rotato.test", admin_name: "Rosa Rotato" });
   const ak = { "X-API-Key": acme.api_key, "Content-Type": "application/json" };
   const gk = { "X-API-Key": globex.api_key, "Content-Type": "application/json" };
   await call("POST", "/users", ak, { email: "boss@acme.test", name: "Bea Boss" });
@@ -33,5 +34,5 @@ export default async function globalSetup() {
   await call("POST", "/tickets", as(acme.api_key, "eli@acme.test"), { text: "Eli's keyboard has sticky keys" });
   await call("POST", "/tickets", as(globex.api_key, "gus@globex.test"), { text: "GLOBEX-ONLY ticket about a monitor" });
 
-  fs.writeFileSync(path.join(tmp, "seed.json"), JSON.stringify({ acme, globex }));
+  fs.writeFileSync(path.join(tmp, "seed.json"), JSON.stringify({ acme, globex, rotato }));
 }

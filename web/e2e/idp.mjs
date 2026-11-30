@@ -15,6 +15,7 @@ export const USERS = {
   "xena@acme.test": { name: "Xena Xss" },
   "admin@acme.test": { name: "Ada Admin" },
   "gus@globex.test": { name: "Gus Globex" },
+  "admin@rotato.test": { name: "Rosa Rotato" },
   "agent@it.example": { name: "Sam Staff", roles: ["it-staff"] },
   "unknown@nowhere.test": { name: "Nobody Known" },
 };
