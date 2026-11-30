@@ -22,3 +22,7 @@
 16. `app/redaction.py` masks secrets before ticket text is stored; `redact_for_llm` also masks emails/phones before any LLM call. Employees see only their own tickets; tenant admins see their whole tenant.
 17. `app/ai.py` (`TicketAI`): consent (global switch + per-tenant opt-in), monthly token cap, circuit breaker, strict output validation, rules fallback. The model only chooses a category label; targets/approvers/actions never come from it. `app/llm.py` is the interface and the Anthropic adapter (structured outputs, no tools, no SDK retries).
 18. `app/qa.py` scores resolved tickets in a batch job (deterministic response score + LLM correctness/tone when a note exists); `GET /qa/summary` reports per tenant; `llm_usage` records every call. Details: `docs/ai.md`.
+
+## Phase 5 additions
+19. Two auth schemes, never mixed in one request: API key + `X-User-Email` for server-side integrations, and OIDC bearer tokens for browsers (`app/oidc.py`, `app/auth.py`). Bearer tokens are verified RS256-only; the first login links `(issuer, subject)` to one user by verified email; staff are an IdP role plus `staff_assignments` and may only use an explicit allowlist of read/resolve endpoints.
+20. `web/` is a Next.js backend-for-frontend: sealed httpOnly session cookie with a short-lived access token, API calls made server-side, CSP nonce, no refresh token. Details, test coverage and limits: `docs/web.md`; IdP setup: `docs/keycloak.md`.

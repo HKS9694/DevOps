@@ -35,3 +35,11 @@ Off by default (`LLM_ENABLED` plus a per-tenant opt-in). Tickets are redacted be
 LLM call; the model can only choose a category label. Resolve tickets with `POST /tickets/{id}/resolve`, score
 them with `python -m app.jobs qa`, and read the monthly report at `GET /qa/summary`. What is sent, the
 safeguards and the limits: `docs/ai.md`.
+
+## Web dashboard (Phase 5)
+```
+cd web && npm ci && npm run lint && npm test && npm run build
+npm run e2e    # Playwright against a real OIDC provider + the real backend (needs Chromium)
+```
+How sign-in, sessions and permissions work, what the tests cover and what they do not: `docs/web.md`.
+Keycloak setup: `docs/keycloak.md`. Staff are granted customers with `PUT /admin/staff/{email}/tenants`.
