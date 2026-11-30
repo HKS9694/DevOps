@@ -32,6 +32,10 @@ class Tenant(Base):
     leak_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Cloud Watchdog module: switched on by us only (the "paying customer" gate).
     watchdog_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Readiness (compliance) module: switched on by us only; the tenant picks its frameworks.
+    compliance_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    compliance_frameworks: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    home_region: Mapped[str] = mapped_column(String(8), default="", server_default="")
     # Tenant opt-ins for what happens after an alert (all off by default).
     leak_notify_users: Mapped[bool] = mapped_column(default=False, server_default=false())
     leak_auto_reset: Mapped[bool] = mapped_column(default=False, server_default=false())
@@ -329,3 +333,34 @@ class WatchdogFinding(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Assessment(Base):
+    __tablename__ = "assessments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    pack_id: Mapped[str] = mapped_column(String(40))
+    pack_version: Mapped[str] = mapped_column(String(20))
+    frameworks: Mapped[str] = mapped_column(String(200))                 # comma separated framework ids
+    status: Mapped[str] = mapped_column(String(10), default="open")      # open | archived
+    created_by: Mapped[str] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AssessmentAnswer(Base):
+    """One answer per control. `control_hash` ties it to the exact question answered: if the question
+    changes in a later content version the answer no longer counts until it is reviewed."""
+    __tablename__ = "assessment_answers"
+    __table_args__ = (UniqueConstraint("assessment_id", "control_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id"), index=True)
+    control_id: Mapped[str] = mapped_column(String(41))
+    control_hash: Mapped[str] = mapped_column(String(16))
+    value: Mapped[str] = mapped_column(String(8))                        # yes | partly | no | na
+    notes: Mapped[str] = mapped_column(Text, default="")                 # secrets redacted before storing
+    source: Mapped[str] = mapped_column(String(8), default="manual")     # manual | auto
+    source_detail: Mapped[str] = mapped_column(String(200), default="")
+    updated_by: Mapped[str] = mapped_column(String(320))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

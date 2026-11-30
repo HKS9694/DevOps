@@ -13,6 +13,8 @@ from app import models as m
 from app.ai import TicketAI
 from app.auth import Actor, Authn, current_actor, current_user, get_authn
 from app.bot_api import router as bot_router
+from app.compliance_api import admin_router as compliance_admin_router
+from app.compliance_api import router as compliance_router
 from app.dashboard_api import router as dashboard_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
@@ -47,6 +49,8 @@ app.include_router(security_run_router)
 app.include_router(teams_admin_router)
 app.include_router(teams_router)
 app.include_router(public_router)
+app.include_router(compliance_router)
+app.include_router(compliance_admin_router)
 app.include_router(watchdog_router)
 app.include_router(watchdog_admin_router)
 
