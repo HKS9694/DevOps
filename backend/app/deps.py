@@ -9,6 +9,7 @@ from app.ai import TicketAI
 from app.breach import BreachSource, HibpSource
 from app.db import SessionLocal
 from app.domains import DnsResolver, SystemDnsResolver
+from app.emailer import EmailSender, SmtpSender
 from app.integrations import ProviderFactory
 from app.llm import AnthropicLLM
 from app.oidc import HttpJwks, OidcConfig, Verifier
@@ -84,3 +85,12 @@ def get_breach_source() -> BreachSource | None:
     if not key:
         return None
     return HibpSource(key, os.environ.get("HIBP_USER_AGENT", "it-helpdesk-leak-alert"))
+
+
+def get_email_sender() -> EmailSender | None:
+    """SMTP sender, or None when SMTP_HOST is not configured (free scan stays off)."""
+    host = os.environ.get("SMTP_HOST", "")
+    if not host:
+        return None
+    return SmtpSender(host, int(os.environ.get("SMTP_PORT", "587")), os.environ.get("SMTP_USER", ""),
+                      os.environ.get("SMTP_PASSWORD", ""), os.environ.get("SMTP_FROM", ""))

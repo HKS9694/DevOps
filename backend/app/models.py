@@ -253,3 +253,30 @@ class Exposure(Base):
     status: Mapped[str] = mapped_column(String(12), default="new")    # new | acknowledged
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RateLimitEvent(Base):
+    """One counted attempt on a public endpoint. `key` is a peppered hash (never a raw IP or
+    address); rows are purged after two days."""
+    __tablename__ = "rate_limit_events"
+    __table_args__ = (Index("ix_rate_limit_key_time", "key", "created_at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class FreeScan(Base):
+    """A free single-address breach check. Not tied to a tenant. Holds the token hash, a peppered
+    hash of the address (for the per-address limit) and, until the check runs or the link
+    expires, the address encrypted; afterwards only a count and a severity band. Purged after 30 days."""
+    __tablename__ = "free_scans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    email_hash: Mapped[str] = mapped_column(String(64), index=True)
+    email_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    consent_version: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    breach_count: Mapped[int | None] = mapped_column(nullable=True)
+    severity: Mapped[str | None] = mapped_column(String(8), nullable=True)

@@ -2,7 +2,7 @@
 import os
 import sys
 
-from app import qa
+from app import freescan, qa
 from app.db import SessionLocal
 from app.deps import get_ai, get_breach_source, get_dns
 from app.leaks import scan_all
@@ -22,7 +22,11 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6"))))
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks")
+    if argv and argv[0] == "purge":
+        with SessionLocal() as db:
+            print(freescan.purge(db))
+        return 0
+    print("usage: python -m app.jobs qa [limit] | leaks | purge")
     return 2
 
 
