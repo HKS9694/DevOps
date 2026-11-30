@@ -10,20 +10,24 @@ from sqlalchemy.orm import Session
 from app import crypto, qa, services
 from app import models as m
 from app.ai import TicketAI
+from app.auth import Authn, current_user, get_authn
 from app.bot_api import router as bot_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
 from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
+from app.oidc import AuthError
 from app.security import hash_key, new_api_key
 from app.services import ServiceError, audit
+from app.staff_api import router as staff_router
 
 setup_logging()
 log = logging.getLogger("app")
 app = FastAPI(title="AI Managed IT")
 app.include_router(bot_router)
 app.include_router(integrations_router)
+app.include_router(staff_router)
 
 
 @app.middleware("http")
@@ -40,6 +44,11 @@ async def request_context(request: Request, call_next):
         request_id_var.reset(token)
 
 
+@app.exception_handler(AuthError)
+async def auth_error_handler(request: Request, exc: AuthError):
+    return JSONResponse(status_code=exc.status, content={"detail": exc.code})
+
+
 @app.exception_handler(ServiceError)
 async def service_error_handler(request: Request, exc: ServiceError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
@@ -50,15 +59,6 @@ def current_tenant(x_api_key: str = Header(), db: Session = Depends(get_db)) -> 
     if not t:
         raise HTTPException(401, "invalid api key")
     return t
-
-
-def current_user(x_user_email: str = Header(), tenant: m.Tenant = Depends(current_tenant),
-                 db: Session = Depends(get_db)) -> m.User:
-    u = db.scalar(select(m.User).where(m.User.tenant_id == tenant.id,
-                                       m.User.email == x_user_email.lower()))
-    if not u:
-        raise HTTPException(403, "unknown user")
-    return u
 
 
 class TenantIn(BaseModel):
@@ -127,6 +127,21 @@ def register_slack_workspace(body: WorkspaceIn, db: Session = Depends(get_db)):
           f"team_id={body.team_id}")
     db.commit()
     return {"id": ws.id, "tenant_id": ws.tenant_id, "team_id": ws.team_id}
+
+
+@app.get("/me")
+def me(authn: Authn = Depends(get_authn), db: Session = Depends(get_db)):
+    """Who the caller is. Staff get the list of tenants they are assigned to."""
+    if authn.kind == "user":
+        u = authn.user
+        t = db.get(m.Tenant, u.tenant_id)
+        return {"kind": "user", "email": u.email, "name": u.name, "is_admin": u.is_admin,
+                "tenant": {"id": t.id, "name": t.name}}
+    rows = db.execute(select(m.Tenant.id, m.Tenant.name).join(
+        m.StaffAssignment, m.StaffAssignment.tenant_id == m.Tenant.id).where(
+        m.StaffAssignment.email == authn.staff_email).order_by(m.Tenant.name)).all()
+    return {"kind": "staff", "email": authn.staff_email, "name": authn.name,
+            "tenants": [{"id": i, "name": n} for i, n in rows]}
 
 
 class AiIn(BaseModel):

@@ -152,3 +152,24 @@ class TicketQA(Base):
     rationale: Mapped[str | None] = mapped_column(String(500), nullable=True)
     method: Mapped[str] = mapped_column(String(10))        # rules | llm
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class UserIdentity(Base):
+    """Binds an IdP account (issuer + subject) to exactly one of our users, on first login."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("issuer", "subject"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    issuer: Mapped[str] = mapped_column(String(300))
+    subject: Mapped[str] = mapped_column(String(255))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class StaffAssignment(Base):
+    """Which tenants a member of our staff (identified by IdP role + verified email) may access."""
+    __tablename__ = "staff_assignments"
+    __table_args__ = (UniqueConstraint("email", "tenant_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)

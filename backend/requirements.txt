@@ -8,3 +8,4 @@ ruff>=0.4
 alembic>=1.13
 cryptography>=42
 anthropic>=1.0
+pyjwt[crypto]>=2.8

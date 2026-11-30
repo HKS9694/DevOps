@@ -9,6 +9,7 @@ from app.ai import TicketAI
 from app.db import SessionLocal
 from app.integrations import ProviderFactory
 from app.llm import AnthropicLLM
+from app.oidc import HttpJwks, OidcConfig, Verifier
 from app.provider_factory import provider_for_tenant
 
 
@@ -55,3 +56,17 @@ def get_ai() -> TicketAI | None:
     if _ai is None:
         _ai = TicketAI(AnthropicLLM())
     return _ai
+
+
+_verifier: Verifier | None = None
+
+
+def get_oidc() -> Verifier | None:
+    """OIDC token verifier from env config, or None (bearer login disabled, fails closed)."""
+    global _verifier
+    cfg = OidcConfig.from_env()
+    if cfg is None:
+        return None
+    if _verifier is None or _verifier.config != cfg:
+        _verifier = Verifier(cfg, HttpJwks(cfg.jwks_url))
+    return _verifier
