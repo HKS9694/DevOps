@@ -6,6 +6,7 @@ from fastapi import Header, HTTPException
 
 from app import ai_config
 from app.ai import TicketAI
+from app.breach import BreachSource, HibpSource
 from app.db import SessionLocal
 from app.domains import DnsResolver, SystemDnsResolver
 from app.integrations import ProviderFactory
@@ -75,3 +76,11 @@ def get_oidc() -> Verifier | None:
 
 def get_dns() -> DnsResolver:
     return SystemDnsResolver()
+
+
+def get_breach_source() -> BreachSource | None:
+    """The licensed breach-data source, or None when no key is configured (module inert)."""
+    key = os.environ.get("HIBP_API_KEY", "")
+    if not key:
+        return None
+    return HibpSource(key, os.environ.get("HIBP_USER_AGENT", "it-helpdesk-leak-alert"))

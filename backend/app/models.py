@@ -230,3 +230,21 @@ class VerifiedDomain(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Exposure(Base):
+    """A work email address found in a known breach. Facts about the breach only: no passwords,
+    hashes or other leaked values are ever stored (there is no column that could hold them)."""
+    __tablename__ = "exposures"
+    __table_args__ = (UniqueConstraint("tenant_id", "email", "breach_name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    email: Mapped[str] = mapped_column(String(320))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    breach_name: Mapped[str] = mapped_column(String(100))
+    breach_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    data_classes: Mapped[str] = mapped_column(Text, default="[]")     # JSON list of labels
+    severity: Mapped[str] = mapped_column(String(8))                  # high | medium | low
+    status: Mapped[str] = mapped_column(String(12), default="new")    # new | acknowledged
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
