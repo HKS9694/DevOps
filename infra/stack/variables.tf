@@ -116,3 +116,27 @@ variable "monthly_budget_usd" {
   default     = 0
   description = "Monthly cost alert amount in US dollars; 0 turns it off."
 }
+
+variable "github_repository" {
+  type        = string
+  default     = ""
+  description = "owner/repository that may deploy to this environment through GitHub Actions. Empty creates no deploy roles."
+}
+
+variable "github_environment" {
+  type        = string
+  default     = ""
+  description = "GitHub environment name for this stack (staging or production)."
+}
+
+variable "create_github_oidc_provider" {
+  type        = bool
+  default     = true
+  description = "Set false if this AWS account already has the GitHub OIDC provider."
+}
+
+variable "image_pull_environments" {
+  type        = list(string)
+  default     = []
+  description = "GitHub environments that may pull images from this registry (staging allows production)."
+}

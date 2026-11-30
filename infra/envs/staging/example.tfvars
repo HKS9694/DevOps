@@ -19,3 +19,8 @@ app_env = {
 # Who gets alarms (each must confirm the email) and an optional monthly cost alert in USD (0 = off).
 alert_emails       = ["oncall@example.com"]
 monthly_budget_usd = 0
+
+# The repository allowed to deploy here through GitHub Actions (OIDC, no stored keys). Empty creates no deploy role.
+github_repository = "your-org/your-repo"
+# Set false if this AWS account already has the GitHub OIDC provider (it is one per account).
+create_github_oidc_provider = true

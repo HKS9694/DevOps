@@ -1,0 +1,180 @@
+name: Deploy
+# Staging deploys automatically after CI passes on main. Production needs a person to approve the
+# "production" environment (GitHub: Settings > Environments > production > Required reviewers) and
+# receives the SAME image digests that passed staging. Infrastructure (Terraform) is never applied here.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit on main to deploy (default: the latest)"
+        required: false
+permissions:
+  contents: read
+  id-token: write # OpenID Connect to AWS: no stored AWS keys
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - id: pick
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ github.event.inputs.sha }}
+        run: |
+          sha="${RUN_SHA:-${INPUT_SHA:-$(git rev-parse origin/main)}}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "not a commit sha"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "only commits on main can be deployed"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: staging
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { repo: api, context: backend, file: backend/Dockerfile }
+          - { repo: web, context: web, file: web/Dockerfile }
+          - { repo: slack-bot, context: bots, file: bots/slack/Dockerfile }
+          - { repo: teams-bot, context: bots, file: bots/teams/Dockerfile }
+          - { repo: watchdog-scanner, context: infra/docker/scanner, file: infra/docker/scanner/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ vars.STAGING_NAME }}/${{ matrix.repo }}:${{ needs.plan.outputs.sha }}
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${{ steps.ecr.outputs.registry }}/${{ vars.STAGING_NAME }}/${{ matrix.repo }}@$DIGEST" > "ref-${{ matrix.repo }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ref-${{ matrix.repo }}
+          path: ref-${{ matrix.repo }}.txt
+          retention-days: 7
+
+  deploy-staging:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ref-*
+          merge-multiple: true
+      - name: Collect image digests
+        run: |
+          python - <<'PY'
+          import glob, json
+          out = {}
+          for f in glob.glob("ref-*.txt"):
+              out[f[len("ref-"):-len(".txt")]] = open(f).read().strip()
+          json.dump(out, open("images.json", "w"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images-staging
+          path: images.json
+          retention-days: 30
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy (migrate, update services, smoke test)
+        run: >
+          python infra/scripts/ecs_deploy.py --name "${{ vars.STAGING_NAME }}" --region "${{ vars.AWS_REGION }}"
+          --images images.json --smoke-url "https://${{ vars.STAGING_APP_HOST }}/login"
+
+  deploy-production:
+    needs: [plan, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production # required reviewers: a person approves before this job runs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - uses: actions/download-artifact@v4
+        with:
+          name: images-staging
+      # Promote exactly what passed staging: copy the images (by digest) into the production registry.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_IMAGE_PULL_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr_staging
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN_PROD }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr_prod
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Promote images and collect production digests
+        env:
+          PROD_REGISTRY: ${{ steps.ecr_prod.outputs.registry }}
+          PROD_NAME: ${{ vars.PROD_NAME }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          src = json.load(open("images.json"))
+          out = {}
+          for repo, ref in src.items():
+              assert "@sha256:" in ref, ref
+              dest = f"{os.environ['PROD_REGISTRY']}/{os.environ['PROD_NAME']}/{repo}"
+              subprocess.run(["docker", "buildx", "imagetools", "create", "--tag", f"{dest}:{os.environ['SHA']}", ref], check=True)
+              digest = subprocess.run(
+                  ["aws", "ecr", "describe-images", "--region", os.environ["REGION"], "--repository-name", f"{os.environ['PROD_NAME']}/{repo}",
+                   "--image-ids", f"imageTag={os.environ['SHA']}", "--query", "imageDetails[0].imageDigest", "--output", "text"],
+                  check=True, capture_output=True, text=True).stdout.strip()
+              assert digest.startswith("sha256:"), digest
+              out[repo] = f"{dest}@{digest}"
+          json.dump(out, open("images-prod.json", "w"))
+          PY
+      - name: Deploy (snapshot, migrate, update services, smoke test)
+        run: >
+          python infra/scripts/ecs_deploy.py --name "${{ vars.PROD_NAME }}" --region "${{ vars.AWS_REGION }}"
+          --images images-prod.json --snapshot --label "${{ needs.plan.outputs.sha }}"
+          --smoke-url "https://${{ vars.PROD_APP_HOST }}/login"

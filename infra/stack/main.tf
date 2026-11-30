@@ -133,3 +133,19 @@ module "scheduler" {
   security_group_id   = module.network.workloads_security_group_id
   tags                = local.tags
 }
+
+module "cicd" {
+  count                = var.github_repository == "" ? 0 : 1
+  source               = "../modules/cicd"
+  name                 = local.name
+  region               = var.region
+  github_repository    = var.github_repository
+  github_environment   = var.github_environment
+  create_oidc_provider = var.create_github_oidc_provider
+  pull_environments    = var.image_pull_environments
+  repository_arns      = module.registry.repository_arns
+  cluster_name         = module.ecs.cluster_name
+  pass_role_arns       = module.ecs.pass_role_arns
+  db_identifier        = module.data.db_identifier
+  tags                 = local.tags
+}

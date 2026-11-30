@@ -23,3 +23,12 @@ output "secret_arns" {
 output "db_secret_arn" {
   value = module.data.db_secret_arn
 }
+
+output "deploy_role_arn" {
+  value       = try(module.cicd[0].deploy_role_arn, null)
+  description = "Set as the GitHub variable AWS_DEPLOY_ROLE_ARN_<ENV>."
+}
+
+output "image_pull_role_arn" {
+  value = try(module.cicd[0].pull_role_arn, null)
+}

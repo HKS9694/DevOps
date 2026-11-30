@@ -49,6 +49,16 @@ variable "services_enabled" {
   default = false
 }
 
+variable "github_repository" {
+  type    = string
+  default = ""
+}
+
+variable "create_github_oidc_provider" {
+  type    = bool
+  default = true
+}
+
 variable "alert_emails" {
   type    = list(string)
   default = []
@@ -74,17 +84,29 @@ module "stack" {
   certificate_arn = var.certificate_arn
   oidc            = var.oidc
 
-  single_nat_gateway       = false
-  db_instance_class        = "db.m6g.large"
-  db_multi_az              = true
-  db_backup_retention_days = 35
-  redis_nodes              = 2
-  deletion_protection      = true
-  secret_recovery_days     = 30
-  services_enabled         = var.services_enabled
-  app_env                  = var.app_env
-  alert_emails             = var.alert_emails
-  monthly_budget_usd       = var.monthly_budget_usd
+  single_nat_gateway          = false
+  db_instance_class           = "db.m6g.large"
+  db_multi_az                 = true
+  db_backup_retention_days    = 35
+  redis_nodes                 = 2
+  deletion_protection         = true
+  secret_recovery_days        = 30
+  services_enabled            = var.services_enabled
+  app_env                     = var.app_env
+  alert_emails                = var.alert_emails
+  github_repository           = var.github_repository
+  github_environment          = "production"
+  image_pull_environments     = []
+  create_github_oidc_provider = var.create_github_oidc_provider
+  monthly_budget_usd          = var.monthly_budget_usd
+}
+
+output "deploy_role_arn" {
+  value = module.stack.deploy_role_arn
+}
+
+output "image_pull_role_arn" {
+  value = module.stack.image_pull_role_arn
 }
 
 output "alb_dns_name" {

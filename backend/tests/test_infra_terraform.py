@@ -293,3 +293,62 @@ def test_access_logs_and_enhanced_monitoring_are_on():
     assert "aws_s3_bucket_lifecycle_configuration\" \"alb_logs\"" in edge and "days = var.log_retention_days" in edge
     db = dict(blocks(read("modules/data/main.tf"), "resource", "aws_db_instance"))["this"]
     assert re.search(r"monitoring_interval\s*=\s*60", db) and "monitoring_role_arn" in db
+
+
+# ---- CI/CD roles and workflows
+def test_deploy_roles_trust_one_repository_and_one_environment_and_cannot_change_infrastructure():
+    cicd = read("modules/cicd/main.tf")
+    for name in ("trust_deploy", "trust_pull"):
+        body = dict(blocks(cicd, "data", "aws_iam_policy_document"))[name]
+        assert "token.actions.githubusercontent.com:sub" in body and "token.actions.githubusercontent.com:aud" in body
+        assert "environment:" in body and "*" not in body.split("values")[-1]
+    policy = dict(blocks(cicd, "data", "aws_iam_policy_document"))["deploy"]
+    for forbidden in ('"ecs:*"', '"iam:*"', '"rds:*"', '"s3:*"', "iam:CreateRole", "iam:AttachRolePolicy", "ec2:", "kms:"):
+        assert forbidden not in policy, forbidden
+    assert "iam:PassedToService" in policy and "ecs-tasks.amazonaws.com" in policy
+    assert "ecs:RunTask" in policy and 'resources = ["*"]' in policy                    # only the actions AWS cannot scope
+    pull = dict(blocks(cicd, "data", "aws_iam_policy_document"))["pull"]
+    assert "Put" not in pull and "Upload" not in pull
+
+
+def workflow(name):
+    import yaml
+    return yaml.safe_load((INFRA.parent / ".github/workflows" / name).read_text())
+
+
+def test_deploy_workflow_gates_production_and_uses_no_stored_keys():
+    wf = workflow("deploy.yml")
+    triggers = wf.get(True) or wf.get("on")                                              # YAML reads a bare `on` as true
+    assert "pull_request" not in triggers and "push" not in triggers
+    assert triggers["workflow_run"]["branches"] == ["main"]
+    assert wf["permissions"] == {"contents": "read", "id-token": "write"}
+    jobs = wf["jobs"]
+    assert jobs["deploy-production"]["environment"] == "production" and "deploy-staging" in jobs["deploy-production"]["needs"]
+    assert jobs["deploy-staging"]["environment"] == "staging" and "build" in jobs["deploy-staging"]["needs"]
+    raw = (INFRA.parent / ".github/workflows/deploy.yml").read_text()
+    assert "AWS_ACCESS_KEY_ID" not in raw and "AWS_SECRET_ACCESS_KEY" not in raw and "secrets." not in raw
+    assert "workflow_run.conclusion == 'success'" in jobs["plan"]["if"]
+    assert "merge-base --is-ancestor" in raw and "only commits on main" in raw           # nothing off main can be deployed
+    assert wf["concurrency"]["cancel-in-progress"] is False
+
+
+def test_production_receives_the_digests_that_passed_staging_and_snapshots_the_database():
+    raw = (INFRA.parent / ".github/workflows/deploy.yml").read_text()
+    prod = raw[raw.index("deploy-production:"):]
+    assert "images-staging" in prod and "imagetools" in prod and "\"create\"" in prod and "--snapshot" in prod
+    assert "describe-images" in prod and "@sha256:" in prod
+    assert "terraform apply" not in raw and "setup-terraform" not in raw                # infrastructure is never applied by a workflow
+
+
+def test_event_data_is_never_interpolated_into_shell_commands():
+    raw = (INFRA.parent / ".github/workflows/deploy.yml").read_text()
+    assert "github.event.workflow_run.head_sha }}" in raw and "github.event.inputs.sha }}" in raw
+    for m in re.finditer(r"run:[^\n]*\n((?:\s{10,}[^\n]*\n)+)", raw):
+        assert "github.event" not in m.group(1), m.group(1)
+
+
+def test_ci_checks_migrations_images_and_terraform():
+    jobs = workflow("ci.yml")["jobs"]
+    for j in ("migrations", "images", "terraform", "trivy", "semgrep"):
+        assert j in jobs, j
+    assert "check_migrations.py" in str(jobs["migrations"]) and "validate.sh" in str(jobs["terraform"])
