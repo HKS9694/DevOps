@@ -1,0 +1,165 @@
+"""Cloud Watchdog scan service: verify the role, run the scan, reconcile findings, audit. No auto-fix
+anywhere: this module only reads from the customer's account."""
+import os
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import crypto
+from app import models as m
+from app.services import audit
+from app.watchdog.aws import AwsConnector, AwsError, AwsSession
+from app.watchdog.catalogue import CURATED_CHECKS
+from app.watchdog.roles import check_read_only
+from app.watchdog.scanner import REGION_RE, RawFinding, ScanError, ScanRunner
+
+RUNNING_STALE = timedelta(hours=1)
+
+
+class ScanRefused(Exception):
+    """reason: no_connection | too_soon | already_running | role_not_ok"""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def min_interval() -> timedelta:
+    try:
+        return timedelta(hours=max(0.0, float(os.environ.get("WATCHDOG_MIN_SCAN_HOURS", "6"))))
+    except ValueError:
+        return timedelta(hours=6)
+
+
+def default_regions() -> list[str]:
+    raw = os.environ.get("WATCHDOG_DEFAULT_REGIONS", "ap-south-1,us-east-1")
+    return [r for r in (x.strip() for x in raw.split(",")) if REGION_RE.match(r)] or ["us-east-1"]
+
+
+def regions_for(c: m.AwsConnection) -> list[str]:
+    return [r for r in c.regions.split(",") if REGION_RE.match(r)] or default_regions()
+
+
+def check_connection(db: Session, c: m.AwsConnection, aws: AwsConnector, actor: str) -> AwsSession | None:
+    """Assume the role and check it is still read-only; updates and audits the status. Returns the
+    session only when the role is acceptable. Runs before every scan, not just at connect time."""
+    try:
+        session = aws.assume(c.account_id, c.role_arn, crypto.decrypt(c.external_id_enc))
+    except AwsError as e:
+        c.status, c.reason = "error", e.reason
+        audit(db, c.tenant_id, actor, "aws.verify_failed", "aws_connection", c.id, e.reason)
+        return None
+    res = check_read_only(session)
+    if res.error:
+        c.status, c.reason = "error", res.error
+    elif not res.ok:
+        c.status, c.reason = "rejected", ",".join(res.violations[:20])
+    else:
+        c.status, c.reason = "connected", None
+    ok = c.status == "connected"
+    audit(db, c.tenant_id, actor, "aws.verified" if ok else "aws.verify_failed", "aws_connection", c.id,
+          "connected" if ok else f"{c.status}: {c.reason}"[:300])
+    return session if ok else None
+
+
+def _aware(d):
+    return d if d.tzinfo else d.replace(tzinfo=m.now().tzinfo)
+
+
+def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner, actor: str = "system",
+             enforce_interval: bool = True) -> tuple[m.WatchdogScan, list[m.WatchdogFinding]]:
+    """Returns the scan and the findings that are new in it. Raises ScanRefused before doing anything."""
+    c = db.scalar(select(m.AwsConnection).where(m.AwsConnection.tenant_id == tenant_id))
+    if c is None:
+        raise ScanRefused("no_connection")
+    now = m.now()
+    for prev in db.scalars(select(m.WatchdogScan).where(m.WatchdogScan.tenant_id == tenant_id)
+                           .order_by(m.WatchdogScan.id.desc()).limit(5)):
+        if prev.status == "running" and now - _aware(prev.started_at) < RUNNING_STALE:
+            raise ScanRefused("already_running")
+        if enforce_interval and prev.status == "done" and now - _aware(prev.started_at) < min_interval():
+            raise ScanRefused("too_soon")
+    session = check_connection(db, c, aws, actor)
+    if session is None:
+        db.commit()
+        raise ScanRefused("role_not_ok")
+    scan = m.WatchdogScan(tenant_id=tenant_id, started_at=now)
+    db.add(scan)
+    db.flush()
+    audit(db, tenant_id, actor, "watchdog.scan_started", "watchdog_scan", scan.id)
+    db.commit()
+    try:
+        raw = runner.run(session.env(), regions_for(c), CURATED_CHECKS)
+    except ScanError as e:
+        scan.status, scan.reason, scan.finished_at = "failed", e.reason, m.now()
+        audit(db, tenant_id, actor, "watchdog.scan_failed", "watchdog_scan", scan.id, e.reason)
+        db.commit()
+        return scan, []
+    new = reconcile(db, tenant_id, raw, m.now())
+    scan.status, scan.finished_at, scan.findings_new = "done", m.now(), len(new)
+    scan.findings_open = len(db.scalars(select(m.WatchdogFinding.id).where(
+        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.category == "security",
+        m.WatchdogFinding.status != "resolved")).all())
+    for f in new:
+        audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
+    audit(db, tenant_id, actor, "watchdog.scan_finished", "watchdog_scan", scan.id,
+          f"new={len(new)} open={scan.findings_open}")
+    db.commit()
+    return scan, new
+
+
+def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now) -> list[m.WatchdogFinding]:
+    """Failing results become findings (new, or reopened); a finding whose check ran and now passes
+    is marked resolved. Findings of checks that did not report are left alone, so a scanner that
+    silently skipped a check cannot make problems look fixed."""
+    existing = {(f.check_id, f.resource, f.region): f for f in db.scalars(select(m.WatchdogFinding).where(
+        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.category == "security"))}
+    seen_fail: set[tuple[str, str, str]] = set()
+    ran: set[str] = set()
+    new: list[m.WatchdogFinding] = []
+    for r in raw:
+        ran.add(r.check_id)
+        key = (r.check_id, r.resource, r.region)
+        if not r.failed:
+            continue
+        seen_fail.add(key)
+        f = existing.get(key)
+        if f is None:
+            f = m.WatchdogFinding(tenant_id=tenant_id, category="security", check_id=r.check_id, resource=r.resource,
+                                  region=r.region, severity=r.severity, first_seen_at=now, last_seen_at=now)
+            db.add(f)
+            existing[key] = f
+            new.append(f)
+        else:
+            f.severity, f.last_seen_at = r.severity, now
+            if f.status == "resolved":
+                f.status, f.alerted_at = "new", None
+                new.append(f)
+    for key, f in existing.items():
+        if key not in seen_fail and f.check_id in ran and f.status != "resolved":
+            f.status = "resolved"
+    db.flush()
+    return new
+
+
+def scan_all(db: Session, aws: AwsConnector, runner: ScanRunner) -> dict:
+    """The scheduled job: every tenant with the module on and a connection. One tenant's failure
+    never stops the others."""
+    out = {"tenants": 0, "scanned": 0, "skipped": 0, "failed": 0, "new_findings": 0}
+    tids = db.scalars(select(m.Tenant.id).join(m.AwsConnection, m.AwsConnection.tenant_id == m.Tenant.id)
+                      .where(m.Tenant.watchdog_enabled.is_(True)).order_by(m.Tenant.id)).all()
+    for tid in tids:
+        out["tenants"] += 1
+        try:
+            scan, new = run_scan(db, tid, aws, runner)
+        except ScanRefused:
+            out["skipped"] += 1
+            continue
+        except Exception:  # noqa: BLE001 - isolate tenants; the failure is visible as a missing scan
+            db.rollback()
+            out["failed"] += 1
+            continue
+        out["scanned" if scan.status == "done" else "failed"] += 1
+        out["new_findings"] += len(new)
+    return out

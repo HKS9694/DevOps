@@ -28,6 +28,9 @@ class AwsSession(Protocol):
     def simulate(self, actions: list[str]) -> dict[str, bool]:
         """action -> whether the role's effective policies allow it (IAM policy simulation)."""
 
+    def env(self) -> dict[str, str]:
+        """Short-lived credentials as environment variables, for the isolated scan process only."""
+
 
 class AwsConnector(Protocol):
     def assume(self, account_id: str, role_arn: str, external_id: str) -> AwsSession: ...
@@ -48,6 +51,9 @@ class FakeAwsSession:
         if self.fail:
             raise AwsError(self.fail)
         return {a: a in self.allowed for a in actions}
+
+    def env(self):
+        return {"AWS_ACCESS_KEY_ID": "AKIAFAKEFAKEFAKE", "AWS_SECRET_ACCESS_KEY": "fake-secret", "AWS_SESSION_TOKEN": "fake-token"}
 
 
 @dataclass
@@ -97,8 +103,14 @@ def map_error(e: Exception, assuming: bool = False) -> AwsError:
 
 
 class BotoSession:
-    def __init__(self, role_arn: str, iam):
-        self._role_arn, self._iam = role_arn, iam
+    def __init__(self, role_arn: str, iam, env: dict[str, str] | None = None):
+        self._role_arn, self._iam, self._env = role_arn, iam, env or {}
+
+    def __repr__(self) -> str:   # never show credentials
+        return "BotoSession()"
+
+    def env(self) -> dict[str, str]:
+        return dict(self._env)
 
     @property
     def _role_name(self) -> str:
@@ -165,4 +177,5 @@ class BotoConnector:
             raise AwsError("invalid_response") from None
         except Exception as e:  # noqa: BLE001
             raise map_error(e, assuming=True) from None
-        return BotoSession(role_arn, iam)
+        return BotoSession(role_arn, iam, {"AWS_ACCESS_KEY_ID": c["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": c["SecretAccessKey"],
+                                           "AWS_SESSION_TOKEN": c["SessionToken"]})

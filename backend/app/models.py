@@ -293,7 +293,39 @@ class AwsConnection(Base):
     account_id: Mapped[str] = mapped_column(String(12))
     role_arn: Mapped[str] = mapped_column(String(600))
     external_id_enc: Mapped[str] = mapped_column(Text)
+    regions: Mapped[str] = mapped_column(String(200), default="", server_default="")       # comma separated; empty = defaults
     status: Mapped[str] = mapped_column(String(12), default="pending")    # pending|connected|rejected|error
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)       # reason codes only
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WatchdogScan(Base):
+    __tablename__ = "watchdog_scans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="running")    # running | done | failed
+    reason: Mapped[str | None] = mapped_column(String(80), nullable=True)  # reason code only
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    findings_open: Mapped[int] = mapped_column(default=0)
+    findings_new: Mapped[int] = mapped_column(default=0)
+
+
+class WatchdogFinding(Base):
+    """One failing check on one resource. Identifiers and severity only: no resource contents, tags
+    or raw scanner output are stored."""
+    __tablename__ = "watchdog_findings"
+    __table_args__ = (UniqueConstraint("tenant_id", "check_id", "resource", "region"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    category: Mapped[str] = mapped_column(String(10), default="security")  # security | cost
+    check_id: Mapped[str] = mapped_column(String(120))
+    resource: Mapped[str] = mapped_column(String(300))
+    region: Mapped[str] = mapped_column(String(30), default="")
+    severity: Mapped[str] = mapped_column(String(8))                       # high | medium | low
+    status: Mapped[str] = mapped_column(String(12), default="new")         # new | acknowledged | resolved
+    est_monthly_saving_cents: Mapped[int | None] = mapped_column(nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

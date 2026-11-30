@@ -16,7 +16,8 @@ from app.auth import current_user
 from app.deps import get_aws_connector, get_db, require_admin_token
 from app.services import audit
 from app.watchdog.aws import AwsConnector
-from app.watchdog.roles import check_read_only, parse_role_arn
+from app.watchdog.roles import parse_role_arn
+from app.watchdog.service import check_connection
 
 router = APIRouter(prefix="/security/aws")
 admin_router = APIRouter(prefix="/admin/tenants/{tenant_id}/watchdog",
@@ -109,30 +110,9 @@ def verify(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)
         raise HTTPException(429, "please wait a moment before checking again")
     c.last_checked_at = now
     db.commit()                                       # the throttle counts even if the check fails
-    result = verify_connection(db, c, aws, user.email)
+    result = check_connection(db, c, aws, user.email) is not None
     db.commit()
     return _out(c) | {"ok": result}
-
-
-def verify_connection(db: Session, c: m.AwsConnection, aws: AwsConnector, actor: str) -> bool:
-    """Updates and audits the connection status. Used by the endpoint and by every scan."""
-    from app.watchdog.aws import AwsError
-    try:
-        session = aws.assume(c.account_id, c.role_arn, crypto.decrypt(c.external_id_enc))
-    except AwsError as e:
-        c.status, c.reason = "error", e.reason
-        audit(db, c.tenant_id, actor, "aws.verify_failed", "aws_connection", c.id, e.reason)
-        return False
-    res = check_read_only(session)
-    if res.error:
-        c.status, c.reason = "error", res.error
-    elif not res.ok:
-        c.status, c.reason = "rejected", ",".join(res.violations[:20])
-    else:
-        c.status, c.reason = "connected", None
-    audit(db, c.tenant_id, actor, "aws.verified" if c.status == "connected" else "aws.verify_failed",
-          "aws_connection", c.id, c.status if c.status == "connected" else f"{c.status}: {c.reason}"[:300])
-    return c.status == "connected"
 
 
 @router.delete("")

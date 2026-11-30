@@ -103,3 +103,8 @@ def get_aws_connector():
         return None
     from app.watchdog.aws import BotoConnector
     return BotoConnector()
+
+
+def get_scan_runner():
+    from app.watchdog.scanner import ProwlerRunner
+    return ProwlerRunner()
