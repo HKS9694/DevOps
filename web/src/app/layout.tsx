@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import "./globals.css";
+
+// Every page depends on the signed-in user and on a per-request CSP nonce: never prerender.
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: { default: "IT Helpdesk", template: "%s · IT Helpdesk" },
+  description: "Tickets, approvals and reports for your IT helpdesk.",
+  robots: { index: false, follow: false },
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">{children}</body>
+    </html>
+  );
+}
