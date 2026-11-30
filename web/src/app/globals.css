@@ -11,3 +11,7 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* User-written text (ticket text, names, notes) may contain very long unbroken strings: wrap them
+   instead of letting them push the layout wider than the screen. */
+main :where(p, a, li, td, th, dd, dt, h1, h2, h3, span, label) { overflow-wrap: anywhere; }

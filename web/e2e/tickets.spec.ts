@@ -81,12 +81,14 @@ test.describe("tickets: employee", () => {
   });
 
   test("HTML in a ticket is shown as text and never runs", async ({ page }) => {
-    const evil = `<img src=x onerror="window.__xss=1"> <script>window.__xss=2</script> "q" & <b>bold</b>`;
+    const marker = `XSS-${Date.now()}`;
+    const evil = `${marker} <img src=x onerror="window.__xss=1"> <script>window.__xss=2</script> "q" & <b>bold</b>`;
     const t = await createTicket("acme", "xena@acme.test", evil);
     let dialogs = 0;
     page.on("dialog", async (d) => { dialogs++; await d.dismiss(); });
     await signIn(page, "xena@acme.test", "/tickets");
-    await expect(page.getByRole("table").getByText("<img src=x", { exact: false })).toBeVisible();
+    await page.goto(`/tickets?q=${marker}`);
+    await expect(page.getByRole("table").getByText(marker, { exact: false })).toBeVisible();
     await page.goto(`/tickets/${t.id}`);
     await expect(page.getByText(evil, { exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();

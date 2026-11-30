@@ -46,7 +46,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
 
   return (
     <article aria-labelledby="h">
-      <Link href="/tickets" className="text-sm text-blue-900 underline">← All tickets</Link>
+      <Link href="/tickets" className="inline-flex min-h-11 items-center text-blue-900 underline">← All tickets</Link>
       <h1 id="h" className="mt-2 flex flex-wrap items-center gap-3 text-2xl font-semibold">
         Ticket #{t.id} <StatusBadge status={t.status} />
       </h1>

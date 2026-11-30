@@ -28,21 +28,21 @@ export default defineConfig({
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ["--no-sandbox"] } : {},
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: /mobile\.spec\.ts/ },
     { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /mobile\.spec\.ts/ },
   ],
   webServer: [
     {
       command: "node e2e/idp.mjs",
       url: `${IDP}/.well-known/openid-configuration`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: process.env.E2E_REUSE === "1", // fresh servers and database by default
       env: { IDP_PORT: "4010", APP_URL: APP },
     },
     {
       command: `bash -c "mkdir -p '${tmp}' && rm -f '${tmp}/e2e.db' && alembic upgrade head && python -m tests.e2e_server"`,
       cwd: path.join(root, "backend"),
       url: `${API}/openapi.json`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: process.env.E2E_REUSE === "1", // fresh servers and database by default
       timeout: 60_000,
       env: {
         DATABASE_URL: `sqlite:///${tmp}/e2e.db`,
@@ -58,7 +58,7 @@ export default defineConfig({
     {
       command: "npm run build && npm run start -- -p 3100",
       url: `${APP}/login`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: process.env.E2E_REUSE === "1", // fresh servers and database by default
       timeout: 240_000,
       env: {
         APP_URL: APP,
