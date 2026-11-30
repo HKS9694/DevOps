@@ -50,3 +50,9 @@
 - `app/compliance/`: `questionnaire.py` (validated content pack, hashes, carry-over), `scoring.py`, `evidence.py`
   (type detection, ClamAV client, S3/file stores), `auto.py` (suggestions), `report.py` (PDF). API in `compliance_api.py`.
 - Providers gained a read-only `mfa_summary()`. Evidence upload is raw-body (no multipart dependency). See `docs/readiness.md`.
+
+## Phase 10 additions (deployment)
+- `infra/`: Terraform modules (network, security, data, edge, ecs, observability, scheduler, registry, cicd), a whole-environment `stack`, and `envs/staging|prod`.
+- Containers: `backend/Dockerfile` (api, worker and jobs share it), `bots/*/Dockerfile`, `web/Dockerfile`, `infra/docker/scanner/Dockerfile` (one Fargate task per cloud scan).
+- Runtime: the API is private; `/healthz` and `/readyz` for the platform; `python -m app.worker` for the queue; EventBridge runs the daily jobs.
+- Deploy: `.github/workflows/deploy.yml` (OIDC, no stored keys), `infra/scripts/ecs_deploy.py` (migrate first, detect rollbacks), `infra/scripts/check_migrations.py`.

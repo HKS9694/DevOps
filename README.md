@@ -78,3 +78,13 @@ DPDP + CERT-In and a global security baseline, with evidence upload (virus-scann
 from MFA counts and Cloud Watchdog, scores per framework and a PDF report. Content is JSON in
 `backend/app/compliance/content/`; adding a country needs no code. **Legal content is unreviewed placeholders**: see
 `docs/readiness.md`.
+
+## Infrastructure and deployment (Phase 10)
+Terraform for AWS (VPC, encrypted RDS and Redis, ECS Fargate, HTTPS load balancer with a WAF, KMS, Secrets Manager, 180-day logs,
+alarms, scheduled jobs) in `infra/`, Dockerfiles per service, and GitHub Actions: CI builds and scans the images and checks
+the Terraform; staging deploys on `main`; production needs a reviewer and gets the same image digests. **Nothing has been applied to AWS**:
+you run `terraform apply` yourself. Start with `docs/deployment.md`; operations and incident response (including the CERT-In 6-hour step) are in `docs/runbook.md`.
+```
+infra/scripts/validate.sh        # terraform fmt + validate (no AWS credentials needed)
+python infra/scripts/check_migrations.py   # backward-compatibility check for migrations
+```
