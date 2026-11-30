@@ -112,3 +112,13 @@ def test_api_errors_become_gateway_errors_without_leaking_the_token():
     with pytest.raises(GatewayError) as e:
         g.send("U1", msg("x"))
     assert "xoxb" not in str(e.value) and e.value.__cause__ is None
+
+
+def test_slack_adapters_satisfy_the_shared_interfaces():
+    from it_bot_core.backend import Backend
+    from it_bot_core.gateway import ChatGateway
+    from it_bot_core.testing import assert_implements
+
+    from it_slack_bot.backend import SlackBackend
+    assert_implements(ChatGateway, WebClientGateway)
+    assert_implements(Backend, SlackBackend)

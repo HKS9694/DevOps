@@ -85,3 +85,16 @@ def gateways(mapping):
             raise WorkspaceNotRegistered(workspace)
         return mapping[workspace]
     return gateway_for
+
+
+def assert_implements(protocol, cls) -> None:
+    """Structural contract check: every public method of the interface exists on the adapter with
+    the same parameter names, so an adapter cannot silently drift from what core calls."""
+    import inspect
+    for name, member in inspect.getmembers(protocol, inspect.isfunction):
+        if name.startswith("_"):
+            continue
+        assert hasattr(cls, name), f"{cls.__name__} is missing {name}()"
+        want = [p for p in inspect.signature(member).parameters if p != "self"]
+        have = [p for p in inspect.signature(getattr(cls, name)).parameters if p != "self"]
+        assert have[:len(want)] == want, f"{cls.__name__}.{name}{tuple(have)} != {protocol.__name__}.{name}{tuple(want)}"

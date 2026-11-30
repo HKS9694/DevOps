@@ -5,6 +5,9 @@ API with `BOT_SERVICE_TOKEN`. The backend maps the Slack workspace (`team_id`) t
 bot token is stored **encrypted** (Fernet key `SLACK_TOKEN_ENCRYPTION_KEY`). Status and approval
 messages come from the backend's notification outbox, which the bot polls every few seconds.
 
+> A tenant uses one chat platform: registering a Slack workspace is refused if the tenant already
+> uses Teams (and the other way round). Shared bot behaviour lives in `bots/core`.
+
 ## 1. Create the Slack app (from manifest)
 ```yaml
 display_information:

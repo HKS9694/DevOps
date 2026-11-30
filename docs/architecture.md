@@ -26,3 +26,7 @@
 ## Phase 5 additions
 19. Two auth schemes, never mixed in one request: API key + `X-User-Email` for server-side integrations, and OIDC bearer tokens for browsers (`app/oidc.py`, `app/auth.py`). Bearer tokens are verified RS256-only; the first login links `(issuer, subject)` to one user by verified email; staff are an IdP role plus `staff_assignments` and may only use an explicit allowlist of read/resolve endpoints.
 20. `web/` is a Next.js backend-for-frontend: sealed httpOnly session cookie with a short-lived access token, API calls made server-side, CSP nonce, no refresh token. Details, test coverage and limits: `docs/web.md`; IdP setup: `docs/keycloak.md`.
+
+## Phase 6 additions
+21. `bots/core` holds all bot behaviour (ticket flow, approval clicks, notification delivery, redaction, a platform-neutral message model). Slack and Teams adapters implement `ChatGateway` (render + send + identity) and a backend client; a structural contract test keeps them aligned.
+22. Teams: one customer-owned bot registration per tenant (`teams_bots`, secret encrypted, opaque `bot_key` in the messaging URL), stored 1:1 conversation references (`teams_conversations`, service URL allowlisted), `/bot/teams/*` endpoints, and one chat platform per tenant. Inbound verification follows the Bot Framework rules (RS256, issuer, audience, expiry, `serviceurl` claim). See `docs/teams-setup.md` and `docs/adr/0001-teams-transport.md`.

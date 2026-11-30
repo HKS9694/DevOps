@@ -95,3 +95,13 @@ def test_connector_failures_become_gateway_errors_with_a_short_reason():
     with pytest.raises(GatewayError) as e:
         gw.send(CONV, msg("x"))
     assert str(e.value) == "http_500"
+
+
+def test_teams_adapters_satisfy_the_shared_interfaces():
+    from it_bot_core.backend import Backend
+    from it_bot_core.gateway import ChatGateway
+    from it_bot_core.testing import assert_implements
+
+    from it_teams_bot.backend import TeamsBackend
+    assert_implements(ChatGateway, TeamsGateway)
+    assert_implements(Backend, TeamsBackend)

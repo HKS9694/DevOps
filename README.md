@@ -43,3 +43,12 @@ npm run e2e    # Playwright against a real OIDC provider + the real backend (nee
 ```
 How sign-in, sessions and permissions work, what the tests cover and what they do not: `docs/web.md`.
 Keycloak setup: `docs/keycloak.md`. Staff are granted customers with `PUT /admin/staff/{email}/tenants`.
+
+## Teams bot (Phase 6)
+Shared bot behaviour lives in `bots/core`; `bots/slack` and `bots/teams` are thin adapters.
+```
+cd bots/core  && pip install -r requirements.txt && pytest -q
+cd bots/teams && pip install -r requirements.txt -r ../core/requirements.txt && pytest -q
+```
+Per-customer setup, the security model and what is not verified: `docs/teams-setup.md`.
+Why we implement the transport ourselves: `docs/adr/0001-teams-transport.md`.

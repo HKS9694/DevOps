@@ -281,3 +281,24 @@ def test_nothing_secret_logged(caplog):
     be.pending = [note(event="resolved", recipient_email="emp@x.com", action_id=None)]
     bot.deliver_notifications()
     assert "hunter2" not in caplog.text
+
+
+def test_assert_implements_catches_drift():
+    from it_bot_core.gateway import ChatGateway
+    from it_bot_core.testing import FakeGateway, assert_implements
+
+    assert_implements(ChatGateway, FakeGateway)
+
+    class Drifted:
+        def user_email(self, user_id): ...
+        def user_ref_by_email(self, email): ...
+        def send(self, message, target): ...        # arguments swapped
+        def ephemeral(self, channel, user_id, text): ...
+        def update(self, ref, message): ...
+    with pytest.raises(AssertionError):
+        assert_implements(ChatGateway, Drifted)
+
+    class Missing:
+        def user_email(self, user_id): ...
+    with pytest.raises(AssertionError):
+        assert_implements(ChatGateway, Missing)
