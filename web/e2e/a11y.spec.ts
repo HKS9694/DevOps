@@ -182,3 +182,21 @@ test.describe("axe scans: cloud watchdog", () => {
     await scan(page, "cloud (with findings)");
   });
 });
+
+test.describe("axe scans: readiness", () => {
+  test("index and assessment pages", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/compliance");
+    await expect(page.getByRole("heading", { name: "Readiness", exact: true })).toBeVisible();
+    await scan(page, "readiness index");
+    if ((await page.getByRole("link", { name: /Assessment #/ }).count()) === 0) {   // this spec can run before any assessment exists
+      await page.locator("#fw-baseline").check();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Saved. New assessments")).toBeVisible();
+      await page.getByRole("button", { name: "Start a new assessment" }).click();
+    } else {
+      await page.getByRole("link", { name: /Assessment #/ }).first().click();
+    }
+    await expect(page.getByRole("heading", { name: /Readiness assessment #/ })).toBeVisible();
+    await scan(page, "readiness assessment");
+  });
+});

@@ -12,11 +12,12 @@ from app import models as m
 from app.breach import Breach
 from app.db import SessionLocal
 from app.domains import RECORD_PREFIX, VALUE_PREFIX
-from app.integrations import FakeIdentityProvider
+from app.integrations import FakeIdentityProvider, MfaSummary
 from app.watchdog.aws import FakeAwsConnector, FakeAwsSession, PolicyDoc
 from app.watchdog.cost import FakeCostData, Volume
 from app.watchdog.scanner import RawFinding
 from tests.fake_breach import FakeBreachSource
+from tests.fake_evidence import FakeScanner, MemoryStore
 from tests.fake_scanner import FakeScanRunner
 
 provider = FakeIdentityProvider(sspr_url="https://sspr.e2e.test/")
@@ -64,6 +65,12 @@ scanner = FakeScanRunner([
 main.app.dependency_overrides[deps.get_aws_connector] = lambda: aws
 deps.get_aws_connector = lambda: aws          # the queue job body looks it up directly
 deps.get_scan_runner = lambda: scanner
+
+# Readiness module: in-memory evidence store, a scanner that flags the EICAR test marker, MFA counts.
+provider.mfa = MfaSummary(45, 50)
+evidence_store, virus_scanner = MemoryStore(), FakeScanner()
+main.app.dependency_overrides[deps.get_evidence_store] = lambda: evidence_store
+main.app.dependency_overrides[deps.get_virus_scanner] = lambda: virus_scanner
 
 if __name__ == "__main__":
     uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("PORT", "8100")), log_level="warning")

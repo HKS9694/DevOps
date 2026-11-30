@@ -19,11 +19,14 @@ type Opts = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   query?: Record<string, string | number | undefined>;
   body?: unknown;
+  /** Raw bytes instead of JSON (evidence upload). */
+  bytes?: Uint8Array;
   tenantId?: number | null;
   returnTo?: string;
 };
 
-export async function api<T>(path: string, opts: Opts = {}): Promise<{ data: T; headers: Headers }> {
+/** Same rules for every call; returns the successful Response so callers can read JSON or bytes. */
+export async function apiRaw(path: string, opts: Opts = {}): Promise<Response> {
   const session = await readSession();
   if (!session) redirect(`/auth/login${opts.returnTo ? `?returnTo=${encodeURIComponent(opts.returnTo)}` : ""}`);
   const url = new URL(config().backendUrl + assertSafePath(path));
@@ -31,15 +34,16 @@ export async function api<T>(path: string, opts: Opts = {}): Promise<{ data: T; 
   const headers: Record<string, string> = { Authorization: `Bearer ${session.accessToken}`, Accept: "application/json" };
   if (opts.tenantId) headers["X-Tenant-Id"] = String(opts.tenantId);
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.bytes !== undefined) headers["Content-Type"] = "application/octet-stream";
   let res: Response;
   try {
     res = await fetch(url, {
       method: opts.method ?? "GET",
       headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.bytes !== undefined ? Buffer.from(opts.bytes) : opts.body === undefined ? undefined : JSON.stringify(opts.body),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(opts.bytes !== undefined ? 60_000 : 10_000),
     });
   } catch {
     throw new ApiError(502, "backend_unavailable");
@@ -57,5 +61,10 @@ export async function api<T>(path: string, opts: Opts = {}): Promise<{ data: T; 
     if (res.status === 401) redirect(`/auth/login${opts.returnTo ? `?returnTo=${encodeURIComponent(opts.returnTo)}` : ""}`);
     throw new ApiError(res.status, code);
   }
+  return res;
+}
+
+export async function api<T>(path: string, opts: Opts = {}): Promise<{ data: T; headers: Headers }> {
+  const res = await apiRaw(path, opts);
   return { data: (await res.json()) as T, headers: res.headers };
 }

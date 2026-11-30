@@ -471,7 +471,7 @@ def auto_apply(assessment_id: int, body: ApplyIn, user: m.User = Depends(complia
 
 
 # ---------------------------------------------------------------- report
-@router.get("/assessments/{assessment_id}/report.pdf")
+@router.get("/assessments/{assessment_id}/report")
 def report(assessment_id: int, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db)):
     """A PDF of this assessment, generated on request and not stored. Evidence is listed by name only."""
     view = get_assessment(assessment_id, user, db)

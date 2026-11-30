@@ -32,7 +32,7 @@ class Env:
         return self.client.put(f"/compliance/assessments/{self.aid}/answers/{cid}", json={"value": value, "notes": notes}, headers=self.admin)
 
     def pdf(self, h=None, aid=None):
-        return self.client.get(f"/compliance/assessments/{aid or self.aid}/report.pdf", headers=h or self.admin)
+        return self.client.get(f"/compliance/assessments/{aid or self.aid}/report", headers=h or self.admin)
 
 
 @pytest.fixture()
