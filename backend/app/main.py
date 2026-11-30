@@ -1,7 +1,8 @@
 import logging
+import time
 import uuid
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -10,8 +11,9 @@ from sqlalchemy.orm import Session
 from app import crypto, qa, services
 from app import models as m
 from app.ai import TicketAI
-from app.auth import Authn, current_user, get_authn
+from app.auth import Actor, Authn, current_actor, current_user, get_authn
 from app.bot_api import router as bot_router
+from app.dashboard_api import router as dashboard_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
@@ -24,9 +26,12 @@ from app.staff_api import router as staff_router
 
 setup_logging()
 log = logging.getLogger("app")
+REAUTH_SECONDS = 600  # a credential-changing action needs a sign-in no older than this
+
 app = FastAPI(title="AI Managed IT")
 app.include_router(bot_router)
 app.include_router(integrations_router)
+app.include_router(dashboard_router)
 app.include_router(staff_router)
 
 
@@ -39,6 +44,7 @@ async def request_context(request: Request, call_next):
         log.info("request", extra={"method": request.method, "path": request.url.path,
                                    "status": response.status_code})
         response.headers["X-Request-ID"] = rid
+        response.headers["Cache-Control"] = "no-store"   # API responses are never cacheable
         return response
     finally:
         request_id_var.reset(token)
@@ -163,9 +169,15 @@ def set_tenant_ai(tenant_id: int, body: AiIn, db: Session = Depends(get_db)):
 
 
 @app.post("/tenant/api-key/rotate")
-def rotate_api_key(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+def rotate_api_key(response: Response, user: m.User = Depends(current_user),
+                   authn: Authn = Depends(get_authn), db: Session = Depends(get_db)):
     if not user.is_admin:
         raise HTTPException(403, "tenant admin required")
+    if authn.claims is not None:  # browser login: require a recent sign-in for this credential
+        fresh = authn.claims.auth_time
+        if fresh is None or time.time() - fresh > REAUTH_SECONDS:
+            raise AuthError(401, "reauth_required")
+    response.headers["Cache-Control"] = "no-store"
     tenant = db.get(m.Tenant, user.tenant_id)
     key = new_api_key()
     tenant.api_key_hash = hash_key(key)
@@ -199,25 +211,20 @@ def create_ticket(body: TicketIn, user: m.User = Depends(current_user),
     return services.create_ticket(db, user, body.text, ai)
 
 
-@app.get("/tickets")
-def list_tickets(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
-    return services.list_tickets(db, user)
-
-
 class ResolveIn(BaseModel):
     resolution_note: str | None = None
 
 
 @app.post("/tickets/{ticket_id}/resolve")
-def resolve_ticket(ticket_id: int, body: ResolveIn, user: m.User = Depends(current_user),
+def resolve_ticket(ticket_id: int, body: ResolveIn, actor: Actor = Depends(current_actor),
                    db: Session = Depends(get_db)):
-    return services.resolve_ticket(db, user, ticket_id, body.resolution_note)
+    return services.resolve_ticket(db, actor, ticket_id, body.resolution_note)
 
 
 @app.get("/qa/summary")
-def qa_summary(month: str | None = None, user: m.User = Depends(current_user),
+def qa_summary(month: str | None = None, user: Actor = Depends(current_actor),
                db: Session = Depends(get_db)):
-    """Monthly advisory quality report for the caller's own tenant (tenant admins only)."""
+    """Monthly advisory quality report for the caller's tenant (tenant admins and assigned staff)."""
     if not user.is_admin:
         raise HTTPException(403, "tenant admin required")
     try:

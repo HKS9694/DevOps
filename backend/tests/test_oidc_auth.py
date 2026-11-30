@@ -235,7 +235,8 @@ def test_staff_cannot_use_client_endpoints(client, Session, idp):
     ta = tenant_id_of(Session, "A")
     client.put("/admin/staff/agent@it.example/tenants", json={"tenant_ids": [ta]}, headers=ADMIN)
     t = staff_token()
-    for method, path, body in [("post", "/tickets", {"text": "x"}), ("get", "/tickets", None),
+    for method, path, body in [("post", "/tickets", {"text": "x"}),
+                               ("get", "/actions/pending", None),
                                ("post", "/tenant/api-key/rotate", None),
                                ("post", "/actions", {"action_type": "disable_account",
                                                      "target_email": "emp@x.com"}),

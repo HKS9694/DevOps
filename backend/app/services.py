@@ -131,14 +131,6 @@ def create_ticket(db: Session, user: m.User, text: str, ai: TicketAI | None = No
     return {**ticket_out(t), **out}
 
 
-def list_tickets(db: Session, user: m.User) -> list[dict]:
-    """Tenant admins see the whole tenant; everyone else sees only their own requests."""
-    q = select(m.Ticket).where(m.Ticket.tenant_id == user.tenant_id)
-    if not user.is_admin:
-        q = q.where(m.Ticket.requester_id == user.id)
-    return [ticket_out(t) for t in db.scalars(q.order_by(m.Ticket.id)).all()]
-
-
 def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
                   provider_for: ProviderFactory) -> dict:
     a = db.scalar(select(m.ActionRequest).where(m.ActionRequest.id == action_id,
