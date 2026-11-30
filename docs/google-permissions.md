@@ -66,6 +66,12 @@ page is right for your users, and update this document.
 - Throttling: we honour `Retry-After` up to 20 seconds (and Google's `rateLimitExceeded` 403s), retry at most
   twice, then fail with `throttled`.
 
+## Readiness evidence (2-step verification counts)
+The readiness module can suggest an answer for "MFA for everyone" by counting active users with
+`isEnrolledIn2Sv` from the Directory API. It uses the existing read-only user scope: no new scope is needed.
+Only the two booleans (`isEnrolledIn2Sv`, `suspended`) are requested and only counts are kept.
+**Not verified against a live tenant.**
+
 ## Failure reason codes (appear in the audit log; never include secrets or response bodies)
 `no_integration`, `integration_unreadable`, `integration_conflict`, `unsupported_provider`,
 `auth_failed[:invalid_grant|unauthorized_client|invalid_scope|access_denied|invalid_request|invalid_client]`,

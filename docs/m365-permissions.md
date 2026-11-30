@@ -42,6 +42,15 @@ a test tenant that each call works with exactly these permissions and nothing br
 `memberOf` needs `Directory.Read.All` in your tenant), and update this table. Do not grant
 `User.ReadWrite.All`, `Directory.ReadWrite.All` or `Mail.Send` for this integration.
 
+## Optional read permission for readiness evidence (MFA counts)
+The readiness module can suggest an answer for "MFA for everyone" from the number of accounts registered for
+MFA. This is optional and read-only: it needs the application permission `AuditLog.Read.All` (admin consent)
+to read the authentication-methods registration report (`/reports/authenticationMethods/userRegistrationDetails`),
+which Microsoft documents as requiring an Entra ID P1/P2 licence. We select only the `isMfaRegistered` flag and
+store nothing but the resulting counts in an answer. **Not verified against a live tenant:** confirm the exact
+permission name and licence requirement in Microsoft's current documentation before relying on it. Without it
+the suggestion is simply unavailable (`graph_403`) and the question can be answered manually.
+
 ## Known limits (these end as a failed action and an escalated ticket)
 - Privileged/admin-role accounts cannot be modified by this app (403). We also block disabling tenant admins.
 - Role-assignable and dynamic-membership groups cannot be edited this way (400/403).

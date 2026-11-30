@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from app.integrations import Group, ProviderError, ResetInstructions
+from app.integrations import Group, MfaSummary, ProviderError, ResetInstructions
 from app.provider_http import HttpProvider, check_email, safe_code
 
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -24,6 +24,7 @@ SCOPE = "https://graph.microsoft.com/.default"
 DEFAULT_SSPR_URL = "https://aka.ms/sspr"
 
 MAX_PAGES = 10
+MAX_USER_PAGES = 30
 
 _GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$")
@@ -140,6 +141,24 @@ class M365Provider(HttpProvider):
             if not url:
                 return groups
             if not url.startswith(GRAPH + "/"):  # never follow links off the Graph host
+                raise ProviderError("invalid_paging_link")
+        raise ProviderError("too_many_pages")
+
+    def mfa_summary(self) -> MfaSummary:
+        """Counts of accounts registered for MFA from the authentication-methods registration report.
+        Needs AuditLog.Read.All (application) and an Entra ID P1/P2 licence; only the boolean is selected."""
+        url: str | None = f"{GRAPH}/reports/authenticationMethods/userRegistrationDetails"
+        params: dict | None = {"$select": "isMfaRegistered", "$top": "999"}
+        enrolled = total = 0
+        for _ in range(MAX_USER_PAGES):
+            body = self._request("GET", url, params=params).json()
+            rows = body.get("value", [])
+            total += len(rows)
+            enrolled += sum(1 for r in rows if r.get("isMfaRegistered") is True)
+            url, params = body.get("@odata.nextLink"), None
+            if not url:
+                return MfaSummary(enrolled, total)
+            if not url.startswith(GRAPH + "/"):
                 raise ProviderError("invalid_paging_link")
         raise ProviderError("too_many_pages")
 

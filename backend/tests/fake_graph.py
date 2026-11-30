@@ -73,6 +73,15 @@ class FakeGraph:
             hits = [u for u in self.users.values()
                     if u["userPrincipalName"] == m.group(1) or u["mail"] == m.group(2)]
             return httpx.Response(200, json={"value": hits})
+        if req.method == "GET" and path == "/reports/authenticationMethods/userRegistrationDetails":
+            rows = [{"isMfaRegistered": u.get("mfa", False)} for u in self.users.values()] + getattr(self, "extra_mfa_rows", [])
+            skip = int(q.get("skip", 0))
+            chunk = rows[skip: skip + self.page_size]
+            body = {"value": chunk}
+            if skip + self.page_size < len(rows):
+                body["@odata.nextLink"] = ("https://evil.example.com/steal" if self.bad_next_link else
+                                           f"https://graph.microsoft.com/v1.0{path}?skip={skip + self.page_size}")
+            return httpx.Response(200, json=body)
         if req.method == "GET" and (g := re.fullmatch(r"/groups/([^/]+)", path)):
             if g.group(1) not in self.groups:
                 return httpx.Response(404, json={"error": {"code": "Request_ResourceNotFound"}})

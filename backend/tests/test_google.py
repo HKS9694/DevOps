@@ -16,6 +16,7 @@ from tests.fake_google import (
     G_HR,
     KEY_PEM,
     SA,
+    UID_BOSS,
     UID_EMP,
     UID_ROOT,
     FakeGoogle,
@@ -306,3 +307,26 @@ def test_revoke_needs_the_scope_to_be_authorised_by_the_customer():
     with pytest.raises(ProviderError) as e:
         p.revoke_sessions("emp@x.com")
     assert reason(e) == "auth_failed:unauthorized_client" and not getattr(g, "signed_out", [])
+
+
+# ---- 2-step verification counts (readiness evidence)
+def test_mfa_summary_counts_active_users_with_read_only_scope():
+    f = FakeGoogle()
+    f.users[UID_EMP]["isEnrolledIn2Sv"] = True
+    f.users[UID_BOSS]["suspended"] = True            # suspended accounts are not counted
+    p, f, _ = make(f)
+    s = p.mfa_summary()
+    assert (s.enrolled, s.total) == (1, 2)
+    assert all("readonly" in sc for sc in f.issued[-1]) and f.requests[-1].method == "GET"
+    assert f.requests[-1].url.params["fields"] == "nextPageToken,users(isEnrolledIn2Sv,suspended)"
+
+
+def test_mfa_summary_pages_and_failures():
+    f = FakeGoogle()
+    f.page_size = 2
+    f.extra_users = [{"isEnrolledIn2Sv": True, "suspended": False}] * 5
+    p, f, _ = make(f)
+    assert (p.mfa_summary().enrolled, p.mfa_summary().total) == (5, 8)
+    f.force["GET /users"] = (403, "insufficientPermissions")
+    with pytest.raises(ProviderError):
+        p.mfa_summary()

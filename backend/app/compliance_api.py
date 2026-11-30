@@ -13,10 +13,18 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.auth import current_user
+from app.compliance import auto
 from app.compliance import evidence as ev
 from app.compliance.questionnaire import Pack, control_hash, load_pack
 from app.compliance.scoring import framework_scores, gap_list, overall_score
-from app.deps import get_db, get_evidence_store, get_virus_scanner, require_admin_token
+from app.deps import (
+    get_db,
+    get_evidence_store,
+    get_provider_factory,
+    get_virus_scanner,
+    require_admin_token,
+)
+from app.integrations import ProviderFactory
 from app.redaction import redact_secrets
 from app.services import audit
 
@@ -411,3 +419,51 @@ def delete_evidence(file_id: int, user: m.User = Depends(compliance_admin), db: 
     db.delete(f)
     db.commit()
     return {"deleted": True}
+
+
+# ---------------------------------------------------------------- auto-evidence
+def _sug_out(x: auto.Suggestion) -> dict:
+    return {"control_id": x.control_id, "source": x.source, "suggested": x.value, "detail": x.detail,
+            "available": x.value is not None, "reason": x.reason}
+
+
+def _auto_controls(pack: Pack, a: m.Assessment, only: list[str] | None = None):
+    fws = set(_fw_list(a.frameworks, pack))
+    return [c for c in pack.controls_for(fws) if c.auto_source and (only is None or c.id in only)]
+
+
+@router.post("/assessments/{assessment_id}/auto-suggest")
+def auto_suggest(assessment_id: int, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db),
+                 provider_for: ProviderFactory = Depends(get_provider_factory)):
+    """Looks (read-only) at what we can already see and proposes answers. Writes nothing."""
+    a = _mine(db, user, assessment_id)
+    return {"suggestions": [_sug_out(x) for x in auto.suggest(db, user.tenant_id, _auto_controls(load_pack(), a), provider_for)]}
+
+
+class ApplyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    control_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+@router.post("/assessments/{assessment_id}/auto-apply")
+def auto_apply(assessment_id: int, body: ApplyIn, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db),
+               provider_for: ProviderFactory = Depends(get_provider_factory)):
+    """Accepts suggestions for the listed controls. The values are recomputed here: the client only
+    says which controls, never what the answer is."""
+    a = _mine(db, user, assessment_id)
+    if a.status != "open":
+        raise HTTPException(409, "this assessment is archived")
+    ctrls = _auto_controls(load_pack(), a, body.control_ids)
+    if {c.id for c in ctrls} != set(body.control_ids):
+        raise HTTPException(422, "some controls have no automatic source")
+    applied, skipped = [], []
+    for x in auto.suggest(db, user.tenant_id, ctrls, provider_for):
+        if x.value is None:
+            skipped.append({"control_id": x.control_id, "reason": x.reason})
+            continue
+        row = db.scalar(select(m.AssessmentAnswer).where(m.AssessmentAnswer.assessment_id == a.id,
+                                                         m.AssessmentAnswer.control_id == x.control_id))
+        set_answer(db, a, x.control_id, x.value, row.notes if row else "", user.email, source="auto", source_detail=x.detail)
+        applied.append(x.control_id)
+    db.commit()
+    return {"applied": applied, "skipped": skipped, "assessment": get_assessment(assessment_id, user, db)}

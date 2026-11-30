@@ -25,7 +25,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from app.integrations import Group, ProviderError, ResetInstructions
+from app.integrations import Group, MfaSummary, ProviderError, ResetInstructions
 from app.provider_http import HttpProvider, check_email, safe_code
 
 DIRECTORY = "https://admin.googleapis.com/admin/directory/v1"
@@ -40,6 +40,7 @@ SCOPE_SECURITY = f"{_A}.user.security"   # only requested for sign-out (session 
 ALL_SCOPES = (*SCOPES_READ.split(), SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, SCOPE_SECURITY)
 
 MAX_PAGES = 10
+MAX_USER_PAGES = 30
 _SA_EMAIL = re.compile(r"^[A-Za-z0-9\-]{1,64}@[A-Za-z0-9\-]{1,64}\.iam\.gserviceaccount\.com$")
 _GROUP_EMAIL_OR_ID = re.compile(r"^[A-Za-z0-9]{1,40}$")
 _USER_ID = re.compile(r"^[A-Za-z0-9]{1,40}$")
@@ -204,6 +205,24 @@ class GoogleProvider(HttpProvider):
             token = body.get("nextPageToken")
             if not token:
                 return groups
+            params = {**params, "pageToken": token}
+        raise ProviderError("too_many_pages")
+
+    def mfa_summary(self) -> MfaSummary:
+        """Counts of active users enrolled in 2-step verification (read-only user scope, only the two
+        booleans are requested)."""
+        params: dict = {"customer": "my_customer", "maxResults": 500, "fields": "nextPageToken,users(isEnrolledIn2Sv,suspended)"}
+        enrolled = total = 0
+        for _ in range(MAX_USER_PAGES):
+            body = self._request("GET", f"{DIRECTORY}/users", params=params, scope=SCOPES_READ).json()
+            for u in body.get("users", []):
+                if u.get("suspended"):
+                    continue
+                total += 1
+                enrolled += 1 if u.get("isEnrolledIn2Sv") is True else 0
+            token = body.get("nextPageToken")
+            if not token:
+                return MfaSummary(enrolled, total)
             params = {**params, "pageToken": token}
         raise ProviderError("too_many_pages")
 

@@ -275,3 +275,37 @@ def test_revoke_sessions_failures_are_safe_codes():
     with pytest.raises(ProviderError) as e:
         p.revoke_sessions("nobody@x.com")
     assert reason(e) == "user_not_found"
+
+
+# ---- MFA counts (readiness evidence)
+def test_mfa_summary_counts_registered_accounts_and_selects_only_the_boolean():
+    g = FakeGraph()
+    g.users[UID_EMP]["mfa"] = True
+    p, g, _ = make(g)
+    s = p.mfa_summary()
+    assert (s.enrolled, s.total) == (1, 2)
+    req = g.graph_requests()[-1]
+    assert req.url.path.endswith("/reports/authenticationMethods/userRegistrationDetails")
+    assert req.url.params["$select"] == "isMfaRegistered" and req.method == "GET"
+
+
+def test_mfa_summary_follows_pages_and_never_leaves_graph():
+    g = FakeGraph()
+    g.page_size = 2
+    g.extra_mfa_rows = [{"isMfaRegistered": True}] * 5
+    p, g, _ = make(g)
+    assert (p.mfa_summary().enrolled, p.mfa_summary().total) == (5, 7)
+    g.bad_next_link = True
+    p2, _, _ = make(g)
+    with pytest.raises(ProviderError) as e:
+        p2.mfa_summary()
+    assert reason(e) == "invalid_paging_link"
+
+
+def test_mfa_summary_permission_failure_is_a_reason_code_without_leaks():
+    g = FakeGraph()
+    g.force["GET /reports/authenticationMethods"] = 403
+    p, g, _ = make(g)
+    with pytest.raises(ProviderError) as e:
+        p.mfa_summary()
+    assert SECRET not in reason(e) and "graph_403" in reason(e)

@@ -19,6 +19,13 @@ class Group:
 
 
 @dataclass(frozen=True)
+class MfaSummary:
+    """Counts only: how many accounts have multi-factor sign-in set up, out of how many. No names."""
+    enrolled: int
+    total: int
+
+
+@dataclass(frozen=True)
 class ResetInstructions:
     """Where the user completes a reset themselves. Never contains a password."""
     url: str
@@ -34,6 +41,8 @@ class IdentityProvider(Protocol):
     def enable_user(self, email: str) -> None: ...
     def revoke_sessions(self, email: str) -> None:
         """Sign the user out everywhere (existing sessions/tokens stop working)."""
+    def mfa_summary(self) -> MfaSummary:
+        """Read-only counts for readiness evidence (needs an extra read permission, see docs)."""
 
 
 # (db session, tenant_id) -> provider configured for that tenant; raises ProviderError if none.
@@ -49,6 +58,7 @@ class FakeIdentityProvider:
         self.members: dict[str, set[str]] = {}     # group id -> emails
         self.disabled: set[str] = set()
         self.revoked: list[str] = []
+        self.mfa = MfaSummary(0, 0)
 
     def _check(self) -> None:
         if self.fail:
@@ -84,6 +94,10 @@ class FakeIdentityProvider:
     def enable_user(self, email):
         self._check()
         self.disabled.discard(email)
+
+    def mfa_summary(self):
+        self._check()
+        return self.mfa
 
     def revoke_sessions(self, email):
         self._check()
