@@ -1,0 +1,6 @@
+# Copy to backend.hcl and fill in. The bucket must be encrypted, versioned and private; the table is for locking.
+bucket         = "YOUR-TERRAFORM-STATE-BUCKET"
+key            = "it-helpdesk/staging/terraform.tfstate"
+region         = "ap-south-1"
+dynamodb_table = "YOUR-TERRAFORM-LOCK-TABLE"
+encrypt        = true

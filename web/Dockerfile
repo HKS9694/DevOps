@@ -15,6 +15,8 @@ COPY --from=build --chown=node:node /app/node_modules node_modules
 COPY --from=build --chown=node:node /app/.next .next
 COPY --from=build --chown=node:node /app/package.json /app/next.config.ts /app/tsconfig.json ./
 COPY --from=build --chown=node:node /app/src src
+# Writable mount points (the task runs with a read-only root filesystem) must exist and belong to the app user.
+RUN mkdir -p .next/cache && chown -R node:node .next/cache
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

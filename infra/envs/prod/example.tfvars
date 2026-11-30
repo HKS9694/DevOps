@@ -1,0 +1,17 @@
+# Copy to prod.tfvars (git-ignored) and fill in. No secrets belong here: they are set in Secrets Manager.
+region          = "ap-south-1"
+app_host        = "app.example.com"
+bots_host       = "bots.example.com"
+certificate_arn = "arn:aws:acm:ap-south-1:111111111111:certificate/00000000-0000-0000-0000-000000000000"
+oidc = {
+  issuer    = "https://login.example.com/realms/helpdesk"
+  audience  = "it-api"
+  jwks_url  = "https://login.example.com/realms/helpdesk/protocol/openid-connect/certs"
+  client_id = "it-web"
+}
+# Leave false until secrets are set and the first images are pushed (see docs/deployment.md).
+services_enabled = false
+app_env = {
+  SMTP_HOST = ""
+  SMTP_FROM = ""
+}

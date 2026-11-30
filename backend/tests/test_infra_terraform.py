@@ -4,6 +4,8 @@ and a policy scan run in CI as well."""
 import re
 from pathlib import Path
 
+import pytest
+
 INFRA = Path(__file__).resolve().parents[2] / "infra"
 TF = sorted(p for p in INFRA.rglob("*.tf") if ".terraform" not in p.parts)
 
@@ -21,6 +23,18 @@ def blocks(src: str, kind: str, rtype: str):
             depth += {"{": 1, "}": -1}.get(src[i], 0)
             i += 1
         out.append((m.group(1), src[m.end():i - 1]))
+    return out
+
+
+def variable_blocks(src: str, name: str):
+    """Bodies of `variable "name" { ... }` (variables have a single label)."""
+    out = []
+    for m in re.finditer(rf'variable\s+"{name}"\s*\{{', src):
+        depth, i = 1, m.end()
+        while depth and i < len(src):
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+        out.append(src[m.end():i - 1])
     return out
 
 
@@ -56,10 +70,13 @@ def test_every_log_group_is_encrypted_and_kept_at_least_180_days():
 
 
 def test_retention_variables_cannot_go_below_180():
+    found = 0
     for p in TF:
-        for n, b in blocks(text(p), "variable", "log_retention_days"):
-            assert "var.log_retention_days >= 180" in b, (p, n)
-            assert "default     = 180" in b or "default = 180" in b
+        for b in variable_blocks(text(p), "log_retention_days"):
+            found += 1
+            assert "var.log_retention_days >= 180" in b, p
+            assert re.search(r"default\s*=\s*180", b), p
+    assert found >= 3
 
 
 def test_nothing_gets_a_public_ip_by_default():
@@ -92,9 +109,12 @@ def test_database_requires_tls():
 
 
 def test_deletion_protection_defaults_on():
+    found = 0
     for p in TF:
-        for n, b in blocks(text(p), "variable", "deletion_protection"):
-            assert re.search(r"default\s*=\s*true", b), (p, n)
+        for b in variable_blocks(text(p), "deletion_protection"):
+            found += 1
+            assert re.search(r"default\s*=\s*true", b), p
+    assert found >= 2
 
 
 def test_redis_is_encrypted_in_transit_and_at_rest_and_uses_a_token():
@@ -128,3 +148,99 @@ def test_scan_handoff_bucket_expires_quickly():
     src = "\n".join(text(p) for p in TF)
     name, body = blocks(src, "resource", "aws_s3_bucket_lifecycle_configuration")[1]
     assert "scan_results" in name and re.search(r"days\s*=\s*1\b", body)
+
+
+# ---- edge and compute
+def read(rel: str) -> str:
+    return text(INFRA / rel)
+
+
+def test_the_api_is_not_reachable_from_the_internet():
+    edge = read("modules/edge/main.tf")
+    assert 'aws_lb_target_group" "api"' not in edge and "8000" not in edge
+    ecs = read("modules/ecs/main.tf")
+    assert "api.${local.namespace}" in ecs                                   # reached through private service discovery
+
+
+def test_load_balancer_is_https_only_with_a_modern_policy_and_a_firewall():
+    edge = read("modules/edge/main.tf")
+    http = blocks(edge, "resource", "aws_lb_listener")
+    names = dict(http)
+    assert 'type = "redirect"' in names["http"] and 'status_code = "HTTP_301"' in names["http"]
+    assert "ELBSecurityPolicy-TLS13-1-2" in names["https"]
+    lb = dict(blocks(edge, "resource", "aws_lb"))["this"]
+    assert re.search(r"drop_invalid_header_fields\s*=\s*true", lb) and "deletion_protection" in lb
+    assert "aws_wafv2_web_acl_association" in edge
+    for group in ("AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesAmazonIpReputationList"):
+        assert group in edge
+    assert edge.count("rate_based_statement") >= 2 and "aws-waf-logs-" in edge
+    assert 'name = "authorization"' in edge and 'name = "cookie"' in edge          # credentials are redacted from WAF logs
+
+
+def test_alb_may_only_reach_the_listed_application_ports():
+    edge = read("modules/edge/main.tf")
+    egress = "\n".join(b for _, b in blocks(edge, "resource", "aws_vpc_security_group_egress_rule"))
+    assert "referenced_security_group_id" in egress and "0.0.0.0/0" not in egress
+
+
+def test_tasks_have_no_public_ip_read_only_filesystems_and_roll_back_failed_deploys():
+    ecs = read("modules/ecs/main.tf")
+    svc = dict(blocks(ecs, "resource", "aws_ecs_service"))["this"]
+    assert re.search(r"assign_public_ip\s*=\s*false", svc)
+    assert re.search(r"enable\s*=\s*true", svc) and re.search(r"rollback\s*=\s*true", svc)
+    assert re.search(r"enable_execute_command\s*=\s*false", svc)
+    td = dict(blocks(ecs, "resource", "aws_ecs_task_definition"))["this"]
+    assert "readonlyRootFilesystem" in td and "!contains(local.root_images" in td
+    assert re.search(r'root_images\s*=\s*toset\(\["clamav"\]\)', ecs)             # only the scanner may write outside its mounts
+
+
+def test_secrets_reach_containers_only_as_secret_references():
+    ecs = read("modules/ecs/main.tf")
+    env_blocks = re.findall(r"env\s*=\s*\{[^}]*\}", ecs)
+    for b in env_blocks:
+        assert not re.search(r"(SECRET|TOKEN|PASSWORD|API_KEY|ENCRYPTION_KEY|PEPPER)\s*=", b), b
+    assert "secrets = [for k, v in each.value.secrets" in ecs or "secrets                = [for k, v in each.value.secrets" in ecs
+
+
+def test_each_service_has_its_own_task_role_and_the_worker_is_limited_to_prefixed_roles():
+    ecs = read("modules/ecs/main.tf")
+    role = dict(blocks(ecs, "resource", "aws_iam_role"))["task"]
+    assert "for_each" in role and "api" in role and "clamav" in role
+    worker = dict(blocks(ecs, "data", "aws_iam_policy_document"))["worker_task"]
+    assert 'arn:aws:iam::*:role/${var.watchdog_role_name_prefix}*' in worker and 'resources = ["*"]' not in worker
+    execp = dict(blocks(ecs, "data", "aws_iam_policy_document"))["execution_extra"]
+    assert 'resources = ["*"]' not in execp
+    api = dict(blocks(ecs, "data", "aws_iam_policy_document"))["api_task"]
+    assert "/evidence/*" in api and "s3:*" not in api
+
+
+def test_repositories_are_immutable_scanned_and_encrypted():
+    repo = dict(blocks(read("modules/registry/main.tf"), "resource", "aws_ecr_repository"))["this"]
+    assert 'image_tag_mutability = "IMMUTABLE"' in repo and "scan_on_push = true" in repo and 'encryption_type = "KMS"' in repo
+
+
+def test_production_is_the_resilient_one():
+    prod = read("envs/prod/main.tf")
+    assert re.search(r"db_multi_az\s*=\s*true", prod) and re.search(r"deletion_protection\s*=\s*true", prod)
+    assert re.search(r"single_nat_gateway\s*=\s*false", prod) and re.search(r"redis_nodes\s*=\s*2", prod)
+    assert int(re.search(r"db_backup_retention_days\s*=\s*(\d+)", prod).group(1)) >= 14
+    staging = read("envs/staging/main.tf")
+    assert re.search(r"single_nat_gateway\s*=\s*true", staging)
+
+
+def test_services_start_switched_off_until_secrets_and_images_exist():
+    for rel in ("stack/variables.tf", "modules/ecs/variables.tf"):
+        (body,) = variable_blocks(read(rel), "services_enabled")
+        assert re.search(r"default\s*=\s*false", body), rel
+    for env in ("staging", "prod"):
+        assert "terraform.tfvars" not in read(f"envs/{env}/main.tf")
+
+
+def test_terraform_files_are_formatted_and_valid_when_terraform_is_available():
+    import shutil
+    import subprocess
+    tf = shutil.which("terraform") or ("/tmp/tfbin/terraform" if Path("/tmp/tfbin/terraform").exists() else None)
+    if tf is None:
+        pytest.skip("terraform is not installed here; CI runs infra/scripts/validate.sh")
+    r = subprocess.run([tf, "fmt", "-check", "-recursive"], cwd=INFRA, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
