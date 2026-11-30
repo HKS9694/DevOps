@@ -33,6 +33,8 @@ class RawFinding:
     region: str
     severity: str          # high | medium | low
     failed: bool
+    category: str = "security"          # security | cost
+    saving_cents: int | None = None     # cost findings: rough monthly estimate
 
 
 class ScanRunner(Protocol):

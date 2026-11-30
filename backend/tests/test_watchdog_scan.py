@@ -9,6 +9,7 @@ from app import crypto
 from app import models as m
 from app.watchdog.aws import FakeAwsConnector, FakeAwsSession, PolicyDoc
 from app.watchdog.catalogue import CATALOGUE, CURATED_CHECKS, GENERIC, card
+from app.watchdog.cost import FakeCostData
 from app.watchdog.scanner import ProwlerRunner, RawFinding, ScanError, parse_prowler
 from app.watchdog.service import ScanRefused, run_scan, scan_all
 from tests import fixtures_prowler as fx
@@ -135,13 +136,22 @@ def test_a_reappearing_problem_is_new_again_and_acknowledgement_survives_rescans
     assert len(new) == 1 and findings(world)[0].status == "new" and findings(world)[0].alerted_at is None
 
 
-def test_scanner_failure_is_recorded_and_changes_no_findings(world):
+def test_security_scan_failure_alone_is_a_partial_result_and_changes_no_findings(world):
     world.runner.results = [F(S3, "b1")]
     go(world, enforce_interval=False)
     world.runner.fail = "timeout"
     scan, new = go(world, enforce_interval=False)
-    assert (scan.status, scan.reason, new) == ("failed", "timeout", [])
+    assert (scan.status, scan.reason, new) == ("done", "security:timeout", [])
     assert findings(world)[0].status == "new"
+    with world.Session() as db:
+        assert "watchdog.scan_partial" in [a.event for a in db.scalars(select(m.AuditLog))]
+
+
+def test_both_parts_failing_marks_the_scan_failed(world):
+    world.runner.fail = "runner_unavailable"
+    world.aws.sessions[ARN].cost = FakeCostData(fail="throttled")
+    scan, new = go(world, enforce_interval=False)
+    assert (scan.status, scan.reason, new) == ("failed", "security:runner_unavailable,cost:throttled", [])
 
 
 def test_throttling_and_concurrency(world):

@@ -1,0 +1,183 @@
+"""Cost checks, read-only: unattached disks, idle Elastic IPs, idle servers, big month-over-month
+bill jumps. Savings are rough estimates from US list prices, labelled as such in the UI; they ignore
+discounts and regional price differences. Cost Explorer calls are billed by AWS, so one call per
+scan. The actions used are Describe*/Get* (read-named), so the read-only role check still passes."""
+import os
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from typing import Protocol
+
+from app.watchdog.aws import AwsError, map_error
+from app.watchdog.scanner import RawFinding
+
+CHECKS = ["cost_unattached_ebs_volume", "cost_unassociated_elastic_ip", "cost_idle_ec2_instance", "cost_bill_jump"]
+EBS_PRICE_PER_GB_MONTH = {"gp3": 0.08, "gp2": 0.10, "io1": 0.125, "io2": 0.125, "st1": 0.045, "sc1": 0.015, "standard": 0.05}
+EIP_MONTHLY_CENTS = 365                      # $0.005 per hour
+IDLE_CPU_PERCENT = 5.0
+IDLE_DAYS = 14
+MIN_DATAPOINTS = 7
+MAX_INSTANCES_PER_REGION = 200               # bounds the CloudWatch calls
+MAX_ITEMS_PER_CHECK = 200
+
+
+@dataclass(frozen=True)
+class Volume:
+    id: str
+    size_gb: int
+    type: str
+
+
+@dataclass(frozen=True)
+class Instance:
+    id: str
+    type: str
+
+
+class CostData(Protocol):
+    def unattached_volumes(self, region: str) -> list[Volume]: ...
+    def unassociated_ips(self, region: str) -> list[str]: ...
+    def running_instances(self, region: str) -> list[Instance]: ...
+    def avg_cpu(self, region: str, instance_id: str, days: int) -> tuple[float, int] | None:
+        """(average CPU %, number of daily datapoints) or None if there is no data."""
+    def monthly_cost_by_service(self, months: int) -> dict[str, dict[str, float]]:
+        """'YYYY-MM' -> {service: US dollars} for the last `months` complete months."""
+
+
+@dataclass
+class FakeCostData:
+    volumes: dict[str, list[Volume]] = field(default_factory=dict)
+    ips: dict[str, list[str]] = field(default_factory=dict)
+    instances: dict[str, list[Instance]] = field(default_factory=dict)
+    cpu: dict[str, tuple[float, int]] = field(default_factory=dict)
+    bills: dict[str, dict[str, float]] = field(default_factory=dict)
+    fail: str | None = None
+    calls: list[str] = field(default_factory=list)
+
+    def _go(self, name):
+        self.calls.append(name)
+        if self.fail:
+            raise AwsError(self.fail)
+
+    def unattached_volumes(self, region):
+        self._go("volumes")
+        return self.volumes.get(region, [])
+
+    def unassociated_ips(self, region):
+        self._go("ips")
+        return self.ips.get(region, [])
+
+    def running_instances(self, region):
+        self._go("instances")
+        return self.instances.get(region, [])
+
+    def avg_cpu(self, region, instance_id, days):
+        self._go("cpu")
+        return self.cpu.get(instance_id)
+
+    def monthly_cost_by_service(self, months):
+        self._go("ce")
+        return self.bills
+
+
+class BotoCostData:
+    """`make(service, region=None)` returns a boto3 client for the assumed role."""
+
+    def __init__(self, make):
+        self._make = make
+
+    def _call(self, fn):
+        try:
+            return fn()
+        except AwsError:
+            raise
+        except (KeyError, TypeError, ValueError):
+            raise AwsError("invalid_response") from None
+        except Exception as e:  # noqa: BLE001
+            raise map_error(e) from None
+
+    def unattached_volumes(self, region):
+        def go():
+            ec2 = self._make("ec2", region)
+            out = []
+            for page in ec2.get_paginator("describe_volumes").paginate(Filters=[{"Name": "status", "Values": ["available"]}]):
+                out += [Volume(v["VolumeId"], int(v["Size"]), v.get("VolumeType", "gp2")) for v in page["Volumes"]]
+            return out
+        return self._call(go)
+
+    def unassociated_ips(self, region):
+        def go():
+            addrs = self._make("ec2", region).describe_addresses()["Addresses"]
+            return [a["AllocationId"] for a in addrs if "AllocationId" in a and not (
+                a.get("AssociationId") or a.get("InstanceId") or a.get("NetworkInterfaceId"))]
+        return self._call(go)
+
+    def running_instances(self, region):
+        def go():
+            ec2 = self._make("ec2", region)
+            out = []
+            for page in ec2.get_paginator("describe_instances").paginate(Filters=[{"Name": "instance-state-name", "Values": ["running"]}]):
+                for r in page["Reservations"]:
+                    out += [Instance(i["InstanceId"], i.get("InstanceType", "")) for i in r["Instances"]]
+            return out
+        return self._call(go)
+
+    def avg_cpu(self, region, instance_id, days):
+        def go():
+            end = datetime.now(timezone.utc)
+            pts = self._make("cloudwatch", region).get_metric_statistics(
+                Namespace="AWS/EC2", MetricName="CPUUtilization", Dimensions=[{"Name": "InstanceId", "Value": instance_id}],
+                StartTime=end - timedelta(days=days), EndTime=end, Period=86400, Statistics=["Average"])["Datapoints"]
+            if not pts:
+                return None
+            return sum(float(p["Average"]) for p in pts) / len(pts), len(pts)
+        return self._call(go)
+
+    def monthly_cost_by_service(self, months):
+        def go():
+            first_this = date.today().replace(day=1)
+            start = first_this
+            for _ in range(months):
+                start = (start - timedelta(days=1)).replace(day=1)
+            res = self._make("ce", "us-east-1").get_cost_and_usage(
+                TimePeriod={"Start": start.isoformat(), "End": first_this.isoformat()}, Granularity="MONTHLY",
+                Metrics=["UnblendedCost"], GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}])
+            out: dict[str, dict[str, float]] = {}
+            for period in res["ResultsByTime"]:
+                key = period["TimePeriod"]["Start"][:7]
+                out[key] = {g["Keys"][0]: float(g["Metrics"]["UnblendedCost"]["Amount"]) for g in period["Groups"]}
+            return out
+        return self._call(go)
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def cost_findings(data: CostData, regions: list[str]) -> tuple[list[RawFinding], set[str]]:
+    """Returns the findings and the set of cost checks that completed (only those may resolve
+    earlier findings). Any AwsError aborts the whole cost pass: partial data is not reported as complete."""
+    out: list[RawFinding] = []
+    for region in regions:
+        for v in data.unattached_volumes(region)[:MAX_ITEMS_PER_CHECK]:
+            cents = int(v.size_gb * EBS_PRICE_PER_GB_MONTH.get(v.type, 0.10) * 100)
+            out.append(RawFinding("cost_unattached_ebs_volume", v.id, region, "low", True, "cost", cents))
+        for ip in data.unassociated_ips(region)[:MAX_ITEMS_PER_CHECK]:
+            out.append(RawFinding("cost_unassociated_elastic_ip", ip, region, "low", True, "cost", EIP_MONTHLY_CENTS))
+        for inst in data.running_instances(region)[:MAX_INSTANCES_PER_REGION]:
+            r = data.avg_cpu(region, inst.id, IDLE_DAYS)
+            if r and r[1] >= MIN_DATAPOINTS and r[0] < IDLE_CPU_PERCENT:
+                out.append(RawFinding("cost_idle_ec2_instance", inst.id, region, "low", True, "cost", None))
+    bills = data.monthly_cost_by_service(2)
+    months = sorted(bills)
+    if len(months) >= 2:
+        prev, cur = bills[months[-2]], bills[months[-1]]
+        pct, min_dollars = _env_float("WATCHDOG_BILL_JUMP_PCT", 50), _env_float("WATCHDOG_BILL_JUMP_MIN_USD", 100)
+        for service, now in sorted(cur.items()):
+            before = prev.get(service, 0.0)
+            jump = now - before
+            if jump >= min_dollars and (before == 0 or jump / before * 100 >= pct):
+                out.append(RawFinding("cost_bill_jump", service[:300], "", "medium", True, "cost", int(jump * 100)))
+    return out, set(CHECKS)

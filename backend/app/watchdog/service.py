@@ -11,6 +11,7 @@ from app import models as m
 from app.services import audit
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
 from app.watchdog.catalogue import CURATED_CHECKS
+from app.watchdog.cost import cost_findings
 from app.watchdog.roles import check_read_only
 from app.watchdog.scanner import REGION_RE, RawFinding, ScanError, ScanRunner
 
@@ -89,50 +90,64 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
     db.flush()
     audit(db, tenant_id, actor, "watchdog.scan_started", "watchdog_scan", scan.id)
     db.commit()
+    errors: list[str] = []
+    raw: list[RawFinding] = []
+    ran: set[str] | None = None
     try:
         raw = runner.run(session.env(), regions_for(c), CURATED_CHECKS)
     except ScanError as e:
-        scan.status, scan.reason, scan.finished_at = "failed", e.reason, m.now()
-        audit(db, tenant_id, actor, "watchdog.scan_failed", "watchdog_scan", scan.id, e.reason)
+        errors.append(f"security:{e.reason}")
+    cost_ran: set[str] = set()
+    try:
+        cost_raw, cost_ran = cost_findings(session.cost_data(), regions_for(c))
+        raw += cost_raw
+    except AwsError as e:
+        errors.append(f"cost:{e.reason}")
+    if len(errors) == 2:
+        scan.status, scan.reason, scan.finished_at = "failed", ",".join(errors)[:80], m.now()
+        audit(db, tenant_id, actor, "watchdog.scan_failed", "watchdog_scan", scan.id, scan.reason)
         db.commit()
         return scan, []
-    new = reconcile(db, tenant_id, raw, m.now())
+    ran = {r.check_id for r in raw if r.category == "security"} | cost_ran
+    new = reconcile(db, tenant_id, raw, m.now(), ran)
     scan.status, scan.finished_at, scan.findings_new = "done", m.now(), len(new)
+    scan.reason = ",".join(errors)[:80] or None                  # set on a done scan = partial result
     scan.findings_open = len(db.scalars(select(m.WatchdogFinding.id).where(
-        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.category == "security",
-        m.WatchdogFinding.status != "resolved")).all())
+        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.status != "resolved")).all())
     for f in new:
         audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
+    if errors:
+        audit(db, tenant_id, actor, "watchdog.scan_partial", "watchdog_scan", scan.id, scan.reason)
     audit(db, tenant_id, actor, "watchdog.scan_finished", "watchdog_scan", scan.id,
           f"new={len(new)} open={scan.findings_open}")
     db.commit()
     return scan, new
 
 
-def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now) -> list[m.WatchdogFinding]:
+def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[str] | None = None) -> list[m.WatchdogFinding]:
     """Failing results become findings (new, or reopened); a finding whose check ran and now passes
     is marked resolved. Findings of checks that did not report are left alone, so a scanner that
     silently skipped a check cannot make problems look fixed."""
     existing = {(f.check_id, f.resource, f.region): f for f in db.scalars(select(m.WatchdogFinding).where(
-        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.category == "security"))}
+        m.WatchdogFinding.tenant_id == tenant_id))}
     seen_fail: set[tuple[str, str, str]] = set()
-    ran: set[str] = set()
+    ran = set(ran) if ran is not None else {r.check_id for r in raw}
     new: list[m.WatchdogFinding] = []
     for r in raw:
-        ran.add(r.check_id)
         key = (r.check_id, r.resource, r.region)
         if not r.failed:
             continue
         seen_fail.add(key)
         f = existing.get(key)
         if f is None:
-            f = m.WatchdogFinding(tenant_id=tenant_id, category="security", check_id=r.check_id, resource=r.resource,
-                                  region=r.region, severity=r.severity, first_seen_at=now, last_seen_at=now)
+            f = m.WatchdogFinding(tenant_id=tenant_id, category=r.category, check_id=r.check_id, resource=r.resource,
+                                  region=r.region, severity=r.severity, first_seen_at=now, last_seen_at=now,
+                                  est_monthly_saving_cents=r.saving_cents)
             db.add(f)
             existing[key] = f
             new.append(f)
         else:
-            f.severity, f.last_seen_at = r.severity, now
+            f.severity, f.last_seen_at, f.est_monthly_saving_cents = r.severity, now, r.saving_cents
             if f.status == "resolved":
                 f.status, f.alerted_at = "new", None
                 new.append(f)

@@ -58,7 +58,13 @@ CATALOGUE: dict[str, dict] = {
     "ecr_repositories_not_publicly_accessible": _c("A container repository is public", "Anyone can pull your images and may find secrets in them.", "ECR > the repository > Permissions: remove public access."),
     "cloudwatch_log_group_retention_policy_specific_days_enabled": _c("Logs are kept for too short a time", "Logs may be gone before an incident is noticed.", "CloudWatch > Log groups: set retention to at least 365 days where your policy requires it."),
 }
-CURATED_CHECKS = sorted(CATALOGUE)
+CATALOGUE.update({
+    "cost_unattached_ebs_volume": _c("Disk is not attached to anything", "You pay for unattached disks every month. The saving shown is a rough estimate from US list prices.", "Check it is not needed, snapshot it if unsure, then delete it in EC2 > Volumes."),
+    "cost_unassociated_elastic_ip": _c("Reserved IP address is not in use", "AWS charges for public IP addresses that are not attached. The saving shown is a rough estimate.", "EC2 > Elastic IPs > Release Elastic IP address, if nothing depends on it."),
+    "cost_idle_ec2_instance": _c("Server has been nearly idle for two weeks", "An instance with very low CPU use may be forgotten. Saving depends on its size, so no estimate is given.", "Confirm with the owner; stop or downsize it, or take a snapshot and terminate it."),
+    "cost_bill_jump": _c("A service's monthly cost jumped", "Costs rose sharply versus the previous month. The amount shown is the rise, a rough estimate based on billed usage.", "Billing > Cost Explorer: group by usage type for that service to find what changed; check for new or forgotten resources."),
+})
+CURATED_CHECKS = sorted(c for c in CATALOGUE if not c.startswith("cost_"))   # only security checks go to the scanner
 
 
 def card(check_id: str) -> dict:

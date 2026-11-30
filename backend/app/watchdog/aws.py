@@ -31,6 +31,9 @@ class AwsSession(Protocol):
     def env(self) -> dict[str, str]:
         """Short-lived credentials as environment variables, for the isolated scan process only."""
 
+    def cost_data(self):
+        """Read-only cost data source (see watchdog.cost.CostData)."""
+
 
 class AwsConnector(Protocol):
     def assume(self, account_id: str, role_arn: str, external_id: str) -> AwsSession: ...
@@ -41,6 +44,7 @@ class FakeAwsSession:
     policies: list[PolicyDoc] = field(default_factory=list)
     allowed: set[str] = field(default_factory=set)       # actions the simulator reports as allowed
     fail: str | None = None                              # reason raised by every call
+    cost: object = None                                  # a FakeCostData
 
     def role_policies(self):
         if self.fail:
@@ -51,6 +55,12 @@ class FakeAwsSession:
         if self.fail:
             raise AwsError(self.fail)
         return {a: a in self.allowed for a in actions}
+
+    def cost_data(self):
+        from app.watchdog.cost import FakeCostData
+        if self.cost is None:
+            self.cost = FakeCostData()
+        return self.cost
 
     def env(self):
         return {"AWS_ACCESS_KEY_ID": "AKIAFAKEFAKEFAKE", "AWS_SECRET_ACCESS_KEY": "fake-secret", "AWS_SESSION_TOKEN": "fake-token"}
@@ -103,8 +113,14 @@ def map_error(e: Exception, assuming: bool = False) -> AwsError:
 
 
 class BotoSession:
-    def __init__(self, role_arn: str, iam, env: dict[str, str] | None = None):
-        self._role_arn, self._iam, self._env = role_arn, iam, env or {}
+    def __init__(self, role_arn: str, iam, env: dict[str, str] | None = None, make_client=None):
+        self._role_arn, self._iam, self._env, self._make = role_arn, iam, env or {}, make_client
+
+    def cost_data(self):
+        from app.watchdog.cost import BotoCostData
+        if self._make is None:
+            raise AwsError("unavailable")
+        return BotoCostData(self._make)
 
     def __repr__(self) -> str:   # never show credentials
         return "BotoSession()"
@@ -177,5 +193,9 @@ class BotoConnector:
             raise AwsError("invalid_response") from None
         except Exception as e:  # noqa: BLE001
             raise map_error(e, assuming=True) from None
+        creds = {"aws_access_key_id": c["AccessKeyId"], "aws_secret_access_key": c["SecretAccessKey"],
+                 "aws_session_token": c["SessionToken"]}
         return BotoSession(role_arn, iam, {"AWS_ACCESS_KEY_ID": c["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": c["SecretAccessKey"],
-                                           "AWS_SESSION_TOKEN": c["SessionToken"]})
+                                           "AWS_SESSION_TOKEN": c["SessionToken"]},
+                           lambda service, region=None: self._client(service, region_name=region, **creds) if region
+                           else self._client(service, **creds))
