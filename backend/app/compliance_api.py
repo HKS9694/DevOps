@@ -16,6 +16,7 @@ from app.auth import current_user
 from app.compliance import auto
 from app.compliance import evidence as ev
 from app.compliance.questionnaire import Pack, control_hash, load_pack
+from app.compliance.report import build_pdf
 from app.compliance.scoring import framework_scores, gap_list, overall_score
 from app.deps import (
     get_db,
@@ -467,3 +468,16 @@ def auto_apply(assessment_id: int, body: ApplyIn, user: m.User = Depends(complia
         applied.append(x.control_id)
     db.commit()
     return {"applied": applied, "skipped": skipped, "assessment": get_assessment(assessment_id, user, db)}
+
+
+# ---------------------------------------------------------------- report
+@router.get("/assessments/{assessment_id}/report.pdf")
+def report(assessment_id: int, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db)):
+    """A PDF of this assessment, generated on request and not stored. Evidence is listed by name only."""
+    view = get_assessment(assessment_id, user, db)
+    pdf = build_pdf(view, db.get(m.Tenant, user.tenant_id).name, m.now().strftime("%Y-%m-%d"))
+    audit(db, user.tenant_id, user.email, "compliance.report_exported", "assessment", assessment_id, f"{len(pdf)} bytes")
+    db.commit()
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="readiness-report-{assessment_id}.pdf"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
