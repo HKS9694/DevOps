@@ -71,3 +71,10 @@ auto-fixes. Inert until `WATCHDOG_AWS_ACCOUNT_ID` is set and the module is enabl
 cd backend && python -m app.jobs watchdog    # scan every enabled tenant (daily)
 ```
 How it works, what is stored, and what is **not verified against real Prowler/AWS yet**: `docs/cloud-watchdog.md`.
+
+## Readiness (Phase 9)
+A jurisdiction-neutral self-assessment: one questionnaire mapped to EU/UK GDPR, US privacy and breach laws, India
+DPDP + CERT-In and a global security baseline, with evidence upload (virus-scanned, fails closed), suggested answers
+from MFA counts and Cloud Watchdog, scores per framework and a PDF report. Content is JSON in
+`backend/app/compliance/content/`; adding a country needs no code. **Legal content is unreviewed placeholders**: see
+`docs/readiness.md`.

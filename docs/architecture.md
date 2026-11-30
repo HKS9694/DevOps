@@ -45,3 +45,8 @@
   `catalogue.py` (plain-language cards), `service.py` (scan, reconcile, alerts). API in `watchdog_api.py`.
 - Findings reuse the Phase 7 alert path (`security_alert` tickets + admin notifications). Scans run through the job
   queue interface. See `docs/cloud-watchdog.md`.
+
+## Phase 9 additions (Product B: readiness)
+- `app/compliance/`: `questionnaire.py` (validated content pack, hashes, carry-over), `scoring.py`, `evidence.py`
+  (type detection, ClamAV client, S3/file stores), `auto.py` (suggestions), `report.py` (PDF). API in `compliance_api.py`.
+- Providers gained a read-only `mfa_summary()`. Evidence upload is raw-body (no multipart dependency). See `docs/readiness.md`.
