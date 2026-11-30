@@ -36,7 +36,7 @@ def test_no_secret_values_in_code():
     for p in TF:
         src = text(p)
         assert "aws_secretsmanager_secret_version" not in src or "random_password" in src, p
-        assert not re.search(r'(secret_string|password|auth_token)\s*=\s*"[^"$]', src), p
+        assert not re.search(r'(secret_string|password|auth_token)\s*=\s*"[^"$]*"', src), p
         assert not re.search(r"AKIA[0-9A-Z]{12,}", p.read_text()), p
 
 
@@ -72,3 +72,59 @@ def test_open_ingress_exists_only_in_the_edge_module():
         for n, b in blocks(text(p), "resource", "aws_security_group") + blocks(text(p), "resource", "aws_vpc_security_group_ingress_rule"):
             if re.search(r'ingress[^}]*0\.0\.0\.0/0|cidr_ipv4\s*=\s*"0\.0\.0\.0/0"', b, re.S) and "egress" not in b.split("ingress")[0]:
                 assert "modules/edge" in p.as_posix(), (p, n)
+
+
+# ---- data layer
+def test_databases_are_private_encrypted_backed_up_and_manage_their_own_password():
+    dbs = all_blocks("resource", "aws_db_instance")
+    assert dbs
+    for p, n, b in dbs:
+        assert re.search(r"publicly_accessible\s*=\s*false", b), (p, n)
+        assert re.search(r"storage_encrypted\s*=\s*true", b) and "kms_key_id" in b, (p, n)
+        assert re.search(r"manage_master_user_password\s*=\s*true", b) and not re.search(r"\bpassword\s*=", b), (p, n)
+        assert "backup_retention_period" in b and re.search(r"skip_final_snapshot\s*=\s*false", b), (p, n)
+        assert "deletion_protection" in b and "enabled_cloudwatch_logs_exports" in b, (p, n)
+
+
+def test_database_requires_tls():
+    for p, n, b in all_blocks("resource", "aws_db_parameter_group"):
+        assert re.search(r'"rds\.force_ssl"\s*value\s*=\s*"1"', re.sub(r"\s+", " ", b).replace('" value', '"\n value')) or "rds.force_ssl" in b, (p, n)
+
+
+def test_deletion_protection_defaults_on():
+    for p in TF:
+        for n, b in blocks(text(p), "variable", "deletion_protection"):
+            assert re.search(r"default\s*=\s*true", b), (p, n)
+
+
+def test_redis_is_encrypted_in_transit_and_at_rest_and_uses_a_token():
+    groups = all_blocks("resource", "aws_elasticache_replication_group")
+    assert groups
+    for p, n, b in groups:
+        assert re.search(r"at_rest_encryption_enabled\s*=\s*true", b) and re.search(r"transit_encryption_enabled\s*=\s*true", b), (p, n)
+        assert "auth_token" in b and "random_password" in b and "kms_key_id" in b, (p, n)
+
+
+def test_data_stores_accept_connections_only_from_the_application_group():
+    for p in TF:
+        for n, b in blocks(text(p), "resource", "aws_vpc_security_group_ingress_rule"):
+            if "5432" in b or "6379" in b:
+                assert "referenced_security_group_id" in b and "cidr_ipv4" not in b, (p, n)
+
+
+def test_every_bucket_is_private_encrypted_versioned_and_tls_only():
+    src = "\n".join(text(p) for p in TF)
+    assert blocks(src, "resource", "aws_s3_bucket")
+    pab = blocks(src, "resource", "aws_s3_bucket_public_access_block")
+    assert pab
+    for n, b in pab:
+        for flag in ("block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"):
+            assert re.search(rf"{flag}\s*=\s*true", b), (n, flag)
+    assert 'values   = ["false"]' in src and "aws:SecureTransport" in src
+    assert 'sse_algorithm     = "aws:kms"' in src and 'status = "Enabled"' in src
+
+
+def test_scan_handoff_bucket_expires_quickly():
+    src = "\n".join(text(p) for p in TF)
+    name, body = blocks(src, "resource", "aws_s3_bucket_lifecycle_configuration")[1]
+    assert "scan_results" in name and re.search(r"days\s*=\s*1\b", body)

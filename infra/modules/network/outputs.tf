@@ -18,3 +18,7 @@ output "nat_public_ips" {
   value       = aws_eip.nat[*].public_ip
   description = "Outbound addresses of the platform, for customers who allow-list by IP."
 }
+
+output "workloads_security_group_id" {
+  value = aws_security_group.workloads.id
+}

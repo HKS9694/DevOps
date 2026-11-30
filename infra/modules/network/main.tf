@@ -185,3 +185,22 @@ resource "aws_flow_log" "this" {
   iam_role_arn    = aws_iam_role.flow.arn
   tags            = var.tags
 }
+
+# ---- the one security group every application task uses. It has no inbound rules of its own: the
+# load balancer module adds the specific ports it needs, and the database and cache allow only this group.
+resource "aws_security_group" "workloads" {
+  name_prefix = "${var.name}-workloads-"
+  description = "Application tasks (API, worker, bots, web)"
+  vpc_id      = aws_vpc.this.id
+  egress {
+    description = "Outbound to AWS services, identity providers and customer APIs"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  tags = merge(var.tags, { Name = "${var.name}-workloads" })
+  lifecycle {
+    create_before_destroy = true
+  }
+}
