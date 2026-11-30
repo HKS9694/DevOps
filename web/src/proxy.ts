@@ -7,7 +7,7 @@ import { unseal } from "@/lib/seal";
  * optimistic sign-in check (cookie present, decryptable, not expired) so anonymous visitors are
  * sent to /login. This is only a convenience: the backend verifies the token on every API call.
  */
-const PUBLIC = [/^\/login$/, /^\/auth\//];
+const PUBLIC = [/^\/login$/, /^\/auth\//, /^\/free-scan(\/verify)?$/, /^\/api\/free-scan(\/verify)?$/];
 
 export async function proxy(req: NextRequest) {
   const appUrl = (process.env.APP_URL ?? req.nextUrl.origin).replace(/\/$/, "");

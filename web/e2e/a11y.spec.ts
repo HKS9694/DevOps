@@ -150,3 +150,19 @@ test.describe("structure, titles, language, keyboard", () => {
     }
   });
 });
+
+test.describe("axe scans: leaked password pages", () => {
+  test("admin security page", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/security");
+    await expect(page.getByRole("heading", { name: "Leaked password alerts" })).toBeVisible();
+    await scan(page, "security");
+  });
+
+  test("public free-scan pages", async ({ page }) => {
+    await page.goto("/free-scan");
+    await expect(page.getByRole("heading", { name: /Free work-email/ })).toBeVisible();
+    await scan(page, "free-scan");
+    await page.goto("/free-scan/verify");
+    await scan(page, "free-scan verify (no token)");
+  });
+});

@@ -1,15 +1,50 @@
-"""Backend for the browser (Playwright) tests: the real app with a FAKE identity provider, so
-approvals can complete without Microsoft/Google. Test code only: production never uses this."""
+"""Backend for the browser (Playwright) tests: the real app with FAKE external services (identity
+provider, DNS, breach data, email), so flows can complete without Microsoft/Google/HIBP/SMTP.
+Test code only: production never uses this."""
 import os
+import pathlib
 
 import uvicorn
+from sqlalchemy import select
 
-from app import main
+from app import deps, main
+from app import models as m
+from app.breach import Breach
+from app.db import SessionLocal
+from app.domains import RECORD_PREFIX, VALUE_PREFIX
 from app.integrations import FakeIdentityProvider
+from tests.fake_breach import FakeBreachSource
 
 provider = FakeIdentityProvider(sspr_url="https://sspr.e2e.test/")
 provider.groups["cccccccc-0000-0000-0000-000000000001"] = "Finance"
 main.app.dependency_overrides[main.get_provider_factory] = lambda: (lambda db, tenant_id: provider)
+
+MAIL_FILE = pathlib.Path(os.environ.get("E2E_MAIL_FILE", "e2e-last-mail.txt"))
+
+
+class E2eDns:
+    """Any domain whose name does not start with "nodns-" has its proof record published."""
+
+    def txt(self, name: str) -> list[str]:
+        domain = name.removeprefix(RECORD_PREFIX)
+        if domain.startswith("nodns-"):
+            return []
+        with SessionLocal() as db:
+            rows = db.scalars(select(m.VerifiedDomain).where(m.VerifiedDomain.domain == domain)).all()
+        return [VALUE_PREFIX + r.token for r in rows]
+
+
+class E2eMail:
+    def send(self, to: str, subject: str, body: str) -> None:
+        MAIL_FILE.write_text(f"{to}\n{body}")
+
+
+breaches = FakeBreachSource()
+breaches.by_email["jane@leaky-e2e.com"] = [Breach("Adobe", "2013-10-04", ("Email addresses", "Passwords"))]
+breaches.by_email["pwned@free.test"] = [Breach("Adobe", "2013-10-04", ("Email addresses", "Passwords"))]
+main.app.dependency_overrides[deps.get_dns] = lambda: E2eDns()
+main.app.dependency_overrides[deps.get_breach_source] = lambda: breaches
+main.app.dependency_overrides[deps.get_email_sender] = lambda: E2eMail()
 
 if __name__ == "__main__":
     uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("PORT", "8100")), log_level="warning")

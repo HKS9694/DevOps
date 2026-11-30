@@ -13,6 +13,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   software: "Software",
   other: "Other",
   account_admin: "Account change",
+  security_alert: "Security alert",
 };
 
 export const ACTION_LABEL: Record<string, string> = {

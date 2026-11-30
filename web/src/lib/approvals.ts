@@ -2,7 +2,7 @@ import { ACTION_LABEL } from "./labels";
 
 export type Pending = {
   id: number; action_type: string; ticket_id: number; ticket_text: string; requester_name: string;
-  target_name: string; group_name: string | null; expires_at: string;
+  target_name: string; group_name: string | null; expires_at: string; reason?: string | null; revoke_sessions?: boolean;
 };
 
 /** One plain sentence describing what the approver is being asked to allow. */
@@ -10,6 +10,8 @@ export function describeRequest(p: Pending): string {
   const group = p.group_name ?? "the group";
   switch (p.action_type) {
     case "password_reset":
+      if (p.reason === "leak_alert")
+        return `A leaked-password alert suggests a password reset for ${p.target_name}. Approving sends them to the self-service reset page; no password is shared.${p.revoke_sessions ? " They will also be signed out of all their sessions." : ""}`;
       return `${p.requester_name} asks for a password reset. Approving sends them to the self-service reset page; no password is shared.`;
     case "add_to_group":
       return `${p.requester_name} asks to add ${p.target_name} to the group ${group}.`;

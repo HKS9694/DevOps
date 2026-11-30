@@ -25,6 +25,9 @@ export default async function globalSetup() {
   for (const [email, name] of [["paula@acme.test", "Paula Pager"], ["xena@acme.test", "Xena Xss"], ["ron@acme.test", "Ron Resolve"], ["rita@acme.test", "Rita Resolve"]]) {
     await call("POST", "/users", ak, { email, name, manager_email: "boss@acme.test" });
   }
+  const jane = { email: "jane@leaky-e2e.com", name: "Jane Leaky", manager_email: "boss@acme.test" };
+  await call("POST", "/users", ak, jane);
+  await call("PUT", `/admin/tenants/${acme.id}/leaks`, ADMIN, { enabled: true });
   await call("POST", "/users", gk, { email: "gus@globex.test", name: "Gus Globex" });
   await call("PUT", "/admin/staff/agent@it.example/tenants", ADMIN, { tenant_ids: [acme.id] });
   await call("PUT", "/admin/staff/agent2@it.example/tenants", ADMIN, { tenant_ids: [acme.id, globex.id] });

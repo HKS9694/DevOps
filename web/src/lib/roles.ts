@@ -22,6 +22,7 @@ export function uiRights(me: Me) {
     canSeeAudit: staff || admin,
     canSeeQa: staff || admin,
     canSeeSettings: staff || admin,
+    canSeeSecurity: admin,
     canApprove: me.kind === "user",
     canRotateKey: admin,
   };

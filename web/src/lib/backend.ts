@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 type Opts = {
-  method?: "GET" | "POST" | "PUT";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   query?: Record<string, string | number | undefined>;
   body?: unknown;
   tenantId?: number | null;
