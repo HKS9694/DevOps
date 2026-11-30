@@ -31,3 +31,14 @@ def decrypt(ciphertext: str) -> str:
         return _fernet().decrypt(ciphertext.encode()).decode()
     except InvalidToken:
         raise CryptoError("cannot decrypt value") from None
+
+
+def encrypt_bytes(data: bytes) -> bytes:
+    return _fernet().encrypt(data)
+
+
+def decrypt_bytes(data: bytes) -> bytes:
+    try:
+        return _fernet().decrypt(data)
+    except InvalidToken:
+        raise CryptoError("cannot decrypt value") from None

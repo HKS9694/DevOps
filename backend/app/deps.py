@@ -114,3 +114,20 @@ def get_queue():
     """RQ when REDIS_URL is set, otherwise run jobs inline (local development only: the request waits)."""
     from app.queue import InlineQueue, RqQueue
     return RqQueue() if os.environ.get("REDIS_URL") else InlineQueue()
+
+
+def get_evidence_store():
+    """S3 (COMPLIANCE_S3_BUCKET) or an encrypted local directory (COMPLIANCE_EVIDENCE_DIR), else None (uploads refused)."""
+    from app.compliance.evidence import FileStore, S3Store
+    if os.environ.get("COMPLIANCE_S3_BUCKET"):
+        return S3Store(os.environ["COMPLIANCE_S3_BUCKET"], os.environ.get("COMPLIANCE_KMS_KEY_ID", ""))
+    if os.environ.get("COMPLIANCE_EVIDENCE_DIR"):
+        return FileStore(os.environ["COMPLIANCE_EVIDENCE_DIR"])
+    return None
+
+
+def get_virus_scanner():
+    """ClamAV over TCP (CLAMD_HOST), else None. With no scanner, uploads are refused: no unscanned files, ever."""
+    from app.compliance.evidence import ClamdScanner
+    host = os.environ.get("CLAMD_HOST", "")
+    return ClamdScanner(host, int(os.environ.get("CLAMD_PORT", "3310"))) if host else None

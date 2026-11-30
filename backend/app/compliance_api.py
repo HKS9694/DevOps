@@ -1,19 +1,22 @@
 """Readiness module, tenant side: profile (which frameworks apply), assessments, answers, score and gaps.
 Tenant admin + module switched on (by us, admin token) for everything; every query filters by tenant.
 Readiness guidance, not legal advice and not a certification."""
+import hashlib
+import os
 import re
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
 from app.auth import current_user
+from app.compliance import evidence as ev
 from app.compliance.questionnaire import Pack, control_hash, load_pack
 from app.compliance.scoring import framework_scores, gap_list, overall_score
-from app.deps import get_db, require_admin_token
+from app.deps import get_db, get_evidence_store, get_virus_scanner, require_admin_token
 from app.redaction import redact_secrets
 from app.services import audit
 
@@ -177,6 +180,10 @@ def get_assessment(assessment_id: int, user: m.User = Depends(compliance_admin),
     rows = _answers(db, a)
     fws = set(_fw_list(a.frameworks, pack))
     valid = _valid_values(pack, rows)
+    files: dict[str, list] = defaultdict(list)
+    for f in db.scalars(select(m.EvidenceFile).where(m.EvidenceFile.assessment_id == a.id,
+                                                     m.EvidenceFile.tenant_id == a.tenant_id).order_by(m.EvidenceFile.id)):
+        files[f.control_id].append(_file_out(f))
     by_domain: dict[str, list] = defaultdict(list)
     for c in pack.controls_for(fws):
         r = rows.get(c.id)
@@ -188,7 +195,7 @@ def get_assessment(assessment_id: int, user: m.User = Depends(compliance_admin),
             "answer": None if (r is None or stale) else {"value": r.value, "notes": r.notes, "source": r.source,
                                                          "source_detail": r.source_detail, "updated_by": r.updated_by,
                                                          "updated_at": r.updated_at.isoformat()},
-            "needs_review": stale})
+            "needs_review": stale, "evidence": files.get(c.id, [])})
     scores = framework_scores(pack, fws, valid)
     return {
         **_summary(pack, a, rows), "disclaimer": pack.disclaimer,
@@ -265,3 +272,142 @@ def archive(assessment_id: int, user: m.User = Depends(compliance_admin), db: Se
         audit(db, a.tenant_id, user.email, "compliance.assessment_archived", "assessment", a.id)
         db.commit()
     return {"status": a.status}
+
+
+# ---------------------------------------------------------------- evidence
+MAX_FILES_PER_CONTROL = 10
+EVIDENCE_ERRORS = {"too_large": (413, "file is too large"), "unsupported_type": (415, "only PDF, PNG, JPEG, DOCX, XLSX and plain text files are accepted"),
+                   "empty": (422, "the file is empty"), "unsafe": (422, "the file was rejected")}
+
+
+def tenant_cap() -> int:
+    try:
+        return int(float(os.environ.get("COMPLIANCE_TENANT_MAX_MB", "500")) * 1024 * 1024)
+    except ValueError:
+        return 500 * 1024 * 1024
+
+
+def _file_out(f: m.EvidenceFile) -> dict:
+    return {"id": f.id, "control_id": f.control_id, "name": f.display_name, "type": f.detected_type, "size_bytes": f.size_bytes,
+            "uploaded_by": f.uploaded_by, "uploaded_at": f.uploaded_at.isoformat()}
+
+
+async def read_body(request: Request) -> bytes:
+    """The raw request body, refusing anything over the upload limit without buffering it all."""
+    limit = ev.max_bytes()
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise HTTPException(413, "file is too large")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(413, "file is too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("/assessments/{assessment_id}/evidence/{control_id}", status_code=201)
+def upload_evidence(assessment_id: int, control_id: str, filename: str = "", data: bytes = Depends(read_body),
+                    user: m.User = Depends(compliance_admin), db: Session = Depends(get_db),
+                    store: ev.ObjectStore | None = Depends(get_evidence_store),
+                    scanner: ev.VirusScanner | None = Depends(get_virus_scanner)):
+    """Raw file bytes in the body, the original name in ?filename=. Stored only after a clean scan."""
+    if store is None or scanner is None:
+        raise HTTPException(503, "evidence upload is not available")
+    a = _mine(db, user, assessment_id)
+    if a.status != "open":
+        raise HTTPException(409, "this assessment is archived")
+    pack = load_pack()
+    c = pack.control(control_id)
+    if c is None or not any(x.framework in _fw_list(a.frameworks, pack) for x in c.maps):
+        raise HTTPException(404, "control not found")
+    existing = db.scalars(select(m.EvidenceFile).where(m.EvidenceFile.tenant_id == user.tenant_id)).all()
+    if sum(1 for f in existing if f.assessment_id == a.id and f.control_id == control_id) >= MAX_FILES_PER_CONTROL:
+        raise HTTPException(409, "too many files for this control")
+    if sum(f.size_bytes for f in existing) + len(data) > tenant_cap():
+        raise HTTPException(413, "storage limit reached")
+    try:
+        kind = ev.detect_type(data)
+    except ev.EvidenceError as e:
+        raise HTTPException(*EVIDENCE_ERRORS[e.kind]) from None
+    try:
+        clean = scanner.scan(data)
+    except ev.ScanUnavailable:
+        raise HTTPException(503, "virus scanning is not available, so the file was not stored") from None
+    if not clean:
+        audit(db, user.tenant_id, user.email, "compliance.evidence_rejected", "assessment", a.id, f"{control_id} virus_scan")
+        db.commit()
+        raise HTTPException(422, "the file was rejected by the virus scan")
+    key = ev.new_key(user.tenant_id)
+    try:
+        store.put(key, data)
+    except ev.StoreError:
+        raise HTTPException(503, "storage is not available") from None
+    f = m.EvidenceFile(tenant_id=user.tenant_id, assessment_id=a.id, control_id=control_id, object_key=key,
+                       display_name=ev.display_name(filename, kind), detected_type=kind, size_bytes=len(data),
+                       sha256=hashlib.sha256(data).hexdigest(), uploaded_by=user.email)
+    try:
+        db.add(f)
+        db.flush()
+        audit(db, user.tenant_id, user.email, "compliance.evidence_uploaded", "evidence", f.id,
+              f"{control_id} {kind} {len(data)} bytes")
+        db.commit()
+    except Exception:
+        db.rollback()
+        try:
+            store.delete(key)
+        except ev.StoreError:
+            pass
+        raise
+    return _file_out(f)
+
+
+def _file(db: Session, user: m.User, file_id: int) -> m.EvidenceFile:
+    f = db.scalar(select(m.EvidenceFile).where(m.EvidenceFile.id == file_id, m.EvidenceFile.tenant_id == user.tenant_id))
+    if not f:
+        raise HTTPException(404, "file not found")
+    return f
+
+
+@router.get("/assessments/{assessment_id}/evidence")
+def list_evidence(assessment_id: int, control_id: str | None = None, user: m.User = Depends(compliance_admin),
+                  db: Session = Depends(get_db)):
+    a = _mine(db, user, assessment_id)
+    q = select(m.EvidenceFile).where(m.EvidenceFile.assessment_id == a.id, m.EvidenceFile.tenant_id == user.tenant_id)
+    if control_id:
+        q = q.where(m.EvidenceFile.control_id == control_id)
+    return [_file_out(f) for f in db.scalars(q.order_by(m.EvidenceFile.id))]
+
+
+@router.get("/evidence/{file_id}")
+def download_evidence(file_id: int, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db),
+                      store: ev.ObjectStore | None = Depends(get_evidence_store)):
+    f = _file(db, user, file_id)
+    if store is None:
+        raise HTTPException(503, "evidence storage is not available")
+    try:
+        data = store.get(f.object_key)
+    except ev.StoreError:
+        raise HTTPException(503, "storage is not available") from None
+    return Response(data, media_type=ev.TYPES[f.detected_type][1], headers={
+        "Content-Disposition": f'attachment; filename="{f.display_name}"', "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+@router.delete("/evidence/{file_id}")
+def delete_evidence(file_id: int, user: m.User = Depends(compliance_admin), db: Session = Depends(get_db),
+                    store: ev.ObjectStore | None = Depends(get_evidence_store)):
+    f = _file(db, user, file_id)
+    if db.get(m.Assessment, f.assessment_id).status != "open":
+        raise HTTPException(409, "this assessment is archived")
+    if store is None:
+        raise HTTPException(503, "evidence storage is not available")
+    try:
+        store.delete(f.object_key)
+    except ev.StoreError:
+        raise HTTPException(503, "storage is not available") from None     # keep the row: the file still exists
+    audit(db, user.tenant_id, user.email, "compliance.evidence_deleted", "evidence", f.id, f"{f.control_id} {f.detected_type}")
+    db.delete(f)
+    db.commit()
+    return {"deleted": True}
