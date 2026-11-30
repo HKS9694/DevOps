@@ -1,0 +1,274 @@
+{
+ "controls": [
+  {
+   "id": "in-notice",
+   "domain": "privacy",
+   "weight": 3,
+   "title": "Notice and consent",
+   "question": "Before collecting personal data, do you give a clear notice in plain language (and, where needed, in other Indian languages) and obtain valid consent?",
+   "why": "Notice and consent are the basis for most processing under the Act.",
+   "how": "Publish a notice and a consent flow that lists the data, the purpose and how to withdraw.",
+   "evidence_hint": "Notice and consent screenshots",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act ss. 5-6"
+    }
+   ]
+  },
+  {
+   "id": "in-purpose",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Purpose limitation",
+   "question": "Do you use personal data only for the purpose consented to or another permitted purpose?",
+   "why": "Using data for other purposes is a common violation.",
+   "how": "List purposes per data type and check new uses against them.",
+   "evidence_hint": "Purpose register",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 6; s. 7"
+    }
+   ]
+  },
+  {
+   "id": "in-safeguards",
+   "domain": "data",
+   "weight": 3,
+   "title": "Reasonable security safeguards",
+   "question": "Have you implemented reasonable security safeguards to prevent personal data breaches?",
+   "why": "The Act places a direct duty on the data fiduciary.",
+   "how": "Complete the access, device, encryption and logging controls in the baseline.",
+   "evidence_hint": "Completed baseline controls",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 8(5)"
+    }
+   ]
+  },
+  {
+   "id": "in-breach",
+   "domain": "breach",
+   "weight": 3,
+   "title": "Breach intimation",
+   "question": "Do you have a process to inform the Data Protection Board and affected people of a personal data breach as prescribed?",
+   "why": "Breach intimation is mandatory and time-bound under the rules.",
+   "how": "Add a breach decision and notification step to your incident plan; check current rules with counsel.",
+   "evidence_hint": "Breach procedure",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 8(6); DPDP Rules"
+    }
+   ]
+  },
+  {
+   "id": "in-erasure",
+   "domain": "data",
+   "weight": 2,
+   "title": "Erasure when no longer needed",
+   "question": "Do you erase personal data when consent is withdrawn or the purpose is served, unless the law requires retention?",
+   "why": "Retention beyond need is a duty breach.",
+   "how": "Implement and test deletion for each system and tell processors to delete too.",
+   "evidence_hint": "Deletion procedure and test",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 8(7)"
+    }
+   ]
+  },
+  {
+   "id": "in-rights",
+   "domain": "rights",
+   "weight": 3,
+   "title": "Rights of data principals",
+   "question": "Can people access information about their data, correct or erase it, and nominate someone to exercise their rights?",
+   "why": "These are enforceable rights.",
+   "how": "Provide a request channel and a procedure with deadlines.",
+   "evidence_hint": "Request procedure and log",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act ss. 11-14"
+    }
+   ]
+  },
+  {
+   "id": "in-grievance",
+   "domain": "rights",
+   "weight": 2,
+   "title": "Grievance redressal",
+   "question": "Do you publish contact details and a process for handling complaints about data handling within the required time?",
+   "why": "A working grievance route is required before complaints go to the Board.",
+   "how": "Publish a grievance contact and a response time, and keep a log.",
+   "evidence_hint": "Published contact and log",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 13"
+    }
+   ]
+  },
+  {
+   "id": "in-children",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Children's data",
+   "question": "If you process data of children, do you obtain verifiable parental consent and avoid tracking or targeted advertising to them?",
+   "why": "Children's data has extra restrictions.",
+   "how": "Check whether you serve children; add verifiable parental consent where needed.",
+   "evidence_hint": "Assessment note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 9"
+    }
+   ]
+  },
+  {
+   "id": "in-processors",
+   "domain": "vendors",
+   "weight": 2,
+   "title": "Processors",
+   "question": "Do you only engage data processors under a valid contract and remain responsible for their handling of the data?",
+   "why": "The data fiduciary stays accountable for its processors.",
+   "how": "Use contracts with data protection terms and check processors' security.",
+   "evidence_hint": "Contracts",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 8(2)"
+    }
+   ]
+  },
+  {
+   "id": "in-transfer",
+   "domain": "transfers",
+   "weight": 2,
+   "title": "Cross-border transfers",
+   "question": "Do you know where personal data is transferred and have you checked that transfers are not to any restricted country notified by the government?",
+   "why": "Transfers are allowed except to notified restrictions.",
+   "how": "List destinations and monitor government notifications.",
+   "evidence_hint": "Transfer list",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 16"
+    }
+   ]
+  },
+  {
+   "id": "in-sdf",
+   "domain": "governance",
+   "weight": 1,
+   "title": "Significant data fiduciary status",
+   "question": "Have you assessed whether you may be notified as a significant data fiduciary and what extra duties (for example a data protection officer, audits, impact assessments) would apply?",
+   "why": "Extra duties apply to significant data fiduciaries.",
+   "how": "Record your assessment and revisit if your scale changes.",
+   "evidence_hint": "Assessment note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "DPDP Act s. 10"
+    }
+   ]
+  },
+  {
+   "id": "in-certin-6h",
+   "domain": "incident",
+   "weight": 3,
+   "title": "Report cyber incidents to CERT-In within 6 hours",
+   "question": "Do you have a process to report notified cyber security incidents to CERT-In within 6 hours of noticing them?",
+   "why": "CERT-In directions set a very short reporting window.",
+   "how": "Name who reports, keep the reporting channel and form ready, and test it.",
+   "evidence_hint": "Procedure and contact details",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "CERT-In Directions (28 Apr 2022)"
+    }
+   ]
+  },
+  {
+   "id": "in-certin-logs",
+   "domain": "logging",
+   "weight": 3,
+   "title": "Keep ICT logs for 180 days within India",
+   "question": "Do you keep logs of your ICT systems for 180 days and store them within India?",
+   "why": "The directions require 180-day retention within Indian jurisdiction.",
+   "how": "Set 180-day retention and make sure the storage location is in India.",
+   "evidence_hint": "Retention settings and storage location",
+   "auto_source": "log_retention",
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "CERT-In Directions (28 Apr 2022)"
+    }
+   ]
+  },
+  {
+   "id": "in-certin-ntp",
+   "domain": "logging",
+   "weight": 1,
+   "title": "Time sync with NIC or NPL servers",
+   "question": "Are your systems' clocks synchronised to the Network Time Protocol servers of NIC or NPL (or traceable to them)?",
+   "why": "The directions require synchronised clocks for log correlation.",
+   "how": "Configure NTP sources accordingly.",
+   "evidence_hint": "Configuration note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "CERT-In Directions (28 Apr 2022)"
+    }
+   ]
+  },
+  {
+   "id": "in-certin-poc",
+   "domain": "incident",
+   "weight": 1,
+   "title": "Point of contact for CERT-In",
+   "question": "Have you designated a point of contact for communication with CERT-In and shared it as required?",
+   "why": "The directions ask for a named contact.",
+   "how": "Designate and register the contact.",
+   "evidence_hint": "Contact confirmation",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "india",
+     "ref": "CERT-In Directions (28 Apr 2022)"
+    }
+   ]
+  }
+ ]
+}

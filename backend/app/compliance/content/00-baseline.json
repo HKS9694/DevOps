@@ -1,0 +1,496 @@
+{
+ "controls": [
+  {
+   "id": "gov-owner",
+   "domain": "governance",
+   "weight": 3,
+   "title": "Named owner for security and privacy",
+   "question": "Is one named person or role responsible for security and data protection in your company?",
+   "why": "Without an owner nobody decides, tracks or answers for risks.",
+   "how": "Name an owner (it can be a part-time role) and write it in your policy.",
+   "evidence_hint": "Policy or org note naming the owner",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "gov-policy",
+   "domain": "governance",
+   "weight": 2,
+   "title": "Written security policy",
+   "question": "Do you have a short written security policy that staff can read?",
+   "why": "People cannot follow rules that are not written down.",
+   "how": "Write a 1-2 page policy: passwords, devices, data handling, reporting problems.",
+   "evidence_hint": "The policy document",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "gov-inventory",
+   "domain": "governance",
+   "weight": 2,
+   "title": "Inventory of systems and data",
+   "question": "Do you keep a list of your main systems and where personal or sensitive data is stored?",
+   "why": "You cannot protect, delete or report on data you cannot find.",
+   "how": "List systems, owners and the kinds of data each holds; review it twice a year.",
+   "evidence_hint": "The inventory (spreadsheet is fine)",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    },
+    {
+     "framework": "gdpr",
+     "ref": "Art. 30"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 30"
+    }
+   ]
+  },
+  {
+   "id": "gov-risk",
+   "domain": "governance",
+   "weight": 2,
+   "title": "Regular risk review",
+   "question": "Do you review your main security risks at least once a year?",
+   "why": "Risks change; an annual look catches new ones.",
+   "how": "Hold a yearly review of the top risks and record decisions.",
+   "evidence_hint": "Notes or risk register",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "acc-mfa",
+   "domain": "access",
+   "weight": 3,
+   "title": "Multi-factor sign-in for everyone",
+   "question": "Is multi-factor authentication required for all staff accounts (email, cloud, admin tools)?",
+   "why": "A stolen or guessed password alone is enough to get in without MFA.",
+   "how": "Turn on MFA in your identity provider for all users; prefer app or hardware keys over SMS.",
+   "evidence_hint": "Screenshot of the MFA policy or report",
+   "auto_source": "mfa",
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "acc-admin",
+   "domain": "access",
+   "weight": 3,
+   "title": "Limited administrator accounts",
+   "question": "Are administrator rights limited to a few people who use separate admin accounts?",
+   "why": "Admin accounts are the most valuable target and the most damaging if stolen.",
+   "how": "Review who is an admin, remove extra rights, use separate accounts for admin work.",
+   "evidence_hint": "List of admins with review date",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "acc-joiner",
+   "domain": "access",
+   "weight": 3,
+   "title": "Joiner, mover and leaver process",
+   "question": "When someone leaves or changes role, is their access removed or changed promptly?",
+   "why": "Old accounts are a common way in and a common cause of data exposure.",
+   "how": "Add access removal to your leaver checklist and review accounts monthly.",
+   "evidence_hint": "Leaver checklist or a recent example",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "acc-review",
+   "domain": "access",
+   "weight": 2,
+   "title": "Periodic access review",
+   "question": "Do you check at least yearly that people only have the access they need?",
+   "why": "Access builds up over time beyond what people need.",
+   "how": "Ask each system owner to confirm the user list once or twice a year.",
+   "evidence_hint": "Review record",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "acc-passwords",
+   "domain": "access",
+   "weight": 2,
+   "title": "Password manager and no reuse",
+   "question": "Are staff encouraged or required to use a password manager and unique passwords?",
+   "why": "Reused passwords turn one breach into many.",
+   "how": "Provide a company password manager and ask staff to use it.",
+   "evidence_hint": "Policy line or tool rollout note",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dev-patch",
+   "domain": "devices",
+   "weight": 3,
+   "title": "Devices and software kept up to date",
+   "question": "Do you keep laptops, phones and servers patched, with a way to check?",
+   "why": "Known flaws that are not patched are the easiest way in.",
+   "how": "Turn on automatic updates and review a device report monthly.",
+   "evidence_hint": "Device or patch compliance report",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dev-encrypt",
+   "domain": "devices",
+   "weight": 3,
+   "title": "Laptop disk encryption",
+   "question": "Are company laptops encrypted (for example BitLocker or FileVault)?",
+   "why": "A lost laptop is then an annoyance, not a data breach.",
+   "how": "Enable disk encryption through your device management or settings.",
+   "evidence_hint": "Device report or screenshot",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dev-mdm",
+   "domain": "devices",
+   "weight": 1,
+   "title": "Device management",
+   "question": "Can you lock or wipe a lost company device?",
+   "why": "Lost devices happen; remote wipe limits the damage.",
+   "how": "Use your device-management tool's lock and wipe features.",
+   "evidence_hint": "Screenshot of management console",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dat-classify",
+   "domain": "data",
+   "weight": 2,
+   "title": "Know what data is sensitive",
+   "question": "Have you decided which data is sensitive (personal, financial, secrets) and how it must be handled?",
+   "why": "Protection should match how sensitive the data is.",
+   "how": "Define 2-3 levels and say how each is stored and shared.",
+   "evidence_hint": "Data handling guidance",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dat-encrypt",
+   "domain": "data",
+   "weight": 3,
+   "title": "Encryption of stored and transmitted data",
+   "question": "Is sensitive data encrypted in transit (HTTPS/TLS) and at rest in your main systems?",
+   "why": "Encryption limits harm if storage or traffic is accessed improperly.",
+   "how": "Turn on default encryption in cloud storage and databases; require TLS.",
+   "evidence_hint": "Settings screenshots or configuration notes",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dat-backup",
+   "domain": "resilience",
+   "weight": 3,
+   "title": "Backups that are tested",
+   "question": "Do you back up important data and have you tested restoring it in the last year?",
+   "why": "Backups you have never restored may not work when you need them.",
+   "how": "Schedule backups, keep one copy offline or immutable, test a restore yearly.",
+   "evidence_hint": "Restore test record",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "dat-retention",
+   "domain": "data",
+   "weight": 2,
+   "title": "Retention and deletion",
+   "question": "Do you decide how long different data is kept and delete it when no longer needed?",
+   "why": "Data you no longer hold cannot be breached or misused.",
+   "how": "Set retention periods per data type and delete on schedule.",
+   "evidence_hint": "Retention schedule",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    },
+    {
+     "framework": "gdpr",
+     "ref": "Art. 5(1)(e)"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 5(1)(e)"
+    }
+   ]
+  },
+  {
+   "id": "log-central",
+   "domain": "logging",
+   "weight": 3,
+   "title": "Activity logging",
+   "question": "Are sign-ins and administrative actions in your main systems logged?",
+   "why": "Without logs you cannot tell what happened after an incident.",
+   "how": "Turn on audit logging in your identity provider, cloud account and key apps.",
+   "evidence_hint": "Settings screenshots",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "log-retain",
+   "domain": "logging",
+   "weight": 2,
+   "title": "Log retention",
+   "question": "Do you keep security logs for a defined period (at least several months)?",
+   "why": "Problems are often found long after they start.",
+   "how": "Set retention in each system; document the period you chose.",
+   "evidence_hint": "Retention settings",
+   "auto_source": "log_retention",
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "log-clock",
+   "domain": "logging",
+   "weight": 1,
+   "title": "Synchronised clocks",
+   "question": "Are your servers and devices using a trusted time source?",
+   "why": "Logs from different systems only line up if their clocks agree.",
+   "how": "Use the operating system's default network time with a reputable source.",
+   "evidence_hint": "Config note",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "inc-plan",
+   "domain": "incident",
+   "weight": 3,
+   "title": "Incident response plan",
+   "question": "Do you have a written plan for who does what when there is a security incident?",
+   "why": "In an incident, minutes matter and nobody should be guessing.",
+   "how": "Write a one-page plan: who leads, who to call, how to contain, how to record.",
+   "evidence_hint": "The plan",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "inc-contact",
+   "domain": "incident",
+   "weight": 2,
+   "title": "Contact points for incidents",
+   "question": "Do staff know how to report a suspected incident, and do you have current contact details for legal, IT and key suppliers?",
+   "why": "Quick reporting limits damage.",
+   "how": "Publish a reporting address and keep a contact sheet up to date.",
+   "evidence_hint": "Contact sheet and staff notice",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "inc-exercise",
+   "domain": "incident",
+   "weight": 1,
+   "title": "Practising the plan",
+   "question": "Have you run a tabletop exercise or real drill in the last year?",
+   "why": "Plans fail in ways you only see by practising.",
+   "how": "Run a 1-hour what-if session with the team and record lessons.",
+   "evidence_hint": "Exercise notes",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "ven-assess",
+   "domain": "vendors",
+   "weight": 2,
+   "title": "Supplier security checks",
+   "question": "Do you check the security of suppliers who handle your data before using them?",
+   "why": "A supplier's breach becomes your breach.",
+   "how": "Ask for a security summary or certification and record the decision.",
+   "evidence_hint": "Supplier list with checks",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "ven-contract",
+   "domain": "vendors",
+   "weight": 2,
+   "title": "Contracts with data suppliers",
+   "question": "Do contracts with suppliers who process personal data include data protection terms?",
+   "why": "Clear terms say what the supplier may and may not do.",
+   "how": "Use a data processing agreement with each such supplier.",
+   "evidence_hint": "Signed agreements",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    },
+    {
+     "framework": "gdpr",
+     "ref": "Art. 28"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 28"
+    }
+   ]
+  },
+  {
+   "id": "peo-train",
+   "domain": "people",
+   "weight": 2,
+   "title": "Security awareness training",
+   "question": "Do all staff get security and privacy awareness training at least yearly?",
+   "why": "Most incidents start with a person clicking or sharing something.",
+   "how": "Run a short yearly training and onboarding module; record attendance.",
+   "evidence_hint": "Attendance records",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  },
+  {
+   "id": "peo-phish",
+   "domain": "people",
+   "weight": 1,
+   "title": "Phishing reporting",
+   "question": "Can staff easily report suspicious emails?",
+   "why": "Fast reports let you block an attack for everyone.",
+   "how": "Add a report button or a mailbox and acknowledge reports.",
+   "evidence_hint": "Process note",
+   "auto_source": null,
+   "review_needed": false,
+   "maps": [
+    {
+     "framework": "baseline",
+     "ref": ""
+    }
+   ]
+  }
+ ]
+}

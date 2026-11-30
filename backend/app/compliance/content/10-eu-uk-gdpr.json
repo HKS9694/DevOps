@@ -1,0 +1,312 @@
+{
+ "controls": [
+  {
+   "id": "pri-notice",
+   "domain": "privacy",
+   "weight": 3,
+   "title": "Privacy notice",
+   "question": "Do you give people a clear privacy notice saying what data you collect, why, how long you keep it and their rights?",
+   "why": "Transparency is a core duty and the base for everything else.",
+   "how": "Publish a plain-language notice and link it where you collect data.",
+   "evidence_hint": "The published notice",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 12-14"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 12-14"
+    }
+   ]
+  },
+  {
+   "id": "pri-basis",
+   "domain": "privacy",
+   "weight": 3,
+   "title": "Lawful basis recorded",
+   "question": "For each use of personal data, have you recorded the lawful basis (for example contract, legitimate interests, consent)?",
+   "why": "You need a valid reason for each use, and to be able to show it.",
+   "how": "Add the lawful basis to your data inventory per purpose.",
+   "evidence_hint": "Inventory column or register of processing",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 6"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 6"
+    }
+   ]
+  },
+  {
+   "id": "pri-consent",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Consent done properly",
+   "question": "Where you rely on consent, is it freely given, specific, recorded and as easy to withdraw as to give?",
+   "why": "Weak consent is not valid consent.",
+   "how": "Use unticked boxes, record when and what was agreed, add a withdrawal route.",
+   "evidence_hint": "Consent records and screenshots",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 7-8"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 7-8"
+    }
+   ]
+  },
+  {
+   "id": "pri-minimise",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Collect only what you need",
+   "question": "Do you collect and keep only the personal data you actually need?",
+   "why": "Less data means less risk and less to manage.",
+   "how": "Review forms and systems, remove fields and data you do not use.",
+   "evidence_hint": "Review notes",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 5(1)(c)"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 5(1)(c)"
+    }
+   ]
+  },
+  {
+   "id": "rig-requests",
+   "domain": "rights",
+   "weight": 3,
+   "title": "Handling requests from individuals",
+   "question": "Can you recognise and answer requests to access, correct or delete personal data within one month?",
+   "why": "Individuals have enforceable rights with a tight deadline.",
+   "how": "Create a request log, an owner and a template reply; test with a sample request.",
+   "evidence_hint": "Request procedure and log",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 15-22"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 15-22"
+    }
+   ]
+  },
+  {
+   "id": "rig-objection",
+   "domain": "rights",
+   "weight": 1,
+   "title": "Marketing opt-out",
+   "question": "Can people easily opt out of marketing and is that respected quickly?",
+   "why": "Ignoring opt-outs causes complaints and fines.",
+   "how": "Add unsubscribe to every message and honour it automatically.",
+   "evidence_hint": "Unsubscribe flow",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 21"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 21; PECR"
+    }
+   ]
+  },
+  {
+   "id": "bre-72h",
+   "domain": "breach",
+   "weight": 3,
+   "title": "Breach reporting within 72 hours",
+   "question": "Do you have a process to assess a personal data breach and, where required, notify the regulator within 72 hours of becoming aware?",
+   "why": "The clock starts when you become aware, so the process must exist before an incident.",
+   "how": "Add a breach decision step to your incident plan with a named decision-maker and the regulator's contact details.",
+   "evidence_hint": "Breach procedure and template notification",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 33-34"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 33-34"
+    }
+   ]
+  },
+  {
+   "id": "bre-log",
+   "domain": "breach",
+   "weight": 2,
+   "title": "Breach register",
+   "question": "Do you record all personal data breaches, including ones you decide not to report?",
+   "why": "You must be able to show your decisions.",
+   "how": "Keep a simple register: what, when, impact, decision, actions.",
+   "evidence_hint": "The register",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 33(5)"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 33(5)"
+    }
+   ]
+  },
+  {
+   "id": "gov-ropa",
+   "domain": "governance",
+   "weight": 2,
+   "title": "Record of processing",
+   "question": "Do you keep a record of your processing activities?",
+   "why": "It is the backbone for notices, requests and audits.",
+   "how": "Record purpose, data types, recipients, retention and transfers per activity.",
+   "evidence_hint": "The record",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 30"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 30"
+    }
+   ]
+  },
+  {
+   "id": "gov-dpia",
+   "domain": "governance",
+   "weight": 2,
+   "title": "Impact assessments for risky processing",
+   "question": "Do you carry out a data protection impact assessment before high-risk processing?",
+   "why": "High-risk uses need their risks assessed first.",
+   "how": "Add a short screening question to new projects and complete a DPIA where it applies.",
+   "evidence_hint": "DPIA template and completed examples",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 35"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 35"
+    }
+   ]
+  },
+  {
+   "id": "gov-dpo",
+   "domain": "governance",
+   "weight": 1,
+   "title": "Data protection officer or contact",
+   "question": "Have you decided whether you must appoint a data protection officer, and published a privacy contact?",
+   "why": "Some organisations must appoint one; everyone needs a contact point.",
+   "how": "Document the decision and publish a privacy contact address.",
+   "evidence_hint": "Decision note and published contact",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 37-39"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 37-39"
+    }
+   ]
+  },
+  {
+   "id": "tra-transfer",
+   "domain": "transfers",
+   "weight": 3,
+   "title": "International transfers",
+   "question": "If personal data goes outside the UK/EEA, do you use a valid transfer mechanism (for example an adequacy decision or standard contractual clauses)?",
+   "why": "Transfers without a valid mechanism are unlawful.",
+   "how": "List where data goes and put a mechanism in place for each country or supplier.",
+   "evidence_hint": "Transfer list and agreements",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Arts. 44-49"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Arts. 44-49"
+    }
+   ]
+  },
+  {
+   "id": "pri-design",
+   "domain": "privacy",
+   "weight": 1,
+   "title": "Privacy by design",
+   "question": "Do you consider privacy when you design or buy new systems?",
+   "why": "It is far cheaper than fixing it later.",
+   "how": "Add a privacy check to your project or procurement process.",
+   "evidence_hint": "Process note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 25"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 25"
+    }
+   ]
+  },
+  {
+   "id": "pri-children",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Children's data",
+   "question": "If you collect data from children, have you added extra protections and appropriate consent?",
+   "why": "Children's data has stricter rules in many places.",
+   "how": "Check whether you serve children and apply age checks and parental consent where needed.",
+   "evidence_hint": "Assessment note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "gdpr",
+     "ref": "Art. 8"
+    },
+    {
+     "framework": "uk_gdpr",
+     "ref": "Art. 8; Age-Appropriate Design Code"
+    }
+   ]
+  }
+ ]
+}

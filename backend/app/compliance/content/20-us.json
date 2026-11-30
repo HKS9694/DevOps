@@ -1,0 +1,184 @@
+{
+ "controls": [
+  {
+   "id": "us-notice",
+   "domain": "privacy",
+   "weight": 3,
+   "title": "Privacy notice at collection",
+   "question": "Do you give consumers a notice at or before collection that lists the categories of personal information and purposes?",
+   "why": "Several US state laws require notice at collection.",
+   "how": "Publish a privacy notice and a short notice at forms and apps.",
+   "evidence_hint": "Notice and screenshots",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "CCPA/CPRA notice at collection"
+    }
+   ]
+  },
+  {
+   "id": "us-rights",
+   "domain": "rights",
+   "weight": 3,
+   "title": "Consumer requests (access, delete, correct)",
+   "question": "Can you receive, verify and answer consumer requests to know, delete and correct within the legal deadline (generally 45 days)?",
+   "why": "Many states give consumers these rights with deadlines.",
+   "how": "Create a request form and email address, verify identity, log requests and replies.",
+   "evidence_hint": "Request procedure and log",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "CCPA/CPRA consumer rights"
+    }
+   ]
+  },
+  {
+   "id": "us-optout",
+   "domain": "rights",
+   "weight": 2,
+   "title": "Opt-out of sale, sharing and targeted advertising",
+   "question": "If you sell or share personal information or run targeted advertising, do you offer a working opt-out (including browser signals where required)?",
+   "why": "Opt-out rights are central in several states.",
+   "how": "Add a clear opt-out link and honour universal opt-out signals.",
+   "evidence_hint": "Opt-out page and test result",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "CCPA/CPRA opt-out; state laws"
+    }
+   ]
+  },
+  {
+   "id": "us-sensitive",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Sensitive data",
+   "question": "Do you know whether you handle sensitive personal information (for example health, precise location, biometrics) and apply required consents and limits?",
+   "why": "Sensitive data has stricter rules in many states.",
+   "how": "Identify sensitive data in your inventory and add consent or limits where required.",
+   "evidence_hint": "Inventory column and consent records",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "State sensitive-data rules"
+    }
+   ]
+  },
+  {
+   "id": "us-breach",
+   "domain": "breach",
+   "weight": 3,
+   "title": "State breach notification",
+   "question": "Do you have a process to determine which states' breach notification laws apply and notify affected people and regulators within each deadline?",
+   "why": "All US states have breach laws with different triggers and deadlines.",
+   "how": "Keep a state-by-state checklist (via counsel) and add it to your incident plan.",
+   "evidence_hint": "Breach procedure and checklist",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "State breach notification laws"
+    }
+   ]
+  },
+  {
+   "id": "us-security",
+   "domain": "data",
+   "weight": 2,
+   "title": "Reasonable security",
+   "question": "Can you show that your security measures are reasonable for the data you hold?",
+   "why": "Regulators and courts look at whether safeguards were reasonable.",
+   "how": "Keep records of your controls (this assessment helps) and review them yearly.",
+   "evidence_hint": "Completed assessment and policies",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "Reasonable security expectations; FTC Act s.5"
+    }
+   ]
+  },
+  {
+   "id": "us-vendor",
+   "domain": "vendors",
+   "weight": 2,
+   "title": "Service provider contracts",
+   "question": "Do contracts with service providers restrict how they use personal information, as required for 'service provider' status?",
+   "why": "Contract terms decide whether sharing counts as a 'sale'.",
+   "how": "Add required data-use restrictions to supplier contracts.",
+   "evidence_hint": "Contract terms",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "CCPA/CPRA service provider contracts"
+    }
+   ]
+  },
+  {
+   "id": "us-minors",
+   "domain": "privacy",
+   "weight": 2,
+   "title": "Children and teens",
+   "question": "If you may collect data from children under 13 (COPPA) or minors under 16 (opt-in rules in some states), do you obtain required consent?",
+   "why": "Children's data has strict federal and state rules.",
+   "how": "Confirm whether you serve minors; add age screening and verifiable parental consent where needed.",
+   "evidence_hint": "Assessment note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "COPPA; state minors rules"
+    }
+   ]
+  },
+  {
+   "id": "us-retention",
+   "domain": "data",
+   "weight": 1,
+   "title": "Stated retention",
+   "question": "Do you publish how long you keep each category of personal information?",
+   "why": "Several states require retention disclosure.",
+   "how": "Add retention periods to your notice and delete on schedule.",
+   "evidence_hint": "Notice with retention periods",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "CCPA/CPRA retention disclosure"
+    }
+   ]
+  },
+  {
+   "id": "us-health",
+   "domain": "privacy",
+   "weight": 1,
+   "title": "Health and financial data",
+   "question": "If you handle health data (HIPAA) or financial data (GLBA), have you confirmed which extra rules apply?",
+   "why": "Sector laws add duties on top of general privacy laws.",
+   "how": "Ask counsel whether you are a covered entity or business associate and record the result.",
+   "evidence_hint": "Assessment note",
+   "auto_source": null,
+   "review_needed": true,
+   "maps": [
+    {
+     "framework": "us_privacy",
+     "ref": "HIPAA; GLBA"
+    }
+   ]
+  }
+ ]
+}
