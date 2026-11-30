@@ -1,0 +1,12 @@
+# Findings we have reviewed and accept. Every entry needs a reason; remove it when the reason stops being true.
+# (Written without being able to run Trivy locally: if the first CI run reports other IDs, review each
+# one on its merits before adding it here.)
+
+# The public load balancer must accept HTTPS (and HTTP, only to redirect) from the internet. The WAF, TLS 1.3 policy
+# and the workloads security group (which accepts only the load balancer) are the controls around it.
+AVD-AWS-0107
+AVD-AWS-0053
+
+# Application tasks need outbound internet access (identity providers, package registries, customer APIs,
+# breach data, mail). Egress is open for the first deployment by decision; tightening to an allow-list is tracked in the runbook.
+AVD-AWS-0104

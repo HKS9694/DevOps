@@ -130,3 +130,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: semgrep scan --config auto --error --metrics off
+  terraform:
+    # Infrastructure code: formatting, validation against the provider schema, and a policy scan.
+    # Nothing here talks to AWS; a person runs plan and apply.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: infra/scripts/validate.sh
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          trivyignores: .trivyignore
+  images:
+    # Every image must build, and none may ship HIGH/CRITICAL vulnerabilities that have a fix.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, context: backend, file: backend/Dockerfile }
+          - { name: web, context: web, file: web/Dockerfile }
+          - { name: slack-bot, context: bots, file: bots/slack/Dockerfile }
+          - { name: teams-bot, context: bots, file: bots/teams/Dockerfile }
+          - { name: watchdog-scanner, context: infra/docker/scanner, file: infra/docker/scanner/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          load: true
+          push: false
+          tags: it-helpdesk/${{ matrix.name }}:ci
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: it-helpdesk/${{ matrix.name }}:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true

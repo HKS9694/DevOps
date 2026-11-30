@@ -285,3 +285,11 @@ def test_the_scanner_task_has_no_application_secrets_or_database_access():
     assert "rds" not in policy and "secretsmanager" not in policy and "s3:PutObject" in policy and "s3:GetObject" not in policy
     run = dict(blocks(ecs, "data", "aws_iam_policy_document"))["worker_runs_scanner"]
     assert "ecs:RunTask" in run and 'resources = ["*"]' not in run and "task-definition/${var.name}-scanner" in run
+
+
+def test_access_logs_and_enhanced_monitoring_are_on():
+    edge = read("modules/edge/main.tf")
+    assert re.search(r"enabled\s*=\s*true", dict(blocks(edge, "resource", "aws_lb"))["this"]) and "access_logs" in edge
+    assert "aws_s3_bucket_lifecycle_configuration\" \"alb_logs\"" in edge and "days = var.log_retention_days" in edge
+    db = dict(blocks(read("modules/data/main.tf"), "resource", "aws_db_instance"))["this"]
+    assert re.search(r"monitoring_interval\s*=\s*60", db) and "monitoring_role_arn" in db
