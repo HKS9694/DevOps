@@ -152,6 +152,25 @@ def _names(exposures: list[m.Exposure]) -> str:
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
+def request_password_reset(db: Session, tenant: m.Tenant, user: m.User, ticket: m.Ticket) -> m.ActionRequest | None:
+    """A password-reset request for the manager to approve (never applied before approval; the tenant's opt-in decides
+    whether it also signs the user out everywhere). None when the user has no manager other than themselves."""
+    if not user.manager_id or user.manager_id == user.id:
+        return None
+    params = {"reason": "leak_alert", "revoke_sessions": bool(tenant.leak_revoke_sessions)}
+    action = m.ActionRequest(
+        tenant_id=tenant.id, ticket_id=ticket.id, action_type="password_reset",
+        target_user_id=user.id, requested_by_id=user.id, approver_id=user.manager_id,
+        params=json.dumps(params), status="pending", expires_at=m.now() + APPROVAL_TTL)
+    db.add(action)
+    db.flush()
+    ticket.status = "waiting_approval"
+    audit(db, tenant.id, "system", "action.requested", "action", action.id,
+          f"password_reset reason=leak_alert approver_id={action.approver_id}")
+    notify(db, tenant.id, user.manager_id, ticket.id, "approval_requested", action.id)
+    return action
+
+
 def raise_alert(db: Session, tenant: m.Tenant, email: str, exposures: list[m.Exposure]) -> m.Ticket:
     """One ticket per address per run, notifications to the admins (and, if allowed, the person),
     and with the tenant's opt-in a password-reset request for the manager to approve."""
@@ -181,16 +200,6 @@ def raise_alert(db: Session, tenant: m.Tenant, email: str, exposures: list[m.Exp
         notify(db, tenant.id, user.id, ticket.id, "exposure_alert_user",
                detail=f"Breaches: {_names(exposures)}"[:500])
 
-    if tenant.leak_auto_reset and user and high and user.manager_id and user.manager_id != user.id:
-        params = {"reason": "leak_alert", "revoke_sessions": bool(tenant.leak_revoke_sessions)}
-        action = m.ActionRequest(
-            tenant_id=tenant.id, ticket_id=ticket.id, action_type="password_reset",
-            target_user_id=user.id, requested_by_id=user.id, approver_id=user.manager_id,
-            params=json.dumps(params), status="pending", expires_at=m.now() + APPROVAL_TTL)
-        db.add(action)
-        db.flush()
-        ticket.status = "waiting_approval"
-        audit(db, tenant.id, "system", "action.requested", "action", action.id,
-              f"password_reset reason=leak_alert approver_id={action.approver_id}")
-        notify(db, tenant.id, user.manager_id, ticket.id, "approval_requested", action.id)
+    if tenant.leak_auto_reset and user and high:
+        request_password_reset(db, tenant, user, ticket)
     return ticket
