@@ -681,3 +681,21 @@ class AgentApproval(Base):
     action_request_id: Mapped[int] = mapped_column(ForeignKey("action_requests.id"), unique=True)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Enquiry(Base):
+    """A message sent through the public website form. Not tied to a tenant (the sender is not a customer user yet), like
+    free_scans: a documented exception. Holds what the visitor typed, with secrets redacted, and only a hash of their IP."""
+    __tablename__ = "enquiries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))                       # support | project | demo | general
+    product: Mapped[str] = mapped_column(String(20), default="", server_default="")   # "" | esyit_manage | esysecure_watch
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(254))
+    company: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    message: Mapped[str] = mapped_column(Text)
+    consent_version: Mapped[str] = mapped_column(String(20))
+    ip_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(8), default="new", server_default="new")      # new | handled
+    notified: Mapped[bool] = mapped_column(default=False, server_default=false())            # the email to our team went out
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)

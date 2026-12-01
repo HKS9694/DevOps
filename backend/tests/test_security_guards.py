@@ -16,7 +16,7 @@ from app import main
 APP = Path(__file__).resolve().parents[1] / "app"
 
 # ---------------------------------------------------------------- 1. credentials on every endpoint
-PUBLIC = {("GET", "/public/free-scan/consent")}             # the only endpoint that is meant to answer without credentials
+PUBLIC = {("GET", "/public/free-scan/consent"), ("GET", "/public/enquiry/consent")}             # the only endpoint that is meant to answer without credentials
 HEADERS = {"none": {}, "bad key": {"X-API-Key": "nope"}, "bad bearer": {"Authorization": "Bearer x.y.z"},
            "bad admin token": {"X-Admin-Token": "nope"}, "bad bot token": {"X-Bot-Token": "nope"},
            "bad key and email": {"X-API-Key": "nope", "X-User-Email": "admin@a.com"}}

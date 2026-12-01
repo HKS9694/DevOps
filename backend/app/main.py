@@ -20,6 +20,8 @@ from app.compliance_api import admin_router as compliance_admin_router
 from app.compliance_api import router as compliance_router
 from app.dashboard_api import router as dashboard_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
+from app.enquiry_api import admin_router as enquiry_admin_router
+from app.enquiry_api import router as enquiry_router
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
 from app.keys.api import router as keys_router
@@ -55,6 +57,8 @@ app.include_router(staff_router)
 app.include_router(security_router)
 app.include_router(security_core_router)
 app.include_router(agents_admin_router)
+app.include_router(enquiry_router)
+app.include_router(enquiry_admin_router)
 app.include_router(agent_gateway_router)
 app.include_router(backups_router)
 app.include_router(keys_router)
