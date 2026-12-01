@@ -9,7 +9,7 @@ import { SEVERITY_LABEL } from "@/lib/security";
 import { CONN_LABEL, cleanCloudFilters, dollars, reasonText, type Connection, type Finding, type Scan, type Summary } from "@/lib/watchdog";
 import { acknowledgeFinding, disconnect, saveConnection, scanNow, verifyRole } from "./actions";
 
-export const metadata: Metadata = { title: "Cloud Watchdog" };
+export const metadata: Metadata = { title: { absolute: "Cloud Watchdog · EsySecure Watch" } };
 const PAGE = 20;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

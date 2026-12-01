@@ -73,5 +73,5 @@ def test_only_clean_https_links_are_links():
 
 
 def test_inbound_mentions_are_stripped():
-    assert strip_mentions("<at>IT Helpdesk</at> I can't print") == "I can't print"
+    assert strip_mentions("<at>EsyIT Manage</at> I can't print") == "I can't print"
     assert strip_mentions("hello <AT>x</AT>\n world") == "hello world"

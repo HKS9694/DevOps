@@ -8,7 +8,7 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { checkNow, connectSandbox, removeSandbox, requestRestore, saveSettings, setCritical, verifySandbox } from "./actions";
 
-export const metadata: Metadata = { title: "Backup Restore Verifier" };
+export const metadata: Metadata = { title: { absolute: "Backup Restore Verifier · EsySecure Watch" } };
 const PAGE = 20;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

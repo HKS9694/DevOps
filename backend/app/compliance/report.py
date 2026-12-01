@@ -35,7 +35,7 @@ def build_pdf(view: dict, company: str, generated: str) -> bytes:
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 8 * mm, "Readiness guidance, not legal advice and not a certification.")
+        canvas.drawString(15 * mm, 8 * mm, "EsySecure Watch · Readiness guidance, not legal advice and not a certification.")
         canvas.drawRightString(A4[0] - 15 * mm, 8 * mm, f"Page {doc.page}")
         canvas.restoreState()
 

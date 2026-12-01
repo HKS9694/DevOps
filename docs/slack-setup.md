@@ -11,9 +11,9 @@ messages come from the backend's notification outbox, which the bot polls every 
 ## 1. Create the Slack app (from manifest)
 ```yaml
 display_information:
-  name: IT Helpdesk
+  name: EsyIT Manage
 features:
-  bot_user: {display_name: IT Helpdesk, always_online: true}
+  bot_user: {display_name: EsyIT Manage, always_online: true}
   app_home: {messages_tab_enabled: true, messages_tab_read_only_enabled: false}
   slash_commands:
     - command: /it

@@ -74,7 +74,7 @@ test.describe("leaked password alerts (company admin)", () => {
   test("employees and other companies do not get the page; the nav hides it", async ({ page }) => {
     await signIn(page, "emma@acme.test", "/security");
     await expect(page.locator("main").getByRole("status")).toContainText("company administrators");
-    await expect(page.getByRole("link", { name: "Security" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Leaked passwords" })).toHaveCount(0);
     await page.context().clearCookies();
     await signIn(page, "admin@globex.test", "/security");
     await expect(page.locator("main").getByRole("status")).toContainText("not switched on");

@@ -122,7 +122,7 @@ def test_delivery_sends_a_clear_advisory_email_and_marks_it_sent(db):
     out = notify.deliver_queued(db, sender)
     assert out == {"sent": 2, "failed": 0, "waiting": 0}
     to, subject, body = sender.sent[0]
-    assert to in ("admin@a.com", "admin2@a.com") and subject.startswith("Security alert: 1 new finding")
+    assert to in ("admin@a.com", "admin2@a.com") and subject.startswith("[EsySecure Watch] Security alert: 1 new finding")
     assert "[CRITICAL] Backup vault is not locked" in body and "Medium thing" not in body                  # only what the alert covers
     assert "https://app.example.test/security" in body and "Advisory risk score:" in body and "not a guarantee" in body
     assert all(a.status == "sent" and a.sent_at for a in alerts(db, channel="email"))

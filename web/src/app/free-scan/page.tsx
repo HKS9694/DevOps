@@ -21,6 +21,7 @@ export default async function FreeScanPage() {
   return (
     <main id="main" className="mx-auto max-w-xl px-4 py-12">
       <h1 className="text-2xl font-semibold">Free work-email breach check</h1>
+      <p className="mt-1 text-sm text-slate-700">A free check from EsySecure Watch.</p>
       <p className="mt-2 text-slate-800">
         See whether your work email address appears in publicly reported data breaches. We email you a one-time link to prove the address is yours; only then is it checked.
         You will see a count and a severity band, never the leaked data. This is advisory information, not a guarantee.

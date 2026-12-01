@@ -9,10 +9,10 @@
     "privacyUrl": "{{PRIVACY_URL}}",
     "termsOfUseUrl": "{{TERMS_URL}}"
   },
-  "name": { "short": "IT Helpdesk", "full": "IT Helpdesk assistant" },
+  "name": { "short": "EsyIT Manage", "full": "EsyIT Manage assistant" },
   "description": {
     "short": "Ask IT for help and approve requests in Teams.",
-    "full": "Ask the IT helpdesk for help in a direct message, get status updates, and approve or reject requests that name you as the approver. The assistant never asks for or sends passwords."
+    "full": "Ask EsyIT Manage for help in a direct message, get status updates, and approve or reject requests that name you as the approver. The assistant never asks for or sends passwords."
   },
   "icons": { "outline": "outline.png", "color": "color.png" },
   "accentColor": "#1E40AF",

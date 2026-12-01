@@ -4,7 +4,7 @@ import { signIn } from "./helpers";
 test("anonymous visitors are sent to sign in, then back to where they were going", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login\?returnTo=%2F/);
-  await expect(page.getByRole("heading", { name: "IT Helpdesk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();
   await signIn(page, "emma@acme.test");
   await expect(page).toHaveURL("/tickets");                      // "/" lands on the tickets list
   await expect(page.getByRole("heading", { name: "My tickets" })).toBeVisible();

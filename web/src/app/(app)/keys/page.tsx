@@ -8,7 +8,7 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { assignOwner, requestDisable, saveSettings, syncNow } from "./actions";
 
-export const metadata: Metadata = { title: "API Key Watch" };
+export const metadata: Metadata = { title: { absolute: "API Key Watch · EsySecure Watch" } };
 const PAGE = 20;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

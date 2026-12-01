@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const signedOut = one(sp.signedout) === "1";
   return (
     <main id="main" className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <h1 className="text-2xl font-semibold">IT Helpdesk</h1>
+      <h1 className="text-2xl font-semibold">EsyIT Manage</h1>
       <p className="mt-2 text-slate-700">Sign in with your company account to see your tickets and approvals.</p>
       {error && (
         <p role="alert" className="mt-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-900">

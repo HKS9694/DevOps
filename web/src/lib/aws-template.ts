@@ -2,7 +2,7 @@
  *  text as docs/aws-readonly-role.yaml (a test keeps them identical). Contains no secrets: the two
  *  parameters are filled in by the customer in their own AWS console. */
 export const AWS_TEMPLATE = `AWSTemplateFormatVersion: "2010-09-09"
-Description: Read-only role for the IT Helpdesk Cloud Watchdog. It can look at your configuration and costs; it cannot change anything.
+Description: Read-only role for EsySecure Watch (Cloud Watchdog and Backup Restore Verifier). It can look at your configuration and costs; it cannot change anything.
 Parameters:
   TrustedAccountId:
     Type: String

@@ -8,7 +8,7 @@ import { uiRights } from "@/lib/roles";
 import { ACTION_TEXT, ACTIONS, type ShadowPolicy, type ShadowToken as Token, type ShadowUsage } from "@/lib/shadow";
 import { revokeToken, savePolicy } from "./actions";
 
-export const metadata: Metadata = { title: "Shadow AI Guard" };
+export const metadata: Metadata = { title: { absolute: "Shadow AI Guard · EsySecure Watch" } };
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {
   saved: { text: "Policy saved.", error: false },

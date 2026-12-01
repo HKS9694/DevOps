@@ -70,7 +70,7 @@ def test_message_creates_a_ticket_replies_with_a_card_and_remembers_the_conversa
 
 
 def test_the_bot_mention_is_stripped_before_the_text_is_used(rig):
-    rig.post(activity("<at>IT Helpdesk</at> my printer is jammed"))
+    rig.post(activity("<at>EsyIT Manage</at> my printer is jammed"))
     assert rig.backend.tickets_created[0][2] == "my printer is jammed"
 
 

@@ -29,7 +29,7 @@ def test_each_classification_is_a_logged_low_risk_tool_call_without_any_ticket_t
     assert [(r.tool, r.decision, r.risk, r.untrusted, r.summary) for r in rows] == [("classify_ticket", "allow", "low", True, "")]
     with Session() as db:
         agent = db.scalar(select(m.AiAgent))
-        assert agent.internal and agent.name.startswith("Helpdesk assistant")
+        assert agent.internal and agent.name.startswith("EsyIT Manage assistant")
         assert {t.name for t in db.scalars(select(m.AgentTool))} == {"classify_ticket", "assess_resolution"}
         assert secret_text not in " ".join(r.summary + r.tool for r in db.scalars(select(m.AgentAction)))
 

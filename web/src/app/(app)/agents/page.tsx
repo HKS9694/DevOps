@@ -12,7 +12,7 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { removeTool, saveTool, updateAgent } from "./actions";
 
-export const metadata: Metadata = { title: "AI Agent Firewall" };
+export const metadata: Metadata = { title: { absolute: "AI Agent Firewall · EsySecure Watch" } };
 const PAGE = 25;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

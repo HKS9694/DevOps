@@ -11,7 +11,7 @@ import {
 import { uiRights } from "@/lib/roles";
 import { changeStatus, requestFix } from "./actions";
 
-export const metadata: Metadata = { title: "Security overview" };
+export const metadata: Metadata = { title: { absolute: "Security overview · EsySecure Watch" } };
 const PAGE = 20;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

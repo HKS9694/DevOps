@@ -8,7 +8,7 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { createAssessment, saveProfile } from "./actions";
 
-export const metadata: Metadata = { title: "Readiness" };
+export const metadata: Metadata = { title: { absolute: "Readiness · EsySecure Watch" } };
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {
   profile_saved: { text: "Saved. New assessments will use these frameworks.", error: false },

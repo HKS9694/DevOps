@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Read-only role for the IT Helpdesk Cloud Watchdog. It can look at your configuration and costs; it cannot change anything.
+Description: Read-only role for EsySecure Watch (Cloud Watchdog and Backup Restore Verifier). It can look at your configuration and costs; it cannot change anything.
 Parameters:
   TrustedAccountId:
     Type: String

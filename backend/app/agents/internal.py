@@ -8,13 +8,16 @@ from app import models as m
 from app.agents import service as S
 from app.security_core.plans import module_enabled
 
-NAME = "Helpdesk assistant (built in)"
+NAME = "EsyIT Manage assistant (built in)"
+LEGACY_NAME = "Helpdesk assistant (built in)"        # the name before the product was named; renamed in place
 TOOLS = {"classify_ticket": "Reads a new ticket and picks a category", "assess_resolution": "Scores a resolution note for the quality report"}
 
 
 def ensure_agent(db: Session, tenant: m.Tenant) -> m.AiAgent:
-    a = db.scalar(select(m.AiAgent).where(m.AiAgent.tenant_id == tenant.id, m.AiAgent.name == NAME))
+    a = db.scalar(select(m.AiAgent).where(m.AiAgent.tenant_id == tenant.id, m.AiAgent.name.in_((NAME, LEGACY_NAME))).order_by(m.AiAgent.id))
     if a is not None:
+        if a.name != NAME and not db.scalar(select(m.AiAgent.id).where(m.AiAgent.tenant_id == tenant.id, m.AiAgent.name == NAME)):
+            a.name = NAME
         return a
     admin = db.scalar(select(m.User).where(m.User.tenant_id == tenant.id, m.User.is_admin.is_(True)).order_by(m.User.id))
     a, _ = S.create_agent(db, tenant.id, admin.email if admin else "system", NAME, None, internal=True)

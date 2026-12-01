@@ -4,8 +4,8 @@ Put this file in the repo root. Claude Code reads it at the start of every sessi
 
 ## What we are building
 One platform, two products:
-- **Product A — AI Managed IT Service:** an AI L1 helpdesk for small/mid companies (10–200 employees, mainly US/UK, cloud-first: Microsoft 365 or Google Workspace). Employees raise IT requests in Slack/Teams; the AI classifies, resolves safe ones itself, and routes risky ones (password reset, access grants) through manager approval. Every ticket gets an AI quality score for a monthly client report.
-- **Product B — AI-era Security Platform:** modules for the same tenants and for MSPs. Build order: (1) Leaked Password Alert, (2) Cloud Watchdog (read-only AWS checks), (3) DPDP Act + CERT-In readiness checklist for Indian SMBs. Later: Shadow AI Guard (browser extension), Backup Restore Verifier, AI Agent Firewall.
+- **Product A — AI Managed IT Service (product name: EsyIT Manage):** an AI L1 helpdesk for small/mid companies (10–200 employees, mainly US/UK, cloud-first: Microsoft 365 or Google Workspace). Employees raise IT requests in Slack/Teams; the AI classifies, resolves safe ones itself, and routes risky ones (password reset, access grants) through manager approval. Every ticket gets an AI quality score for a monthly client report.
+- **Product B — AI-era Security Platform (product name: EsySecure Watch):** modules for the same tenants and for MSPs. Build order: (1) Leaked Password Alert, (2) Cloud Watchdog (read-only AWS checks), (3) DPDP Act + CERT-In readiness checklist for Indian SMBs. Later: Shadow AI Guard (browser extension), Backup Restore Verifier, AI Agent Firewall.
 
 The starting skeleton already exists in `backend/` (FastAPI, multi-tenant, approval-based password reset, audit log, tests). Build on it; do not rewrite it from scratch.
 

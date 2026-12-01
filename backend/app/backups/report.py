@@ -32,7 +32,7 @@ def build_pdf(view: dict, company: str, generated: str) -> bytes:
     def footer(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
-        canvas.drawString(15 * mm, 8 * mm, "Advisory. Not a guarantee or a certification.")
+        canvas.drawString(15 * mm, 8 * mm, "EsySecure Watch · Advisory. Not a guarantee or a certification.")
         canvas.drawRightString(A4[0] - 15 * mm, 8 * mm, f"Page {doc.page}")
         canvas.restoreState()
 

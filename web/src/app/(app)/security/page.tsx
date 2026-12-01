@@ -8,7 +8,7 @@ import { uiRights } from "@/lib/roles";
 import { DOMAIN_STATUS_LABEL, SEVERITY_LABEL, SEVERITY_OPTIONS, cleanSecurityFilters, type Domain, type Exposure, type LeakSettings } from "@/lib/security";
 import { acknowledge, addDomain, removeDomain, renewDomain, saveSettings, verifyDomain } from "./actions";
 
-export const metadata: Metadata = { title: "Security" };
+export const metadata: Metadata = { title: { absolute: "Leaked passwords · EsySecure Watch" } };
 const PAGE = 25;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {

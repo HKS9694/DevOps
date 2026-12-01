@@ -125,7 +125,7 @@ class Ctx:
 
 def create_app(backend: TeamsBackend, verifier: TokenVerifier, registry: Registry,
                seen: SeenActivities | None = None) -> FastAPI:
-    app = FastAPI(title="IT helpdesk Teams bot", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="EsyIT Manage Teams bot", docs_url=None, redoc_url=None, openapi_url=None)
     seen = seen or SeenActivities()
 
     def respond(status: int, detail: str = "") -> JSONResponse:

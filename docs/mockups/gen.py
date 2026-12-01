@@ -15,9 +15,11 @@ table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #cbd5
 .bar{height:10px;border-radius:5px;background:#e2e8f0;overflow:hidden}.bar i{display:block;height:100%;background:#16a34a}
 """
 def page(active, title, body):
-    nav = ["Tickets","Approvals","Quality report","Overview","Security","Cloud","Readiness","Shadow AI","API keys","Backups","AI agents","Settings"]
-    links = "".join(f'<a class="{"on" if n==active else ""}">{n}</a>' for n in nav)
-    return f'<!doctype html><meta charset=utf-8><title>{title}</title><style>{CSS}</style><div class=ribbon>MOCKUP - not built yet</div><header><b>IT Helpdesk</b>{links}</header><main>{body}</main>'
+    a_nav = ["Tickets","Approvals","Quality report","Settings"]
+    b_nav = ["Overview","Leaked passwords","Cloud","Readiness","Shadow AI","API keys","Backups","AI agents"]
+    link = lambda n: f'<a class="{"on" if n==active else ""}">{n}</a>'
+    links = "".join(link(n) for n in a_nav) + '<b style="margin-left:14px;padding-left:14px;border-left:1px solid #cbd5e1">EsySecure Watch</b>' + "".join(link(n) for n in b_nav)
+    return f'<!doctype html><meta charset=utf-8><title>{title}</title><style>{CSS}</style><div class=ribbon>MOCKUP - not built yet</div><header><b>EsyIT Manage</b>{links}</header><main>{body}</main>'
 
 keys = page("API keys","API Key Watch", """
 <h1>API Key Watch</h1><p class=lead>A list of access keys and app credentials in your connected accounts, with plain-language flags. We read only metadata (names, dates, permissions), never the secret itself. Advisory, from automated checks.</p>

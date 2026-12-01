@@ -21,7 +21,7 @@ for (const [src, out] of [["src/background.ts", "background.js"], ["src/content.
 cpSync("src/popup.html", "dist/popup.html");
 cpSync("managed_schema.json", "dist/managed_schema.json");
 writeFileSync("dist/manifest.json", JSON.stringify({
-  manifest_version: 3, name: "Shadow AI Guard", version: "0.1.0",
+  manifest_version: 3, name: "EsySecure Watch: Shadow AI Guard", version: "0.1.0",
   description: "Warns before sensitive company data is sent to AI websites. Turned on by your company.",
   minimum_chrome_version: "120",
   permissions: ["storage", "alarms"],

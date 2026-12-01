@@ -1,4 +1,4 @@
-# Read-only role for the IT Helpdesk Cloud Watchdog (Terraform equivalent of aws-readonly-role.yaml).
+# Read-only role for EsySecure Watch (Cloud Watchdog and Backup Restore Verifier) (Terraform equivalent of aws-readonly-role.yaml).
 # Fill in the two variables from the Cloud Watchdog page, apply, then paste the role ARN into the page.
 variable "trusted_account_id" {
   type        = string

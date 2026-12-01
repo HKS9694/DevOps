@@ -94,8 +94,8 @@ def _compose(db: Session, tenant_id: int, alert: m.SecurityAlert) -> tuple[str, 
     base = os.environ.get("PUBLIC_WEB_URL", "").rstrip("/")
     body = (f"{kind}: {len(fs)} new finding(s).\n\n" + "\n".join(lines) + f"\n\nAdvisory risk score: {score} / 100 (higher is better).\n"
             + (f"Review and act on them here: {base}/security\n" if base else "")
-            + "\nThis is advisory information from automated checks, not a guarantee. You receive it because you are an administrator.\n")
-    return f"{kind}: {len(fs)} new finding(s)", body
+            + "\nThis is advisory information from automated checks, not a guarantee. You receive it because you are an administrator.\n\n- EsySecure Watch\n")
+    return f"[EsySecure Watch] {kind}: {len(fs)} new finding(s)", body
 
 
 def deliver_queued(db: Session, sender: EmailSender | None, limit: int = 200) -> dict:

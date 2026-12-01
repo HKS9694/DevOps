@@ -1,4 +1,4 @@
-# Product B: status against `docs/PRODUCT_B_PLAN.md`
+# EsySecure Watch (Product B): status against `docs/PRODUCT_B_PLAN.md`
 
 Audit date 2026-12-01; B0 updated the same day after it was built (rows marked *built after audit*). The first audit was read-only.
 Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but checklist items or acceptance tests are missing; **MISSING** = not started.

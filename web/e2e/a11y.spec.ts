@@ -83,16 +83,16 @@ test.describe("axe scans: every page and state", () => {
 
 test.describe("structure, titles, language, keyboard", () => {
   const PAGES: [string, string][] = [
-    ["/tickets", "Tickets · IT Helpdesk"], ["/approvals", "Approvals · IT Helpdesk"],
+    ["/tickets", "Tickets · EsyIT Manage"], ["/approvals", "Approvals · EsyIT Manage"],
   ];
 
   test("each page has a distinct title, exactly one h1 and a lang attribute", async ({ page }) => {
     await page.goto("/login");
-    await expect(page).toHaveTitle("Sign in · IT Helpdesk");
+    await expect(page).toHaveTitle("Sign in · EsyIT Manage");
     expect(await page.locator("html").getAttribute("lang")).toBe("en");
     await expect(await headings(page)).toHaveCount(1);
     await signIn(page, "admin@acme.test", "/tickets");
-    for (const [path, title] of [...PAGES, ["/qa", "Quality report · IT Helpdesk"], ["/settings", "Settings · IT Helpdesk"]]) {
+    for (const [path, title] of [...PAGES, ["/qa", "Quality report · EsyIT Manage"], ["/settings", "Settings · EsyIT Manage"]]) {
       await page.goto(path);
       await expect(page).toHaveTitle(title);
       await expect(await headings(page)).toHaveCount(1);

@@ -135,8 +135,8 @@ def request_scan(db: Session, email: str, consent: bool, ip: str, sender: EmailS
     db.commit()
     link = f"{base_url.rstrip('/')}/free-scan/verify#{token}"
     try:
-        sender.send(email, "Confirm your free breach check",
-                    "Someone asked for a one-time check of this address against known data "
+        sender.send(email, "Confirm your free breach check (EsySecure Watch)",
+                    "EsySecure Watch: someone asked for a one-time check of this address against known data "
                     f"breaches.\n\nIf that was you, open this link within 30 minutes:\n{link}\n\n"
                     "If not, ignore this email; nothing will be checked.")
     except EmailError:
