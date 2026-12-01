@@ -37,7 +37,7 @@ Our team reads enquiries with the admin token: `GET /admin/enquiries` (and `POST
 | `FREE_SCAN_PEPPER` | backend | Also hashes visitors' addresses for the form's limits (already required for the free check) |
 
 ## Technical limits
-- No inline styles, third-party fonts, scripts or images: the dashboard's strict Content-Security-Policy applies to the website too. The logo is an inline SVG placeholder (three shapes); swap in the real logo in `web/src/components/logo.tsx`.
+- No inline styles, third-party fonts, scripts or images: the dashboard's strict Content-Security-Policy applies to the website too. That is why images are plain `<img>` tags (next/image adds inline styles) and fonts are self-hosted.
 - Pages are not cached by a CDN: every response carries a per-request security nonce and `Cache-Control: no-store`.
 - English only.
 
@@ -47,3 +47,11 @@ Real logo and brand colours · the exact services (and any rates, which are deli
 ## Verification done
 Backend (`tests/test_enquiry.py`): validation, honeypot, rate limits, secrets and header-injection attempts, email failure, admin-only list, retention. Web: `product.test.ts`, `site.test.ts`; browser tests `e2e/site.spec.ts` (every public page, axe accessibility, no Content-Security-Policy violations, the form end to end, separate logins and menus) and `e2e/mobile.spec.ts` (no sideways scroll on a phone).
 Not done: a real email delivery of the enquiry notification, and a review of the copy by the owner.
+
+## Brand and look
+- **Name:** written **EsyShapes** (one word, as in the logo). Products: EsyIT Manage and EsySecure Watch.
+- **Colours** are tokens in `web/src/app/globals.css` (`@theme`), sampled from the logo: `forest-950/900/800/700` (shield and dark wordmark), `leaf-600/700/800/900` (the green of "Shapes"), `mint-400/200` (circuit nodes), `mist-50/100/200` (page background and borders). Buttons and links use `leaf-700` or darker so white text passes WCAG AA; `leaf-600` is for large graphics only. Axe checks contrast in every browser test.
+- **Fonts:** headings Space Grotesk, body IBM Plex Sans, both SIL Open Font License, files and licences in `web/src/app/fonts/`.
+- **Logo:** `web/src/assets/brand/logo-full.png`, `logo-mark.png`, and the favicon files (`web/src/app/icon.png`, `apple-icon.png`). They were cut from the screenshot the owner sent by `web/scripts/make-brand-assets.py` (so they are low resolution and will look soft when large). **To use the real artwork, replace those files with the same names** (a transparent PNG, or change the two imports in `web/src/components/brand.tsx` for an SVG); nothing else changes.
+- **Product images** on the site are real screens of the dashboards with demo data (`web/src/assets/screens/`). To refresh them after the dashboards change: start the e2e stack, run `CAPTURE_SHOTS=1 npx playwright test e2e/capture-shots.spec.ts --project=desktop`, then `python3 scripts/optimise-screens.py`. The capture spec is skipped unless `CAPTURE_SHOTS` is set.
+- **Copy rules:** `site.test.ts` also rejects stock marketing phrases ("seamless", "empower", "robust", "made simple", ...) and long dashes.
