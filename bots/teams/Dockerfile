@@ -1,6 +1,6 @@
 # Build from the bots/ directory so the shared core is included:
 #   docker build -f bots/teams/Dockerfile bots
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONPATH=/srv
 WORKDIR /srv
 # Exact versions with hashes (regenerate with infra/scripts/lock.sh); test and lint tools are not in it.
