@@ -7,6 +7,7 @@ from app import models as m
 from app.emailer import EmailSender
 from app.security_core import notify, scoring
 from app.security_core.plans import enabled_modules
+from app.shadow_ai import findings as shadow
 
 
 def run_daily(db: Session, sender: EmailSender | None) -> dict:
@@ -17,6 +18,8 @@ def run_daily(db: Session, sender: EmailSender | None) -> dict:
             continue
         out["tenants"] += 1
         try:
+            if "shadow_ai" in enabled_modules(t):
+                shadow.sync(db, tid)
             scoring.record(db, tid)
             out["scored"] += 1
             if notify.digest_age_ok(db, tid) and notify.queue_digest(db, tid):

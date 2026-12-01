@@ -14,6 +14,7 @@ from app.deps import (
 )
 from app.leaks import scan_all
 from app.security_core import notify as security_notify
+from app.shadow_ai import findings as shadow_findings
 from app.watchdog.service import scan_all as watchdog_scan_all
 
 
@@ -69,7 +70,9 @@ def main(argv: list[str]) -> int:
         return 0
     if argv and argv[0] == "purge":
         with SessionLocal() as db:
-            print(freescan.purge(db))
+            out = freescan.purge(db)
+            out["shadow_ai_events_deleted"] = shadow_findings.purge(db)
+            print(out)
         return 0
     print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt | security-backfill | security-daily")
     return 2

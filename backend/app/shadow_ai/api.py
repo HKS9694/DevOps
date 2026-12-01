@@ -9,6 +9,7 @@ from app import models as m
 from app.auth import current_user
 from app.deps import get_db
 from app.security_core.plans import module_enabled
+from app.shadow_ai import findings
 from app.shadow_ai import service as S
 
 ext_router = APIRouter(prefix="/extension")
@@ -139,3 +140,10 @@ def revoke_token(token_id: int, user: m.User = Depends(shadow_admin), db: Sessio
         _raise(e)
     db.commit()
     return _token_out(row)
+
+
+@router.get("/usage")
+def usage(days: int = 30, user: m.User = Depends(shadow_admin), db: Session = Depends(get_db)):
+    if not 1 <= days <= 90:
+        raise HTTPException(422, "days must be between 1 and 90")
+    return findings.usage(db, user.tenant_id, days)
