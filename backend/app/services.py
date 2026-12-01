@@ -168,6 +168,9 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         if a.action_type == "restore_test":      # Backup Restore Verifier: approval only schedules the run, after this decision is committed
             from app.backups.restore import approve_restore
             detail, follow_up = approve_restore(db, a)
+        elif a.action_type == "agent_action":    # AI Agent Firewall: the approval is recorded; the agent collects it once
+            from app.agents.service import approve_agent_action
+            detail = approve_agent_action(db, a)
         elif a.action_type == "disable_key":       # API Key Watch: records the decision and returns steps; calls no provider
             from app.keys.service import approve_disable
             detail = approve_disable(db, a)

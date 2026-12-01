@@ -156,6 +156,9 @@ def render_notification(n: dict) -> Message:
         if kind == "enable_account":
             return msg(asker, " asks to re-enable the account of ", B(who), f" (ticket #{tid}).",
                        approve=a)
+        if kind == "agent_action":
+            return msg("The AI agent ", B(n.get("agent_name") or "an agent"), " wants to run ", B(n.get("tool") or "a tool"), f" ({n.get('risk') or 'unknown'} risk, ticket #{tid})"
+                       + (f": {n['summary']}" if n.get("summary") else "") + ". Approving lets it do this one action once; the firewall does not run it for the agent.", approve=a)
         if kind == "restore_test":
             return msg(asker, " asks to run a TEST RESTORE of ", B(n.get("resource_name") or "a database"), f" (ticket #{tid}). It creates a temporary database "
                        "in the separate sandbox account, which costs a little, and deletes it afterwards. Your production account is not touched.", approve=a)
@@ -174,6 +177,8 @@ def render_notification(n: dict) -> Message:
             return msg(f"Ticket #{tid}: approved and done. The account of ", T(who), " is disabled.")
         if kind == "enable_account":
             return msg(f"Ticket #{tid}: approved and done. The account of ", T(who), " is enabled.")
+        if kind == "agent_action":
+            return msg(f"Ticket #{tid}: the agent action was approved. ", T(n.get("detail") or "The agent can continue."))
         if kind == "restore_test":
             return msg(f"Ticket #{tid}: the test restore was approved. ", T(n.get("detail") or "It starts shortly."))
         if kind == "disable_key":

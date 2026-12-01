@@ -24,6 +24,7 @@ export const ACTION_LABEL: Record<string, string> = {
   enable_account: "Enable account",
   disable_key: "Disable access key",
   restore_test: "Test restore of a backup",
+  agent_action: "AI agent action",
 };
 
 export const APPROVAL_STATUS_LABEL: Record<string, string> = {

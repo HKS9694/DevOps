@@ -82,6 +82,11 @@ def notification_items(db: Session, rows, key: str) -> list[dict]:
             item["target_name"] = db.get(m.User, a.target_user_id).name
             params = json.loads(a.params) if a.params else {}
             item["group_name"] = params.get("group_name")
+            if a.action_type == "agent_action":
+                item["agent_name"] = str(params.get("agent_name", ""))[:80]
+                item["tool"] = str(params.get("tool", ""))[:64]
+                item["risk"] = str(params.get("risk", ""))[:8]
+                item["summary"] = str(params.get("summary", ""))[:200]
             if a.action_type == "restore_test":
                 item["resource_name"] = str(params.get("resource_name", ""))[:100]
             if a.action_type == "disable_key":

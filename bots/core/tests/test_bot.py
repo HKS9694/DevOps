@@ -381,3 +381,14 @@ def test_restore_test_wording(env):
     be.pending = [note(event="restore_result", recipient_email="emp@x.com", action_type="restore_test", detail="Test restore of orders-db worked.")]
     bot.deliver_notifications()
     assert "worked" in gw.sent[1][1].plain() and gw.sent[1][1].approve_action_id is None
+
+
+def test_agent_action_wording(env):
+    bot, be, gw = env
+    be.pending = [note(action_type="agent_action", agent_name="Helpdesk assistant", tool="send_bulk_email", risk="high", summary="newsletter to all staff")]
+    bot.deliver_notifications()
+    text = gw.sent[0][1].plain()
+    assert "AI agent Helpdesk assistant" in text and "send_bulk_email" in text and "high risk" in text and "one action once" in text and gw.sent[0][1].approve_action_id == 3
+    be.pending = [note(event="resolved", recipient_email="emp@x.com", action_type="agent_action", detail="Approved.")]
+    bot.deliver_notifications()
+    assert "agent action was approved" in gw.sent[1][1].plain()

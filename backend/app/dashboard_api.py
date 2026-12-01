@@ -122,6 +122,7 @@ def _approval(db: Session, a: m.ActionRequest) -> dict:
             "approver_name": db.get(m.User, a.approver_id).name,
             "target_name": db.get(m.User, a.target_user_id).name,
             "group_name": params.get("group_name"), "key_label": params.get("key_label"), "key_name": params.get("key_name"), "resource_name": params.get("resource_name"),
+            "agent_name": params.get("agent_name"), "tool": params.get("tool"), "risk": params.get("risk"), "summary": params.get("summary"),
             "expires_at": iso(a.expires_at)}
 
 
