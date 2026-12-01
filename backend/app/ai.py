@@ -176,10 +176,16 @@ class TicketAI:
         self.breaker = breaker or CircuitBreaker()
 
     def _call(self, db: Session, tenant: m.Tenant, system: str, user: str, schema: dict,
-              model_cls: type[BaseModel]) -> _Call:
-        """One guarded LLM call: consent, monthly cap, circuit breaker, strict validation."""
+              model_cls: type[BaseModel], tool: str = "classify_ticket") -> _Call:
+        """One guarded LLM call: consent, firewall, monthly cap, circuit breaker, strict validation."""
         if not tenant.ai_enabled:
             return _Call(None, "tenant_opt_out")
+        from app.agents.internal import (
+            gate,  # AI Agent Firewall: the built-in assistant is its first customer
+        )
+        blocked = gate(db, tenant, tool)
+        if blocked:
+            return _Call(None, f"firewall_{blocked}"[:30])
         if tokens_used_this_month(db, tenant.id) >= ai_config.monthly_token_cap():
             return _Call(None, "token_cap")
         if not self.breaker.allow():
@@ -226,7 +232,7 @@ class TicketAI:
     def assess_resolution(self, db: Session, tenant: m.Tenant, ticket_id: int, ticket_text: str,
                           note: str) -> QAAiResult:
         c = self._call(db, tenant, QA_SYSTEM_PROMPT, build_qa_message(ticket_text, note),
-                       QA_SCHEMA, QAAssessment)
+                       QA_SCHEMA, QAAssessment, "assess_resolution")
         if c.parsed is None:
             if c.attempted:
                 outcome = "invalid" if c.reason == "invalid_response" else c.reason
