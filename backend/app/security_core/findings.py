@@ -29,9 +29,10 @@ class FindingError(Exception):
 
 def upsert_finding(db: Session, tenant_id: int, module: str, dedupe_key: str, severity: str, title: str,
                    why: str = "", fix: str = "", source: tuple[str, int] | None = None, fix_action: str | None = None,
-                   now: datetime | None = None) -> tuple[m.SecurityFinding, bool]:
+                   now: datetime | None = None, reopen: bool = True) -> tuple[m.SecurityFinding, bool]:
     """Returns (finding, is_new) where is_new is true for a brand-new finding or one that was fixed and is back
-    (the cases that deserve an alert)."""
+    (the cases that deserve an alert). `reopen=False` is for re-synchronising from stored data rather than a fresh
+    sighting: a finding someone marked fixed then stays fixed."""
     if severity not in SEVERITIES:
         raise FindingError("bad_severity")
     if module not in MODULES:
@@ -51,7 +52,7 @@ def upsert_finding(db: Session, tenant_id: int, module: str, dedupe_key: str, se
     f.last_seen, f.severity, f.title, f.why, f.fix, f.fix_action = now, severity, title[:200], why, fix, fix_action
     if source:
         f.source_table, f.source_id = source
-    if f.status == "fixed":
+    if f.status == "fixed" and reopen:
         f.status, f.status_changed_at, f.alerted_at = "open", now, None
         audit(db, tenant_id, "system", "security.finding_reopened", "security_finding", f.id, f"{module} {severity}")
         return f, True

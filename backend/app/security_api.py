@@ -26,6 +26,7 @@ from app.domains import (
     record_present,
 )
 from app.leaks import scan_all
+from app.security_core import adapters
 from app.security_core.plans import module_enabled
 from app.services import audit
 
@@ -132,6 +133,8 @@ def verify_domain(domain_id: int, user: m.User = Depends(module_admin),
     d.status, d.verified_at = "verified", now
     audit(db, user.tenant_id, user.email, "domain.verified", "domain", d.id, d.domain)
     try:
+        db.flush()                                # the one-verified-owner rule is enforced by the database here
+        adapters.sync_assets(db, user.tenant_id)
         db.commit()
     except IntegrityError:                        # another tenant verified it first
         db.rollback()
@@ -145,6 +148,8 @@ def remove_domain(domain_id: int, user: m.User = Depends(module_admin),
     d = _own(db, user, domain_id)
     audit(db, user.tenant_id, user.email, "domain.removed", "domain", d.id, d.domain)
     db.delete(d)
+    db.flush()
+    adapters.sync_assets(db, user.tenant_id)
     db.commit()
     return {"deleted": True}
 
@@ -223,6 +228,7 @@ def acknowledge(exposure_id: int, user: m.User = Depends(module_admin), db: Sess
     if e.status != "acknowledged":
         e.status = "acknowledged"
         audit(db, user.tenant_id, user.email, "exposure.acknowledged", "exposure", e.id, e.breach_name)
+        adapters.sync_exposures(db, user.tenant_id)
         db.commit()
     return _exposure_out(e)
 

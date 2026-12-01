@@ -15,6 +15,7 @@ from app import models as m
 from app.auth import current_user
 from app.deps import get_aws_connector, get_db, get_queue, require_admin_token
 from app.queue import run_watchdog_scan
+from app.security_core import adapters
 from app.security_core.plans import module_enabled
 from app.services import audit
 from app.watchdog.aws import AwsConnector
@@ -103,6 +104,8 @@ def put_connection(body: ConnectIn, user: m.User = Depends(watchdog_admin), db: 
     if csv is not None and csv != c.regions:
         c.regions = csv
         audit(db, user.tenant_id, user.email, "aws.regions_changed", "aws_connection", c.id, csv)
+    db.flush()
+    adapters.sync_assets(db, user.tenant_id)
     db.commit()
     return _out(c)
 
@@ -123,6 +126,8 @@ def verify(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)
     c.last_checked_at = now
     db.commit()                                       # the throttle counts even if the check fails
     result = check_connection(db, c, aws, user.email) is not None
+    db.flush()
+    adapters.sync_assets(db, user.tenant_id)
     db.commit()
     return _out(c) | {"ok": result}
 
@@ -134,6 +139,8 @@ def disconnect(user: m.User = Depends(watchdog_admin), db: Session = Depends(get
         raise HTTPException(404, "no AWS connection")
     audit(db, user.tenant_id, user.email, "aws.connection_removed", "aws_connection", c.id, c.account_id)
     db.delete(c)
+    db.flush()
+    adapters.sync_assets(db, user.tenant_id)
     db.commit()
     return {"deleted": True}
 
@@ -223,5 +230,7 @@ def acknowledge(finding_id: int, user: m.User = Depends(watchdog_admin), db: Ses
     if f.status == "new":
         f.status = "acknowledged"
         audit(db, user.tenant_id, user.email, "watchdog.finding_acknowledged", "watchdog_finding", f.id, f.check_id)
+        db.flush()
+        adapters.sync_watchdog(db, user.tenant_id, reopen=False)
         db.commit()
     return _finding_out(f)

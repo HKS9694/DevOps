@@ -31,6 +31,22 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(watchdog_scan_all(db, connector, get_scan_runner()))
         return 0
+    if argv and argv[0] == "security-backfill":
+        from sqlalchemy import select
+
+        from app import models as m
+        from app.security_core import adapters
+        with SessionLocal() as db:
+            out = {}
+            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+                try:
+                    out[tid] = adapters.backfill(db, tid)
+                    db.commit()
+                except Exception:  # noqa: BLE001 - one tenant never blocks the others
+                    db.rollback()
+                    out[tid] = "failed"
+            print(out)
+        return 0
     if argv and argv[0] == "reencrypt":
         from app import rekey
         with SessionLocal() as db:
@@ -40,7 +56,7 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(freescan.purge(db))
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt | security-backfill")
     return 2
 
 

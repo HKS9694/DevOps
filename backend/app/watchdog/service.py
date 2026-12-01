@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
+from app.security_core import adapters
 from app.security_core.plans import enabled_clause
 from app.services import audit, notify
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
@@ -83,6 +84,8 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
         if enforce_interval and prev.status == "done" and now - _aware(prev.started_at) < min_interval():
             raise ScanRefused("too_soon")
     session = check_connection(db, c, aws, actor)
+    db.flush()
+    adapters.sync_assets(db, tenant_id)
     if session is None:
         db.commit()
         raise ScanRefused("role_not_ok")
@@ -108,6 +111,7 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
     if len(errors) == 2:
         scan.status, scan.reason, scan.finished_at = "failed", ",".join(errors)[:80], m.now()
         audit(db, tenant_id, actor, "watchdog.scan_failed", "watchdog_scan", scan.id, scan.reason)
+        adapters.record_scan(db, tenant_id, "cloud", "failed", scan.started_at, scan.reason)
         db.commit()
         return scan, []
     ran = {r.check_id for r in raw if r.category == "security"} | cost_ran
@@ -119,6 +123,8 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
     for f in new:
         audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
     alert_new_findings(db, tenant_id, new)
+    shared_new = adapters.sync_watchdog(db, tenant_id)               # shared findings layer
+    adapters.record_scan(db, tenant_id, "cloud", "done", scan.started_at, scan.reason, len(shared_new))
     if errors:
         audit(db, tenant_id, actor, "watchdog.scan_partial", "watchdog_scan", scan.id, scan.reason)
     audit(db, tenant_id, actor, "watchdog.scan_finished", "watchdog_scan", scan.id,

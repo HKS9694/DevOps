@@ -20,6 +20,7 @@ from app import models as m
 from app.breach import Breach, BreachSource, BreachSourceError
 from app.domains import DnsResolver, email_domain_of, recheck_verified, verified_domains
 from app.exposures import record_exposures
+from app.security_core import adapters
 from app.security_core.plans import enabled_clause
 from app.services import APPROVAL_TTL, audit, notify
 
@@ -68,6 +69,7 @@ def scan_all(db: Session, source: BreachSource, dns: DnsResolver, *, budget: int
 
 def scan_tenant(db: Session, tenant: m.Tenant, source: BreachSource, dns: DnsResolver,
                 summary: ScanSummary, budget: int, pace: float, sleep) -> None:
+    started = m.now()
     domains = []
     for d in verified_domains(db, tenant.id):
         summary.domains_checked += 1
@@ -135,6 +137,11 @@ def scan_tenant(db: Session, tenant: m.Tenant, source: BreachSource, dns: DnsRes
     for email, exposures in found.items():
         raise_alert(db, tenant, email, exposures)
         summary.alerts += 1
+    db.flush()
+    created = adapters.sync_exposures(db, tenant.id)           # shared findings layer (dashboard, score, notifications)
+    adapters.sync_assets(db, tenant.id)
+    adapters.record_scan(db, tenant.id, "leaks", "failed" if summary.stopped in ("auth", "rate_limited", "source_unavailable") else "done",
+                         started, summary.stopped, len(created))
     db.commit()
 
 
