@@ -3,6 +3,7 @@ import os
 import sys
 
 from app import freescan, qa
+from app.agents import findings as agent_findings
 from app.db import SessionLocal
 from app.deps import (
     get_ai,
@@ -118,6 +119,7 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             out = freescan.purge(db)
             out["shadow_ai_events_deleted"] = shadow_findings.purge(db)
+            out["agent_actions_deleted"] = agent_findings.purge(db)
             print(out)
         return 0
     print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | purge | reencrypt | security-backfill | security-daily")

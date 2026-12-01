@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import crypto, qa, services
 from app import models as m
+from app.agents.api import router as agents_admin_router
 from app.agents.gateway import router as agent_gateway_router
 from app.ai import TicketAI
 from app.auth import Actor, Authn, current_actor, current_user, get_authn
@@ -53,6 +54,7 @@ app.include_router(dashboard_router)
 app.include_router(staff_router)
 app.include_router(security_router)
 app.include_router(security_core_router)
+app.include_router(agents_admin_router)
 app.include_router(agent_gateway_router)
 app.include_router(backups_router)
 app.include_router(keys_router)

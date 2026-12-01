@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
+from app.agents import findings as agent_findings
 from app.emailer import EmailSender
 from app.security_core import notify, scoring
 from app.security_core.plans import enabled_modules
@@ -20,6 +21,8 @@ def run_daily(db: Session, sender: EmailSender | None) -> dict:
         try:
             if "shadow_ai" in enabled_modules(t):
                 shadow.sync(db, tid)
+            if "agent_firewall" in enabled_modules(t):
+                agent_findings.sync(db, tid)
             scoring.record(db, tid)
             out["scored"] += 1
             if notify.digest_age_ok(db, tid) and notify.queue_digest(db, tid):

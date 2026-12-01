@@ -157,3 +157,74 @@ def get_decision(db: Session, agent: m.AiAgent, decision_id: int) -> dict:
         audit(db, agent.tenant_id, f"agent:{agent.id}", "agent.approval_used", "ai_agent", agent.id, log.tool)
         return {"status": "approved"}
     return {"status": "expired" if req.status == "expired" else "denied", "reason": "rejected" if req.status == "rejected" else req.status}
+
+
+# ---------------------------------------------------------------- tool rules
+SUGGESTED = [
+    ("search_knowledge_base", "low", "allow", "Look something up"), ("draft_reply", "medium", "allow", "Write a reply for a person to send"),
+    ("send_bulk_email", "high", "approve", "Email many people"), ("change_permissions", "high", "approve", "Change who can access what"),
+    ("make_payment", "critical", "block", "Move money"), ("delete_user", "critical", "block", "Delete an account"), ("delete_data", "critical", "block", "Delete files or records"),
+]
+
+
+def upsert_tool(db: Session, tenant_id: int, actor: str, name: str, risk: str, rule: str, per_hour: int | None, per_day: int | None, description: str) -> m.AgentTool:
+    if not E.TOOL_RE.match(name or ""):
+        raise AgentError("invalid", "tool names are lowercase letters, digits and _ . : - (up to 64), starting with a letter")
+    if not E.valid_rule(risk, rule):
+        raise AgentError("invalid", "high and critical tools cannot be set to plain allow: choose require approval or block")
+    for v in (per_hour, per_day):
+        if v is not None and not (1 <= v <= 100000):
+            raise AgentError("invalid", "limits must be between 1 and 100000")
+    t = db.scalar(select(m.AgentTool).where(m.AgentTool.tenant_id == tenant_id, m.AgentTool.name == name))
+    if t is None:
+        if (db.scalar(select(func.count()).select_from(m.AgentTool).where(m.AgentTool.tenant_id == tenant_id)) or 0) >= MAX_TOOLS:
+            raise AgentError("too_many")
+        t = m.AgentTool(tenant_id=tenant_id, name=name)
+        db.add(t)
+    before = (t.risk, t.rule, t.per_hour, t.per_day)
+    t.risk, t.rule, t.per_hour, t.per_day, t.description = risk, rule, per_hour, per_day, description.strip()[:200]
+    db.flush()
+    if before != (risk, rule, per_hour, per_day):
+        audit(db, tenant_id, actor, "agent.tool_rule_changed", "agent_tool", t.id, f"{name} risk={risk} rule={rule}")
+    return t
+
+
+def delete_tool(db: Session, tenant_id: int, actor: str, name: str) -> bool:
+    t = db.scalar(select(m.AgentTool).where(m.AgentTool.tenant_id == tenant_id, m.AgentTool.name == name))
+    if t is None:
+        return False
+    audit(db, tenant_id, actor, "agent.tool_rule_removed", "agent_tool", t.id, name)
+    db.delete(t)
+    return True
+
+
+def get_agent(db: Session, tenant_id: int, agent_id: int) -> m.AiAgent:
+    a = db.scalar(select(m.AiAgent).where(m.AiAgent.id == agent_id, m.AiAgent.tenant_id == tenant_id))
+    if a is None:
+        raise AgentError("not_found")
+    return a
+
+
+def update_agent(db: Session, tenant_id: int, actor: str, agent_id: int, approver_email: str | None, status: str) -> m.AiAgent:
+    if status not in ("active", "disabled"):
+        raise AgentError("invalid", "status must be active or disabled")
+    a = get_agent(db, tenant_id, agent_id)
+    approver = _approver(db, tenant_id, approver_email) if approver_email else None
+    new_id = approver.id if approver else None
+    if new_id != a.approver_user_id:
+        a.approver_user_id = new_id
+        audit(db, tenant_id, actor, "agent.approver_changed", "ai_agent", a.id)
+    if status != a.status:
+        a.status = status
+        audit(db, tenant_id, actor, "agent.enabled" if status == "active" else "agent.disabled", "ai_agent", a.id)
+    return a
+
+
+def rotate_token(db: Session, tenant_id: int, actor: str, agent_id: int) -> str:
+    a = get_agent(db, tenant_id, agent_id)
+    if a.internal:
+        raise AgentError("conflict", "internal agents have no token")
+    plain = "agt_" + secrets.token_urlsafe(32)
+    a.token_hash = hash_key(plain)
+    audit(db, tenant_id, actor, "agent.token_rotated", "ai_agent", a.id)
+    return plain
