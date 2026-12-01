@@ -361,3 +361,43 @@ def test_every_service_that_decrypts_stored_credentials_gets_the_encryption_key(
         body = ecs[start:ecs.index("\n    }\n", start)]
         assert "ENCRYPTION_KEY" in body or "backend_secrets" in body, svc
     assert "ENCRYPTION_KEY" in dict(blocks(ecs, "resource", "aws_ecs_task_definition"))["jobs"] or "local.backend_secrets" in ecs[ecs.index('resource "aws_ecs_task_definition" "jobs"'):]
+
+
+def test_failed_logins_at_the_api_raise_an_alarm_on_the_right_log_lines():
+    obs = read("modules/observability/main.tf")
+    assert "aws_cloudwatch_log_metric_filter" in obs and "$.status = 401" in obs and "$.status = 403" in obs and '$.msg = \\"request\\"' in obs
+    assert 'api_log_group              = module.ecs.log_group_names["api"]' in read("stack/main.tf")
+
+
+def test_the_api_request_log_has_the_fields_the_filter_matches(client):
+    """The alarm is only as good as the log line: check the real line has msg=request and a numeric status."""
+    import json
+    import logging
+
+    records = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+    h = Grab()
+    logging.getLogger("app").addHandler(h)
+    try:
+        client.get("/tickets", headers={"X-API-Key": "nope"})
+    finally:
+        logging.getLogger("app").removeHandler(h)
+    from app.logging_config import JsonFormatter
+    line = json.loads(JsonFormatter().format(next(r for r in records if r.getMessage() == "request")))
+    assert line["msg"] == "request" and line["status"] in (401, 403) and isinstance(line["status"], int)
+
+
+def test_every_github_action_is_pinned_to_a_commit_sha():
+    workflows = (INFRA.parent / ".github/workflows").glob("*.yml")
+    seen = 0
+    for wf in workflows:
+        for m in re.finditer(r"uses:\s*(\S+)", wf.read_text()):
+            ref = m.group(1)
+            if ref.startswith("./"):
+                continue
+            seen += 1
+            assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", ref), f"{wf.name}: {ref} is not pinned to a commit SHA"
+    assert seen >= 20

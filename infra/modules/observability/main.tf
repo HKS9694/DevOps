@@ -58,6 +58,17 @@ variable "redis_replication_group_id" {
   type = string
 }
 
+variable "api_log_group" {
+  type        = string
+  description = "CloudWatch log group of the API; its request log lines carry the HTTP status."
+}
+
+variable "auth_failure_threshold" {
+  type        = number
+  default     = 50
+  description = "Rejected requests (401 or 403) in 5 minutes that suggest guessing or a broken integration."
+}
+
 variable "waf_blocked_threshold" {
   type        = number
   default     = 500
@@ -143,6 +154,36 @@ resource "aws_cloudwatch_metric_alarm" "waf_blocked" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.actions
   tags                = var.tags
+}
+
+# ---- authentication failures at the API (the API is private, so this means a task inside the VPC is guessing
+# credentials or an integration is misconfigured: worth a look either way)
+resource "aws_cloudwatch_log_metric_filter" "auth_failures" {
+  name           = "${var.name}-auth-failures"
+  log_group_name = var.api_log_group
+  pattern        = "{ $.msg = \"request\" && ($.status = 401 || $.status = 403) }"
+  metric_transformation {
+    name          = "AuthFailures"
+    namespace     = "ITHelpdesk/${var.name}"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "auth_failures" {
+  alarm_name          = "${var.name}-auth-failures"
+  alarm_description   = "Many rejected requests (401/403) at the API: credential guessing, or a service with a wrong token."
+  namespace           = "ITHelpdesk/${var.name}"
+  metric_name         = "AuthFailures"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = var.auth_failure_threshold
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.actions
+  tags                = var.tags
+  depends_on          = [aws_cloudwatch_log_metric_filter.auth_failures]
 }
 
 # ---- containers

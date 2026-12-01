@@ -6,9 +6,9 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv
-COPY requirements.txt .
-# test and lint tools stay out of the runtime image
-RUN grep -viE '^(pytest|ruff)' requirements.txt > runtime.txt && pip install -r runtime.txt && rm runtime.txt requirements.txt
+# Exact versions with hashes (regenerate with infra/scripts/lock.sh); test and lint tools are not in it.
+COPY requirements.lock .
+RUN pip install --require-hashes --no-deps -r requirements.lock && rm requirements.lock
 COPY app app
 COPY migrations migrations
 COPY alembic.ini .

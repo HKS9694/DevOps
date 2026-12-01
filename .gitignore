@@ -4,3 +4,4 @@ __pycache__/
 .ruff_cache/
 local.db
 .env
+.lock-venv/

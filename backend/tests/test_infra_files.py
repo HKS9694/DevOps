@@ -66,6 +66,32 @@ def test_dockerignore_keeps_env_files_and_caches_out(ctx):
     assert ".env" in text and ("node_modules" in text or "__pycache__" in text)
 
 
-def test_the_backend_image_excludes_dev_tools_and_tests():
-    text = (ROOT / "backend/Dockerfile").read_text()
-    assert "pytest|ruff" in text and "COPY tests" not in text
+def test_the_backend_image_excludes_tests():
+    assert "COPY tests" not in (ROOT / "backend/Dockerfile").read_text()
+
+
+@pytest.mark.parametrize("df,lock", [("backend/Dockerfile", "backend/requirements.lock"), ("bots/slack/Dockerfile", "bots/slack/requirements.lock"),
+                                     ("bots/teams/Dockerfile", "bots/teams/requirements.lock")])
+def test_python_images_install_hash_pinned_locks_only(df, lock):
+    text = (ROOT / df).read_text()
+    assert "--require-hashes" in text and "requirements.lock" in text and "requirements.txt" not in text
+    body = (ROOT / lock).read_text()
+    pins = re.findall(r"^([A-Za-z0-9_.-]+)==", body, re.M)
+    assert len(pins) >= 10 and body.count("--hash=sha256:") >= len(pins)
+    assert not {p.lower() for p in pins} & {"pytest", "ruff"}                       # dev tools never ship
+
+
+@pytest.mark.parametrize("folder", ["backend", "bots/slack", "bots/teams"])
+def test_every_runtime_requirement_is_pinned_in_the_lock(folder):
+    def names(path: Path) -> set[str]:
+        out = set()
+        for ln in path.read_text().splitlines():
+            ln = ln.split("#")[0].strip()
+            if ln.startswith("-r "):
+                out |= names((path.parent / ln[3:]).resolve())
+            elif ln:
+                out.add(re.split(r"[<>=\[ ;]", ln, maxsplit=1)[0].lower().replace("_", "-"))
+        return out
+    wanted = names(ROOT / folder / "requirements.in")
+    locked = {p.lower().replace("_", "-") for p in re.findall(r"^([A-Za-z0-9_.-]+)==", (ROOT / folder / "requirements.lock").read_text(), re.M)}
+    assert wanted and wanted <= locked, wanted - locked

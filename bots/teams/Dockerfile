@@ -3,10 +3,9 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONPATH=/srv
 WORKDIR /srv
-COPY core/requirements.txt core-requirements.txt
-COPY teams/requirements.txt bot-requirements.txt
-RUN cat core-requirements.txt bot-requirements.txt | grep -viE '^(pytest|ruff)' | sort -u > runtime.txt \
- && pip install -r runtime.txt && rm -f runtime.txt core-requirements.txt bot-requirements.txt
+# Exact versions with hashes (regenerate with infra/scripts/lock.sh); test and lint tools are not in it.
+COPY teams/requirements.lock requirements.lock
+RUN pip install --require-hashes --no-deps -r requirements.lock && rm requirements.lock
 COPY core/it_bot_core it_bot_core
 COPY teams/it_teams_bot it_teams_bot
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app

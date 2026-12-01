@@ -117,6 +117,7 @@ module "observability" {
   waf_acl_name               = module.edge.waf_acl_name
   cluster_name               = module.ecs.cluster_name
   service_names              = module.ecs.service_names
+  api_log_group              = module.ecs.log_group_names["api"]
   db_identifier              = module.data.db_identifier
   redis_replication_group_id = module.data.redis_replication_group_id
   tags                       = local.tags
