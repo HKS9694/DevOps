@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import crypto
 from app import models as m
 from app.security_core import adapters
+from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
 from app.services import audit, notify
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
@@ -124,6 +125,7 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector, runner: ScanRunner,
         audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
     alert_new_findings(db, tenant_id, new)
     shared_new = adapters.sync_watchdog(db, tenant_id)               # shared findings layer
+    security_notify.queue_instant(db, tenant_id, shared_new)
     adapters.record_scan(db, tenant_id, "cloud", "done", scan.started_at, scan.reason, len(shared_new))
     if errors:
         audit(db, tenant_id, actor, "watchdog.scan_partial", "watchdog_scan", scan.id, scan.reason)

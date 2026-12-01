@@ -270,7 +270,7 @@ def test_cost_alert_is_optional_and_off_by_default():
 def test_scheduled_jobs_run_private_idempotent_tasks_and_start_disabled():
     sch = read("modules/scheduler/main.tf")
     assert re.search(r"assign_public_ip\s*=\s*false", sch) and 'var.enabled ? "ENABLED" : "DISABLED"' in sch
-    for job in ("leaks", "watchdog", "purge", "qa"):
+    for job in ("leaks", "watchdog", "purge", "qa", "security-daily"):
         assert f'"app.jobs", "{job}"' in sch
     run = dict(blocks(sch, "data", "aws_iam_policy_document"))["run"]
     assert 'resources = ["*"]' not in run and "ecs:cluster" in run

@@ -45,6 +45,7 @@ variable "schedules" {
     watchdog = { cron = "cron(0 3 * * ? *)", command = ["python", "-m", "app.jobs", "watchdog"] }
     purge    = { cron = "cron(0 4 * * ? *)", command = ["python", "-m", "app.jobs", "purge"] }
     qa       = { cron = "cron(30 4 * * ? *)", command = ["python", "-m", "app.jobs", "qa"] }
+    security = { cron = "cron(30 5 * * ? *)", command = ["python", "-m", "app.jobs", "security-daily"] }
   }
   description = "UTC schedules. Each job is idempotent and safe to run twice."
 }

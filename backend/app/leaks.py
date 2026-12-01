@@ -21,6 +21,7 @@ from app.breach import Breach, BreachSource, BreachSourceError
 from app.domains import DnsResolver, email_domain_of, recheck_verified, verified_domains
 from app.exposures import record_exposures
 from app.security_core import adapters
+from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
 from app.services import APPROVAL_TTL, audit, notify
 
@@ -139,6 +140,7 @@ def scan_tenant(db: Session, tenant: m.Tenant, source: BreachSource, dns: DnsRes
         summary.alerts += 1
     db.flush()
     created = adapters.sync_exposures(db, tenant.id)           # shared findings layer (dashboard, score, notifications)
+    security_notify.queue_instant(db, tenant.id, created)
     adapters.sync_assets(db, tenant.id)
     adapters.record_scan(db, tenant.id, "leaks", "failed" if summary.stopped in ("auth", "rate_limited", "source_unavailable") else "done",
                          started, summary.stopped, len(created))

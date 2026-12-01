@@ -186,6 +186,7 @@ def test_backfill_fills_the_shared_layer_from_old_data_and_is_idempotent(env):  
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
     with env.Session() as db:
+        db.query(m.SecurityAlert).delete()
         db.query(m.SecurityFinding).delete()                        # as if the data pre-dates the shared layer
         db.query(m.VerifiedAsset).delete()
         db.commit()
@@ -200,6 +201,7 @@ def test_backfill_job_runs_every_tenant_and_one_failure_does_not_block_the_rest(
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
     with env.Session() as db:
+        db.query(m.SecurityAlert).delete()
         db.query(m.SecurityFinding).delete()
         db.add(m.Tenant(name="Broken", api_key_hash="hb"))
         db.commit()

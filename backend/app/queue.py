@@ -45,8 +45,12 @@ def run_leak_scan() -> dict:
     source = get_breach_source()
     if source is None:
         return {"skipped": "no breach data source configured"}
+    from app.deps import get_email_sender
+    from app.security_core import notify
     with SessionLocal() as db:
-        return scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6")))
+        result = scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6")))
+        notify.deliver_queued(db, get_email_sender())
+        return result
 
 
 def run_watchdog_scan(tenant_id: int) -> dict:
@@ -57,9 +61,12 @@ def run_watchdog_scan(tenant_id: int) -> dict:
     aws = get_aws_connector()
     if aws is None:
         return {"skipped": "not configured"}
+    from app.deps import get_email_sender
+    from app.security_core import notify
     with SessionLocal() as db:
         try:
             scan, new = run_scan(db, tenant_id, aws, get_scan_runner(), actor="system")
         except ScanRefused as e:
             return {"skipped": e.reason}
+        notify.deliver_queued(db, get_email_sender())
     return {"status": scan.status, "new_findings": len(new)}

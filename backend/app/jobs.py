@@ -4,8 +4,16 @@ import sys
 
 from app import freescan, qa
 from app.db import SessionLocal
-from app.deps import get_ai, get_aws_connector, get_breach_source, get_dns, get_scan_runner
+from app.deps import (
+    get_ai,
+    get_aws_connector,
+    get_breach_source,
+    get_dns,
+    get_email_sender,
+    get_scan_runner,
+)
 from app.leaks import scan_all
+from app.security_core import notify as security_notify
 from app.watchdog.service import scan_all as watchdog_scan_all
 
 
@@ -22,6 +30,7 @@ def main(argv: list[str]) -> int:
             return 1
         with SessionLocal() as db:
             print(scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6"))))
+            print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
     if argv and argv[0] == "watchdog":
         connector = get_aws_connector()
@@ -30,6 +39,12 @@ def main(argv: list[str]) -> int:
             return 1
         with SessionLocal() as db:
             print(watchdog_scan_all(db, connector, get_scan_runner()))
+            print(security_notify.deliver_queued(db, get_email_sender()))
+        return 0
+    if argv and argv[0] == "security-daily":
+        from app.security_core.daily import run_daily
+        with SessionLocal() as db:
+            print(run_daily(db, get_email_sender()))
         return 0
     if argv and argv[0] == "security-backfill":
         from sqlalchemy import select
@@ -56,7 +71,7 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(freescan.purge(db))
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt | security-backfill")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 

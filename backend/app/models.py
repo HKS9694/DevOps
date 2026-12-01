@@ -416,6 +416,7 @@ class SecurityAlert(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     finding_id: Mapped[int | None] = mapped_column(ForeignKey("security_findings.id"), nullable=True)   # a digest covers many
+    finding_ids: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")                   # JSON list of finding ids (no content)
     channel: Mapped[str] = mapped_column(String(10))                      # chat | email
     mode: Mapped[str] = mapped_column(String(8))                          # instant | digest
     recipient_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

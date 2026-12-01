@@ -348,3 +348,11 @@ def test_bot_decrypts_with_any_key_in_a_rotation_list(monkeypatch):
     import pytest
     with pytest.raises(crypto.CryptoError):
         crypto.decrypt(token)
+
+
+def test_security_alert_is_plain_text_without_buttons(env):
+    bot, be, gw = env
+    be.pending = [note(id=11, event="security_alert", detail="1 new high-severity finding(s): *Shadow* AI paste")]
+    assert bot.deliver_notifications() == 1
+    m = gw.sent[0][1]
+    assert m.approve_action_id is None and "Security alert" in m.plain() and "Advisory only" in m.plain()
