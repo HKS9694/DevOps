@@ -30,6 +30,9 @@ class Tenant(Base):
     ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Leaked-password module: switched on by us only (the "paying customer" gate).
     leak_alerts_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Commercial plan: decides which Product B modules are on (see security_core/plans.py). The per-module switches
+    # below stay as explicit overrides set by us.
+    plan: Mapped[str] = mapped_column(String(10), default="free", server_default="free")
     # Cloud Watchdog module: switched on by us only (the "paying customer" gate).
     watchdog_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Readiness (compliance) module: switched on by us only; the tenant picks its frameworks.
@@ -382,3 +385,78 @@ class EvidenceFile(Base):
     status: Mapped[str] = mapped_column(String(10), default="clean")
     uploaded_by: Mapped[str] = mapped_column(String(320))
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SecurityFinding(Base):
+    """One security issue in the shared Product B layer, whatever module found it. Modules keep their own detail
+    tables; this is what the dashboard, the risk score and the notifications read."""
+    __tablename__ = "security_findings"
+    __table_args__ = (UniqueConstraint("tenant_id", "module", "dedupe_key"), Index("ix_secfind_tenant_status", "tenant_id", "status"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    module: Mapped[str] = mapped_column(String(24))                       # leaks | cloud | shadow_ai | keys | backups | agent_firewall
+    severity: Mapped[str] = mapped_column(String(8))                      # low | medium | high | critical
+    title: Mapped[str] = mapped_column(String(200))
+    why: Mapped[str] = mapped_column(Text, default="")
+    fix: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(14), default="open")      # open | acknowledged | fixed | ignored
+    dedupe_key: Mapped[str] = mapped_column(String(200))
+    source_table: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    source_id: Mapped[int | None] = mapped_column(nullable=True)
+    fix_action: Mapped[str | None] = mapped_column(String(40), nullable=True)   # an automated fix exists (goes through approval)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SecurityAlert(Base):
+    """A notification sent (or queued) for a finding."""
+    __tablename__ = "security_alerts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    finding_id: Mapped[int | None] = mapped_column(ForeignKey("security_findings.id"), nullable=True)   # a digest covers many
+    channel: Mapped[str] = mapped_column(String(10))                      # chat | email
+    mode: Mapped[str] = mapped_column(String(8))                          # instant | digest
+    recipient_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="queued")      # queued | sent | failed
+    reason: Mapped[str | None] = mapped_column(String(80), nullable=True) # reason code only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SecurityScan(Base):
+    __tablename__ = "security_scans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    module: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(10), default="running")   # running | done | failed
+    reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    findings_new: Mapped[int] = mapped_column(default=0)
+    findings_open: Mapped[int] = mapped_column(default=0)
+
+
+class VerifiedAsset(Base):
+    """Something a tenant has proven it owns (a domain, an AWS account). Written by the verification flows."""
+    __tablename__ = "verified_assets"
+    __table_args__ = (UniqueConstraint("tenant_id", "type", "value"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    type: Mapped[str] = mapped_column(String(20))                         # domain | aws_account
+    value: Mapped[str] = mapped_column(String(300))
+    method: Mapped[str] = mapped_column(String(24))                       # dns_txt | external_id_role
+    status: Mapped[str] = mapped_column(String(12), default="verified")  # verified | unverified
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RiskScore(Base):
+    """History of the advisory risk score. Not a certification or a guarantee."""
+    __tablename__ = "risk_scores"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    score: Mapped[int] = mapped_column()
+    breakdown: Mapped[str] = mapped_column(Text, default="{}")            # JSON by module
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
