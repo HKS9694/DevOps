@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>AI Agent Firewall</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f8fafc;color:#0f172a;font:15px/1.5 Inter,system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid #cbd5e1;padding:8px 80px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+header b{font-size:18px;margin-right:14px}header a{padding:8px 12px;border-radius:6px;font-size:14px;color:#0f172a}header a.on{background:#1e40af;color:#fff}
+main{max-width:1120px;margin:0 auto;padding:24px 16px 60px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}
+p.lead{max-width:760px;margin:0 0 12px;color:#1e293b}.ribbon{position:fixed;top:0;right:0;background:#b45309;color:#fff;padding:4px 14px;font-size:12px;letter-spacing:.04em}
+.card{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:14px;margin:10px 0}.row{display:flex;gap:12px;flex-wrap:wrap}
+.stat{flex:1;min-width:150px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:12px}.stat b{font-size:26px;display:block}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #cbd5e1}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e2e8f0;font-size:14px}th{background:#f1f5f9}
+.b{display:inline-block;border:1px solid;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:600}
+.crit{background:#fecaca;border-color:#f87171;color:#450a0a}.high{background:#fee2e2;border-color:#fca5a5;color:#450a0a}.med{background:#fef3c7;border-color:#fbbf24;color:#451a03}.low{background:#f1f5f9;border-color:#cbd5e1}.ok{background:#dcfce7;border-color:#4ade80;color:#052e16}
+.btn{display:inline-block;padding:7px 14px;border-radius:6px;background:#1e40af;color:#fff;font-weight:600;font-size:14px}.btn.o{background:#fff;color:#7f1d1d;border:1px solid #b91c1c}.btn.g{background:#fff;color:#0f172a;border:1px solid #64748b}
+.note{background:#eff6ff;border:1px solid #93c5fd;border-radius:6px;padding:10px 14px;margin:10px 0}.mono{font-family:ui-monospace,monospace;font-size:13px}
+.bar{height:10px;border-radius:5px;background:#e2e8f0;overflow:hidden}.bar i{display:block;height:100%;background:#16a34a}
+</style><div class=ribbon>MOCKUP - not built yet</div><header><b>IT Helpdesk</b><a class="">Tickets</a><a class="">Approvals</a><a class="">Quality report</a><a class="">Overview</a><a class="">Security</a><a class="">Cloud</a><a class="">Readiness</a><a class="">Shadow AI</a><a class="">API keys</a><a class="">Backups</a><a class="on">AI agents</a><a class="">Settings</a></header><main>
+<h1>AI Agent Firewall</h1><p class=lead>Sits between an AI agent and the tools it can use. Risky actions stop and ask a person first. Every attempt is logged.</p>
+<div class=row><div class=stat><b>1</b>Agent connected<br><small>Helpdesk assistant</small></div><div class=stat><b>312</b>Actions this week</div><div class=stat><b>5</b>Waiting for approval</div><div class=stat><b>9</b>Blocked</div></div>
+<h2>Tool rules</h2><table><tr><th>Tool</th><th>Risk</th><th>Rule</th><th>Limit</th></tr>
+<tr><td>Search knowledge base</td><td><span class="b ok">Low</span></td><td>Allow</td><td>60 / min</td></tr>
+<tr><td>Reset password</td><td><span class="b high">High</span></td><td>Needs approval</td><td>10 / hour</td></tr>
+<tr><td>Send email to many people</td><td><span class="b high">High</span></td><td>Needs approval</td><td>2 / day</td></tr>
+<tr><td>Delete a user or file</td><td><span class="b crit">Critical</span></td><td>Block</td><td>-</td></tr></table>
+<h2>Action log</h2><table><tr><th>Time</th><th>Agent</th><th>Tool</th><th>Outcome</th></tr>
+<tr><td>09:14</td><td>Helpdesk assistant</td><td>Reset password</td><td><span class="b med">Sent for approval</span></td></tr>
+<tr><td>09:12</td><td>Helpdesk assistant</td><td>Delete a user</td><td><span class="b crit">Blocked</span> - text in the ticket tried to instruct the agent</td></tr>
+<tr><td>09:10</td><td>Helpdesk assistant</td><td>Search knowledge base</td><td><span class="b ok">Allowed</span></td></tr></table></main>
