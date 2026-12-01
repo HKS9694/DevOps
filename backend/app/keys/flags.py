@@ -35,7 +35,8 @@ def evaluate(*, label: str, name: str, kind: str, status: str, created: datetime
     out: list[Flag] = []
     admin = privilege == "admin"
     # a key that was never used counts from the day it was created
-    idle = _days(last_used or created, now)
+    # only access keys report when they were last used; for app credentials and OAuth apps "unknown" must not look like "unused"
+    idle = _days(last_used or created, now) if kind == "access_key" else None
     if idle is not None and idle >= unused_days:
         out.append(Flag("unused", "critical" if admin else "high", f"Key not used for {idle} days: {what}",
                         "A credential nobody uses is still a way in. If it leaks, nobody will notice it being misused.",

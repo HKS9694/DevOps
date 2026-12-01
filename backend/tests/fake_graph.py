@@ -73,6 +73,14 @@ class FakeGraph:
             hits = [u for u in self.users.values()
                     if u["userPrincipalName"] == m.group(1) or u["mail"] == m.group(2)]
             return httpx.Response(200, json={"value": hits})
+        if req.method == "GET" and path == "/applications":
+            apps = getattr(self, "apps", [])
+            skip = int(q.get("skip", 0))
+            body = {"value": apps[skip: skip + self.page_size]}
+            if skip + self.page_size < len(apps):
+                body["@odata.nextLink"] = ("https://evil.example.com/steal" if self.bad_next_link else
+                                           f"https://graph.microsoft.com/v1.0{path}?skip={skip + self.page_size}")
+            return httpx.Response(200, json=body)
         if req.method == "GET" and path == "/reports/authenticationMethods/userRegistrationDetails":
             rows = [{"isMfaRegistered": u.get("mfa", False)} for u in self.users.values()] + getattr(self, "extra_mfa_rows", [])
             skip = int(q.get("skip", 0))

@@ -31,6 +31,9 @@ class AwsSession(Protocol):
     def env(self) -> dict[str, str]:
         """Short-lived credentials as environment variables, for the isolated scan process only."""
 
+    def iam_keys(self) -> list:
+        """Metadata of every IAM user access key (API Key Watch): ids are masked by the caller, secrets are never read."""
+
     def cost_data(self):
         """Read-only cost data source (see watchdog.cost.CostData)."""
 
@@ -45,6 +48,7 @@ class FakeAwsSession:
     allowed: set[str] = field(default_factory=set)       # actions the simulator reports as allowed
     fail: str | None = None                              # reason raised by every call
     cost: object = None                                  # a FakeCostData
+    keys: list = field(default_factory=list)             # KeyRecord list returned by iam_keys
 
     def role_policies(self):
         if self.fail:
@@ -55,6 +59,11 @@ class FakeAwsSession:
         if self.fail:
             raise AwsError(self.fail)
         return {a: a in self.allowed for a in actions}
+
+    def iam_keys(self):
+        if self.fail:
+            raise AwsError(self.fail)
+        return list(self.keys)
 
     def cost_data(self):
         from app.watchdog.cost import FakeCostData
@@ -148,6 +157,43 @@ class BotoSession:
         except (KeyError, TypeError, ValueError):
             raise AwsError("invalid_response") from None
         except Exception as e:  # noqa: BLE001 - mapped to a reason code
+            raise map_error(e) from None
+        return out
+
+    def iam_keys(self) -> list:
+        """Read-only: ListUsers, ListAccessKeys, GetAccessKeyLastUsed and the policy lists/gets (all inside SecurityAudit)."""
+        from app.keys.privilege import aws_privilege
+        from app.keys.records import KeyRecord, mask
+        iam = self._iam
+        out: list[KeyRecord] = []
+        try:
+            for page in iam.get_paginator("list_users").paginate():
+                for u in page["Users"][:]:
+                    name = u["UserName"]
+                    keys = iam.list_access_keys(UserName=name)["AccessKeyMetadata"]
+                    if not keys:
+                        continue
+                    attached: list[str] = []
+                    docs: list[dict] = []
+                    for pol in iam.list_attached_user_policies(UserName=name)["AttachedPolicies"]:
+                        attached.append(pol["PolicyName"])
+                        meta = iam.get_policy(PolicyArn=pol["PolicyArn"])["Policy"]
+                        docs.append(iam.get_policy_version(PolicyArn=pol["PolicyArn"], VersionId=meta["DefaultVersionId"])["PolicyVersion"]["Document"])
+                    for pname in iam.list_user_policies(UserName=name)["PolicyNames"]:
+                        docs.append(iam.get_user_policy(UserName=name, PolicyName=pname)["PolicyDocument"])
+                    for g in iam.list_groups_for_user(UserName=name)["Groups"]:
+                        for pol in iam.list_attached_group_policies(GroupName=g["GroupName"])["AttachedPolicies"]:
+                            attached.append(pol["PolicyName"])
+                            meta = iam.get_policy(PolicyArn=pol["PolicyArn"])["Policy"]
+                            docs.append(iam.get_policy_version(PolicyArn=pol["PolicyArn"], VersionId=meta["DefaultVersionId"])["PolicyVersion"]["Document"])
+                    priv, detail = aws_privilege(attached, docs)
+                    for k in keys:
+                        used = iam.get_access_key_last_used(AccessKeyId=k["AccessKeyId"]).get("AccessKeyLastUsed", {})
+                        out.append(KeyRecord("aws_iam", k["AccessKeyId"], mask(k["AccessKeyId"]), name, "access_key", k.get("CreateDate"),
+                                             used.get("LastUsedDate"), priv, detail, k.get("Status") == "Active"))
+        except (KeyError, TypeError, ValueError):
+            raise AwsError("invalid_response") from None
+        except Exception as e:  # noqa: BLE001
             raise map_error(e) from None
         return out
 

@@ -66,3 +66,8 @@ def test_reminders_only_for_actionable_flags_and_once_per_period():
     assert flags.due_for_reminder(last_used_flag_codes=["old"], last_reminded=None, now=NOW) is True
     assert flags.due_for_reminder(last_used_flag_codes=["old"], last_reminded=NOW - timedelta(days=29), now=NOW) is False
     assert flags.due_for_reminder(last_used_flag_codes=["unused"], last_reminded=NOW - timedelta(days=30), now=NOW) is True
+
+
+@pytest.mark.parametrize("kind", ["app_credential", "oauth_app"])
+def test_unknown_usage_is_never_reported_as_unused(kind):
+    assert "unused" not in codes(kind=kind, last_used=None, created=NOW - timedelta(days=900))

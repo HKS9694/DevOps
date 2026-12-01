@@ -37,7 +37,7 @@ _A = "https://www.googleapis.com/auth/admin.directory"
 SCOPES_READ = f"{_A}.user.readonly {_A}.group.readonly {_A}.group.member.readonly"
 SCOPE_WRITE_MEMBERS = f"{_A}.group.member"
 SCOPE_WRITE_USERS = f"{_A}.user"
-SCOPE_SECURITY = f"{_A}.user.security"   # only requested for sign-out (session revoke)
+SCOPE_SECURITY = f"{_A}.user.security"   # sign-out (session revoke) and, read-only `tokens.list`, API Key Watch
 ALL_SCOPES = (*SCOPES_READ.split(), SCOPE_WRITE_MEMBERS, SCOPE_WRITE_USERS, SCOPE_SECURITY)
 
 MAX_PAGES = 10
@@ -226,6 +226,40 @@ class GoogleProvider(HttpProvider):
                 return MfaSummary(enrolled, total)
             params = {**params, "pageToken": token}
         raise ProviderError("too_many_pages")
+
+    def list_oauth_apps(self) -> list:
+        """API Key Watch: third-party apps the company's users have authorised, one record per app with its scopes.
+        Needs the admin.directory.user.security scope (Google offers no read-only variant); only `list` calls are made.
+        Capped at MAX_USER_PAGES x 500 users."""
+        from app.keys.privilege import google_privilege
+        from app.keys.records import KeyRecord, mask
+        apps: dict[str, dict] = {}
+        params: dict = {"customer": "my_customer", "maxResults": 500, "fields": "nextPageToken,users(id,suspended)"}
+        user_ids: list[str] = []
+        for _ in range(MAX_USER_PAGES):
+            body = self._request("GET", f"{DIRECTORY}/users", params=params, scope=SCOPES_READ).json()
+            user_ids += [str(u["id"]) for u in body.get("users", []) if not u.get("suspended") and str(u.get("id", "")).isdigit()]
+            token = body.get("nextPageToken")
+            if not token:
+                break
+            params = {**params, "pageToken": token}
+        else:
+            raise ProviderError("too_many_pages")
+        for uid in user_ids:
+            body = self._request("GET", f"{DIRECTORY}/users/{uid}/tokens", scope=SCOPE_SECURITY, allow=(404,))
+            if body.status_code == 404:
+                continue
+            for t in body.json().get("items", []):
+                cid = str(t.get("clientId", ""))
+                if not cid:
+                    continue
+                a = apps.setdefault(cid, {"name": str(t.get("displayText", ""))[:200], "scopes": set()})
+                a["scopes"].update(str(x) for x in t.get("scopes", []))
+        out = []
+        for cid, a in apps.items():
+            priv, detail = google_privilege(sorted(a["scopes"]))
+            out.append(KeyRecord("google_apps", cid, mask(cid), a["name"], "oauth_app", None, None, priv, detail, True))
+        return out
 
     def add_user_to_group(self, email: str, group_id: str) -> None:
         key = self._group_key(group_id)

@@ -49,6 +49,15 @@ class M365Config:
             raise ProviderError("invalid_config:sspr_url")
 
 
+def _parse_dt(value):
+    from datetime import datetime, timezone
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def _check_guid(value: str, what: str) -> str:
     if not isinstance(value, str) or not _GUID.match(value):
         raise ProviderError(f"invalid_{what}")
@@ -159,6 +168,31 @@ class M365Provider(HttpProvider):
             url, params = body.get("@odata.nextLink"), None
             if not url:
                 return MfaSummary(enrolled, total)
+            if not url.startswith(GRAPH + "/"):
+                raise ProviderError("invalid_paging_link")
+        raise ProviderError("too_many_pages")
+
+    def list_app_credentials(self) -> list:
+        """API Key Watch, read-only (Application.Read.All): the secrets and certificates registered on each app, with dates only.
+        Graph never returns secret values here; we ask only for the fields we use."""
+        from app.keys.privilege import m365_privilege
+        from app.keys.records import KeyRecord, mask
+        url: str | None = f"{GRAPH}/applications"
+        params: dict | None = {"$select": "id,displayName,passwordCredentials,keyCredentials,requiredResourceAccess", "$top": "100"}
+        out: list[KeyRecord] = []
+        for _ in range(MAX_USER_PAGES):
+            body = self._request("GET", url, params=params).json()
+            for app in body.get("value", []):
+                priv, detail = m365_privilege(app.get("requiredResourceAccess") or [])
+                for c in (*(app.get("passwordCredentials") or []), *(app.get("keyCredentials") or [])):
+                    kid = str(c.get("keyId", ""))
+                    if not kid:
+                        continue
+                    out.append(KeyRecord("m365_apps", f"{app.get('id', '')}/{kid}", mask(kid), str(app.get("displayName", ""))[:200],
+                                         "app_credential", _parse_dt(c.get("startDateTime")), None, priv, detail, True))
+            url, params = body.get("@odata.nextLink"), None
+            if not url:
+                return out
             if not url.startswith(GRAPH + "/"):
                 raise ProviderError("invalid_paging_link")
         raise ProviderError("too_many_pages")

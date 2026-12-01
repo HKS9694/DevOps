@@ -141,13 +141,19 @@ class FakeGoogle:
         write_users = bool(scopes & WRITE_USERS)
         write_members = bool(scopes & WRITE_MEMBERS)
         if req.method == "GET" and path == "/users":
-            users = [{"isEnrolledIn2Sv": u.get("isEnrolledIn2Sv", False), "suspended": u.get("suspended", False)}
+            users = [{"id": u["id"], "isEnrolledIn2Sv": u.get("isEnrolledIn2Sv", False), "suspended": u.get("suspended", False)}
                      for u in self.users.values()] + getattr(self, "extra_users", [])
             start = int(q.get("pageToken", 0))
             body = {"users": users[start:start + self.page_size]}
             if start + self.page_size < len(users):
                 body["nextPageToken"] = str(start + self.page_size)
             return httpx.Response(200, json=body)
+        if req.method == "GET" and (u := re.fullmatch(r"/users/([^/]+)/tokens", path)):
+            if SCOPE_SECURITY not in scopes:
+                return self.err(403, "insufficientPermissions")
+            if u.group(1) not in self.users:
+                return self.err(404, "notFound")
+            return httpx.Response(200, json={"items": getattr(self, "oauth_tokens", {}).get(u.group(1), [])})
         if req.method == "GET" and (u := re.fullmatch(r"/users/([^/]+)", path)):
             user = self.find_user(u.group(1))
             return httpx.Response(200, json=user) if user else self.err(404, "notFound")
