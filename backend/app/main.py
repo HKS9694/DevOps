@@ -12,6 +12,7 @@ from app import crypto, qa, services
 from app import models as m
 from app.ai import TicketAI
 from app.auth import Actor, Authn, current_actor, current_user, get_authn
+from app.backups.api import router as backups_router
 from app.bot_api import router as bot_router
 from app.compliance_api import admin_router as compliance_admin_router
 from app.compliance_api import router as compliance_router
@@ -51,6 +52,7 @@ app.include_router(dashboard_router)
 app.include_router(staff_router)
 app.include_router(security_router)
 app.include_router(security_core_router)
+app.include_router(backups_router)
 app.include_router(keys_router)
 app.include_router(shadow_router)
 app.include_router(shadow_ext_router)

@@ -44,6 +44,7 @@ variable "schedules" {
     leaks    = { cron = "cron(30 2 * * ? *)", command = ["python", "-m", "app.jobs", "leaks"] }
     watchdog = { cron = "cron(0 3 * * ? *)", command = ["python", "-m", "app.jobs", "watchdog"] }
     keys     = { cron = "cron(30 3 * * ? *)", command = ["python", "-m", "app.jobs", "keys"] }
+    backups  = { cron = "cron(45 3 * * ? *)", command = ["python", "-m", "app.jobs", "backups"] }
     purge    = { cron = "cron(0 4 * * ? *)", command = ["python", "-m", "app.jobs", "purge"] }
     qa       = { cron = "cron(30 4 * * ? *)", command = ["python", "-m", "app.jobs", "qa"] }
     security = { cron = "cron(30 5 * * ? *)", command = ["python", "-m", "app.jobs", "security-daily"] }

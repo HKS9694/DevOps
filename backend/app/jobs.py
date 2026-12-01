@@ -64,6 +64,30 @@ def main(argv: list[str]) -> int:
             print(out)
             print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
+    if argv and argv[0] == "backups":
+        from sqlalchemy import select
+
+        from app import models as m
+        from app.backups import service as backups_service
+        from app.security_core.plans import module_enabled
+        connector = get_aws_connector()
+        if connector is None:
+            print("Backup Restore Verifier needs WATCHDOG_AWS_ACCOUNT_ID")
+            return 1
+        with SessionLocal() as db:
+            out = {}
+            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+                if not module_enabled(db.get(m.Tenant, tid), "backups"):
+                    continue
+                try:
+                    out[tid] = backups_service.sync(db, tid, connector)
+                    db.commit()
+                except Exception:  # noqa: BLE001 - one tenant never blocks the others
+                    db.rollback()
+                    out[tid] = "failed"
+            print(out)
+            print(security_notify.deliver_queued(db, get_email_sender()))
+        return 0
     if argv and argv[0] == "security-daily":
         from app.security_core.daily import run_daily
         with SessionLocal() as db:
@@ -96,7 +120,7 @@ def main(argv: list[str]) -> int:
             out["shadow_ai_events_deleted"] = shadow_findings.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 
