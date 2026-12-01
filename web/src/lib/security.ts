@@ -1,6 +1,7 @@
 export type Domain = {
   id: number; domain: string; status: "pending" | "verified" | "unverified"; verified_at: string | null;
   dns?: { record_type: string; record_name: string; record_value: string };
+  token_expires_at?: string | null; token_expired?: boolean;
 };
 export type Exposure = {
   id: number; email: string; breach: string; breach_date: string | null; data_classes: string[];

@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/labels";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { DOMAIN_STATUS_LABEL, SEVERITY_LABEL, SEVERITY_OPTIONS, cleanSecurityFilters, type Domain, type Exposure, type LeakSettings } from "@/lib/security";
-import { acknowledge, addDomain, removeDomain, saveSettings, verifyDomain } from "./actions";
+import { acknowledge, addDomain, removeDomain, renewDomain, saveSettings, verifyDomain } from "./actions";
 
 export const metadata: Metadata = { title: "Security" };
 const PAGE = 25;
@@ -22,6 +22,8 @@ const NOTICES: Record<string, { text: string; error: boolean }> = {
   no_record: { text: "We could not find the DNS record yet. DNS changes can take a while; try again shortly.", error: true },
   wait: { text: "Please wait a moment before checking again.", error: true },
   dns_down: { text: "DNS could not be reached. Please try again later.", error: true },
+  token_expired: { text: "The verification record has expired (they are valid for a week). Choose “Get a new record”, publish it, then check again.", error: true },
+  renewed: { text: "A new record was created. Publish it at your domain provider, then choose “Check now”.", error: false },
   taken: { text: "That domain is already verified by another company.", error: true },
   bad_settings: { text: "Those settings are not allowed together.", error: true },
   forbidden: { text: "You are not allowed to do that.", error: true },
@@ -87,6 +89,8 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
             {d.status !== "verified" && d.dns && (
               <div className="mt-2 text-sm">
                 <p>Add this DNS record at your domain provider to prove you own the domain:</p>
+                {d.token_expired ? <p role="alert" className="mt-1 font-medium text-red-900">This record has expired. Get a new one below.</p>
+                  : d.token_expires_at ? <p className="mt-1 text-slate-700">Valid until {formatDate(d.token_expires_at)}.</p> : null}
                 <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                   <dt className="font-medium">Type</dt><dd>{d.dns.record_type}</dd>
                   <dt className="font-medium">Name</dt><dd><code className="break-all">{d.dns.record_name}</code></dd>
@@ -95,7 +99,13 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
               </div>
             )}
             <div className="mt-3 flex flex-wrap gap-3">
-              {d.status !== "verified" && (
+              {d.status !== "verified" && d.token_expired && (
+                <form action={renewDomain}>
+                  <input type="hidden" name="id" value={d.id} />
+                  <button type="submit" className="min-h-11 rounded bg-blue-800 px-4 font-medium text-white hover:bg-blue-900">Get a new record<span className="sr-only"> for {d.domain}</span></button>
+                </form>
+              )}
+              {d.status !== "verified" && !d.token_expired && (
                 <form action={verifyDomain}>
                   <input type="hidden" name="id" value={d.id} />
                   <button type="submit" className="min-h-11 rounded bg-slate-900 px-4 font-medium text-white hover:bg-slate-700">Check now<span className="sr-only"> for {d.domain}</span></button>

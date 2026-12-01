@@ -8,6 +8,7 @@ removed it), scanning stops. A domain is verified for at most one tenant at a ti
 import hmac
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from app.services import audit
 RECORD_PREFIX = "_it-helpdesk-verify."
 VALUE_PREFIX = "it-helpdesk-verify="
 MAX_DOMAINS_PER_TENANT = 20
+TOKEN_TTL = timedelta(days=7)          # an unused verification token stops being accepted after a week; ask for a fresh one
 
 _LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 _TLD = re.compile(r"^([a-z]{2,24}|xn--[a-z0-9-]{2,59})$")
@@ -81,6 +83,19 @@ class SystemDnsResolver:
 def instructions(d: m.VerifiedDomain) -> dict:
     return {"record_type": "TXT", "record_name": RECORD_PREFIX + d.domain,
             "record_value": VALUE_PREFIX + d.token}
+
+
+def token_expires_at(d: m.VerifiedDomain) -> datetime | None:
+    """When the token stops being accepted (None once the domain is verified: a verified domain is re-proven by the record, not the token's age)."""
+    if d.status == "verified" or d.created_at is None:
+        return None
+    created = d.created_at if d.created_at.tzinfo else d.created_at.replace(tzinfo=timezone.utc)
+    return created + TOKEN_TTL
+
+
+def token_expired(d: m.VerifiedDomain, now: datetime | None = None) -> bool:
+    exp = token_expires_at(d)
+    return exp is not None and (now or m.now()) > exp
 
 
 def new_token() -> str:

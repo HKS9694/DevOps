@@ -34,7 +34,14 @@ export async function verifyDomain(formData: FormData) {
   await guard();
   const id = intId(String(formData.get("id") ?? ""));
   if (!id) redirect("/security");
-  await run(() => api(`/security/domains/${id}/verify`, { method: "POST", returnTo: "/security" }), "verified", { 422: "no_record", 429: "wait", 502: "dns_down", 409: "taken" });
+  await run(() => api(`/security/domains/${id}/verify`, { method: "POST", returnTo: "/security" }), "verified", { 422: "no_record", 429: "wait", 502: "dns_down", 409: "taken", 410: "token_expired" });
+}
+
+export async function renewDomain(formData: FormData) {
+  await guard();
+  const id = intId(String(formData.get("id") ?? ""));
+  if (!id) redirect("/security");
+  await run(() => api(`/security/domains/${id}/renew`, { method: "POST", returnTo: "/security" }), "renewed", { 409: "taken" });
 }
 
 export async function removeDomain(formData: FormData) {

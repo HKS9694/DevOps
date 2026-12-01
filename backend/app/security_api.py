@@ -24,6 +24,8 @@ from app.domains import (
     new_token,
     normalize_domain,
     record_present,
+    token_expired,
+    token_expires_at,
 )
 from app.leaks import scan_all
 from app.security_core import adapters
@@ -75,6 +77,9 @@ def _out(d: m.VerifiedDomain) -> dict:
            "verified_at": d.verified_at.isoformat() if d.verified_at else None}
     if d.status != "verified":
         out["dns"] = instructions(d)
+        exp = token_expires_at(d)
+        out["token_expires_at"] = exp.isoformat() if exp else None
+        out["token_expired"] = token_expired(d)
     return out
 
 
@@ -122,6 +127,8 @@ def verify_domain(domain_id: int, user: m.User = Depends(module_admin),
     now = m.now()
     if d.last_checked_at and now - _utc(d.last_checked_at) < MIN_RECHECK:
         raise HTTPException(429, "please wait a moment before checking again")
+    if token_expired(d, now):
+        raise HTTPException(410, "token_expired")
     d.last_checked_at = now
     db.commit()                                   # the throttle counts even if the lookup fails
     try:
@@ -139,6 +146,18 @@ def verify_domain(domain_id: int, user: m.User = Depends(module_admin),
     except IntegrityError:                        # another tenant verified it first
         db.rollback()
         raise HTTPException(409, "this domain is not available") from None
+    return _out(d)
+
+
+@router.post("/domains/{domain_id}/renew")
+def renew_domain_token(domain_id: int, user: m.User = Depends(module_admin), db: Session = Depends(get_db)):
+    """A new token (and a fresh week) for a domain that is not verified. The old record no longer matches."""
+    d = _own(db, user, domain_id)
+    if d.status == "verified":
+        raise HTTPException(409, "domain already verified")
+    d.token, d.created_at, d.last_checked_at = new_token(), m.now(), None
+    audit(db, user.tenant_id, user.email, "domain.token_renewed", "domain", d.id, d.domain)
+    db.commit()
     return _out(d)
 
 

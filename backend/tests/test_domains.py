@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app import deps, main
@@ -289,3 +289,56 @@ def test_system_resolver_turns_failures_into_dns_error(monkeypatch):
         raise dns.resolver.NXDOMAIN()
     monkeypatch.setattr(dns.resolver.Resolver, "resolve", gone)
     assert SystemDnsResolver().txt("_it-helpdesk-verify.a.example.com") == []
+
+
+# ---- the verification token expires after a week
+def age_domain(Session, days):
+    with Session() as db:
+        d = db.scalar(select(m.VerifiedDomain))
+        d.created_at = m.now() - timedelta(days=days)
+        db.commit()
+
+
+def test_an_old_unused_token_is_refused_until_it_is_renewed(client, Session, dns):
+    key, _ = enable(client, Session)
+    d = add(client, key).json()
+    assert d["token_expired"] is False and d["token_expires_at"]
+    age_domain(Session, 8)
+    h = hdr(key, "admin@A.com")
+    assert client.get("/security/domains", headers=h).json()[0]["token_expired"] is True
+    publish(dns, d)                                                          # the right record, but the token is too old
+    r = client.post(f"/security/domains/{d['id']}/verify", headers=h)
+    assert r.status_code == 410 and r.json()["detail"] == "token_expired" and dns.queries == []      # refused before any DNS lookup
+    new = client.post(f"/security/domains/{d['id']}/renew", headers=h).json()
+    assert new["token_expired"] is False and new["dns"]["record_value"] != d["dns"]["record_value"]
+    assert client.post(f"/security/domains/{d['id']}/verify", headers=h).status_code == 422            # the old record no longer matches
+    publish(dns, new)
+    with Session() as db:
+        db.execute(update(m.VerifiedDomain).values(last_checked_at=None))                 # skip the 30 second throttle
+        db.commit()
+    assert client.post(f"/security/domains/{d['id']}/verify", headers=h).json()["status"] == "verified"
+    with Session() as db:
+        assert "domain.token_renewed" in {a.event for a in db.scalars(select(m.AuditLog))}
+
+
+def test_a_verified_domain_never_expires_and_cannot_be_renewed(client, Session, dns):
+    key, _ = enable(client, Session)
+    d = add(client, key).json()
+    publish(dns, d)
+    h = hdr(key, "admin@A.com")
+    assert client.post(f"/security/domains/{d['id']}/verify", headers=h).json()["status"] == "verified"
+    age_domain(Session, 400)
+    out = client.get("/security/domains", headers=h).json()[0]
+    assert out["status"] == "verified" and "token_expired" not in out
+    assert client.post(f"/security/domains/{d['id']}/renew", headers=h).status_code == 409
+    with Session() as db:
+        assert recheck_verified(db, db.scalar(select(m.VerifiedDomain)), dns) is True           # re-proven by the record, not by the token's age
+
+
+def test_renew_is_admin_only_module_gated_and_tenant_isolated(client, Session, dns):
+    key, _ = enable(client, Session)
+    d = add(client, key).json()
+    other, _ = enable(client, Session, "B")
+    assert client.post(f"/security/domains/{d['id']}/renew", headers=hdr(key, "emp@x.com")).status_code == 403
+    assert client.post(f"/security/domains/{d['id']}/renew", headers=hdr(other, "admin@B.com")).status_code == 404
+    assert client.post(f"/security/domains/{d['id']}/renew").status_code in (401, 403)
