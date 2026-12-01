@@ -1,2 +1,2 @@
 -r ../core/requirements.in
-slack-bolt>=1.18
+slack-bolt>=1.30.0
