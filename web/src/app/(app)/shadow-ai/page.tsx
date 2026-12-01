@@ -109,7 +109,7 @@ export default async function ShadowAiPage({ searchParams }: { searchParams: Pro
           <span className="block text-sm text-slate-700">For example project code names. Keywords are visible to the browser extension on every enrolled computer.</span>
           <textarea id="keywords" name="keywords" rows={4} defaultValue={p.keywords.join("\n")} className="mt-1 w-full max-w-md rounded border border-slate-500 px-2 py-1" />
         </p>
-        <button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Save policy</button>
+        <button type="submit" className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Save policy</button>
       </form>
 
       <h2 className="mt-10 text-lg font-semibold">3. Install on company computers</h2>

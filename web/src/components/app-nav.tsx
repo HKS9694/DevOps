@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Mark } from "@/components/brand";
 import { NavLink } from "@/components/nav-link";
 import { PRODUCTS, productOf } from "@/lib/product";
 
@@ -15,7 +16,7 @@ export function AppNav({ rights }: { rights: NavRights }) {
   const product = productOf(path) ?? "esyit";
   return (
     <>
-      <Link href="/" className="inline-flex min-h-11 items-center text-sm text-slate-700 underline">Esy Shapes</Link>
+      <Link href="/" className="inline-flex min-h-11 items-center" aria-label="EsyShapes website"><Mark className="h-9 w-auto" /></Link>
       <span className="border-l border-slate-300 pl-4 text-lg font-semibold">{PRODUCTS[product].name}</span>
       {product === "esyit" ? (
         <nav aria-label="Main" className="flex flex-wrap gap-1">

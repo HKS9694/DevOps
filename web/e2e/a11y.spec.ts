@@ -88,7 +88,7 @@ test.describe("structure, titles, language, keyboard", () => {
 
   test("each page has a distinct title, exactly one h1 and a lang attribute", async ({ page }) => {
     await page.goto("/login");
-    await expect(page).toHaveTitle("Log in · Esy Shapes");
+    await expect(page).toHaveTitle("Log in · EsyShapes");
     expect(await page.locator("html").getAttribute("lang")).toBe("en");
     await expect(await headings(page)).toHaveCount(1);
     await signIn(page, "admin@acme.test", "/tickets");

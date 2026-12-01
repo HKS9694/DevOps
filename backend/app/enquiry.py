@@ -91,7 +91,7 @@ def submit(db: Session, *, kind: str, product: str, name: str, email: str, compa
     db.commit()                                              # stored before anything else can fail
     if sender is not None and notify_to:
         try:
-            sender.send(notify_to, f"[Esy Shapes] New {LABEL[kind].lower()} enquiry ({PRODUCT_LABEL[product]})",
+            sender.send(notify_to, f"[EsyShapes] New {LABEL[kind].lower()} enquiry ({PRODUCT_LABEL[product]})",
                         f"Type: {LABEL[kind]}\nProduct: {PRODUCT_LABEL[product]}\nFrom: {name}" + (f" ({company})" if company else "") + f" <{email}>\n\n{body}\n")
             row.notified = True
             db.commit()

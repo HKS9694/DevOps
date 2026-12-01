@@ -50,7 +50,7 @@ const btn = "inline-flex min-h-11 items-center rounded px-5 font-medium";
 export function Actions({ login, loginLabel, demoKind = "demo", product }: { login: string; loginLabel: string; demoKind?: string; product: string }) {
   return (
     <div className="mt-6 flex flex-wrap gap-3">
-      <a href={login} className={`${btn} bg-blue-800 text-white hover:bg-blue-900`}>{loginLabel}</a>
+      <a href={login} className={`${btn} bg-leaf-700 text-white hover:bg-leaf-800`}>{loginLabel}</a>
       <Link href={`/contact?kind=${demoKind}&product=${product}`} className={`${btn} border border-slate-700 hover:bg-slate-100`}>Request a demo</Link>
     </div>
   );

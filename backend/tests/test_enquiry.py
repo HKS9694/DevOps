@@ -45,7 +45,7 @@ def test_a_valid_enquiry_is_stored_emailed_and_nothing_is_echoed(env, Session):
     assert (e.kind, e.product, e.email, e.company, e.status, e.notified) == ("demo", "esyit_manage", "asha@example.com", "Rao Traders", "new", True)
     assert e.ip_hash and "testclient" not in e.ip_hash and len(e.ip_hash) == 64
     (to, subject, body), = env.mail.sent
-    assert to == "team@esyshapes.test" and subject == "[Esy Shapes] New demo enquiry (EsyIT Manage)" and "Asha Rao" in body and "40 staff" in body
+    assert to == "team@esyshapes.test" and subject == "[EsyShapes] New demo enquiry (EsyIT Manage)" and "Asha Rao" in body and "40 staff" in body
 
 
 def test_an_email_outage_or_no_email_setup_never_loses_the_enquiry(env, Session, monkeypatch):

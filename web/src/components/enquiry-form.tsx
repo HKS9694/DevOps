@@ -77,7 +77,7 @@ export function EnquiryForm({ consentText, initialKind, initialProduct }: { cons
         <label htmlFor="consent">{consentText}</label>
       </p>
       {state.kind === "error" && <p role="alert" className="rounded border border-red-300 bg-red-50 px-4 py-3 text-red-900">{state.message}</p>}
-      <button type="submit" disabled={state.kind === "busy"} className="min-h-11 rounded bg-blue-800 px-6 font-medium text-white hover:bg-blue-900 disabled:opacity-60">
+      <button type="submit" disabled={state.kind === "busy"} className="min-h-11 rounded bg-leaf-700 px-6 font-medium text-white hover:bg-leaf-800 disabled:opacity-60">
         {state.kind === "busy" ? "Sending…" : "Send message"}
       </button>
     </form>

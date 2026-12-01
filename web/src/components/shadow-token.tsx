@@ -14,7 +14,7 @@ export function ShadowToken() {
           <label htmlFor="label" className="block font-medium">Name for this token</label>
           <input id="label" name="label" required maxLength={80} placeholder="All laptops" className="min-h-11 w-64 rounded border border-slate-500 px-2" />
         </p>
-        <button type="submit" disabled={pending} className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900 disabled:opacity-60">
+        <button type="submit" disabled={pending} className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800 disabled:opacity-60">
           {pending ? "Creating…" : "Create enrolment token"}
         </button>
       </form>

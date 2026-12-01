@@ -123,4 +123,4 @@ A policy layer between AI agents and their tools: default-deny tool rules with r
 Guides for customers: `docs/verify-domain.md` (prove you own an email domain) and `docs/connect-aws.md` (create the read-only role).
 
 ## The company website
-Public pages for Esy Shapes (home, the two products with how-to guides, services, contact form) and a separate login for each product. Structure, how to edit the wording, the contact form and settings: `docs/website.md`.
+Public pages for EsyShapes (home, the two products with how-to guides, services, contact form) and a separate login for each product. Structure, how to edit the wording, the contact form and settings: `docs/website.md`.

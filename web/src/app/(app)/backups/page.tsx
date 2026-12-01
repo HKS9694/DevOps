@@ -83,7 +83,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       </dl>
       <p className="mt-2 text-sm">{s.last_scan ? `Last check: ${s.last_scan.status === "done" ? "finished" : "failed"} ${formatDate(s.last_scan.finished_at)}${s.last_scan.reason === "partial_read" ? ". Some services could not be read; their results are unchanged." : ""}` : "No check has run yet. It needs your AWS account to be connected on the Cloud page."}</p>
       <div className="mt-3 flex flex-wrap gap-3">
-        <form action={checkNow}><button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Check now</button></form>
+        <form action={checkNow}><button type="submit" className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Check now</button></form>
         <a href="/backups/report" className="inline-flex min-h-11 items-center rounded border border-slate-700 bg-white px-5 font-medium hover:bg-slate-100">Download report (PDF)</a>
       </div>
 
@@ -121,7 +121,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       </form>
       {sandbox.account_id && (
         <div className="mt-3 flex flex-wrap gap-3">
-          <form action={verifySandbox}><button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Check the sandbox role</button></form>
+          <form action={verifySandbox}><button type="submit" className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Check the sandbox role</button></form>
           <form action={removeSandbox}><button type="submit" className="min-h-11 rounded border border-red-700 px-5 font-medium text-red-900 hover:bg-red-50">Disconnect the sandbox</button></form>
         </div>
       )}

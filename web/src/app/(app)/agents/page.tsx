@@ -124,7 +124,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <p><label htmlFor="tool_ph" className="block text-sm font-medium">Per hour</label><input id="tool_ph" name="per_hour" inputMode="numeric" className="min-h-11 w-24 rounded border border-slate-500 px-2" /></p>
         <p><label htmlFor="tool_pd" className="block text-sm font-medium">Per day</label><input id="tool_pd" name="per_day" inputMode="numeric" className="min-h-11 w-24 rounded border border-slate-500 px-2" /></p>
         <p><label htmlFor="tool_desc" className="block text-sm font-medium">What it does</label><input id="tool_desc" name="description" maxLength={200} className="min-h-11 w-64 rounded border border-slate-500 px-2" /></p>
-        <button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Save rule</button>
+        <button type="submit" className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Save rule</button>
       </form>
 
       <h2 className="mt-10 text-lg font-semibold">Action log</h2>

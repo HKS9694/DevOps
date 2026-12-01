@@ -13,7 +13,7 @@ export function RotateKey() {
           <input id="confirm" type="checkbox" name="confirm" value="yes" required className="mt-1 size-5" />
           <label htmlFor="confirm">I understand the current key stops working immediately, so integrations using it must be updated.</label>
         </p>
-        <button type="submit" disabled={pending} className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900 disabled:opacity-60">
+        <button type="submit" disabled={pending} className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800 disabled:opacity-60">
           {pending ? "Rotating…" : "Rotate API key"}
         </button>
       </form>

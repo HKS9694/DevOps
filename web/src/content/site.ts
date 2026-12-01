@@ -5,10 +5,10 @@
  * DRAFT: services, contact details and legal text are drafts for the owner to confirm before publishing.
  */
 export const COMPANY = {
-  name: "Esy Shapes",
+  name: "EsyShapes",
   intro: "We build software that helps small and mid-sized companies run their IT and stay safer, without needing a big IT department.",
   about: [
-    "Esy Shapes is a small software company. We make two separate products, and we help companies use them.",
+    "EsyShapes is a small software company. We make two separate products, and we help companies use them.",
     "Our products are built for companies of roughly 10 to 200 people that work in the cloud, on Microsoft 365 or Google Workspace.",
     "We keep things plain: clear screens, plain-language explanations, and a person always approves anything risky.",
   ],

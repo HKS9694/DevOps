@@ -102,7 +102,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
               {d.status !== "verified" && d.token_expired && (
                 <form action={renewDomain}>
                   <input type="hidden" name="id" value={d.id} />
-                  <button type="submit" className="min-h-11 rounded bg-blue-800 px-4 font-medium text-white hover:bg-blue-900">Get a new record<span className="sr-only"> for {d.domain}</span></button>
+                  <button type="submit" className="min-h-11 rounded bg-leaf-700 px-4 font-medium text-white hover:bg-leaf-800">Get a new record<span className="sr-only"> for {d.domain}</span></button>
                 </form>
               )}
               {d.status !== "verified" && !d.token_expired && (

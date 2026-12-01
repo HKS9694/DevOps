@@ -82,7 +82,7 @@ export default async function KeysPage({ searchParams }: { searchParams: Promise
           ))}
         </ul>
       )}
-      <form action={syncNow} className="mt-3"><button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Refresh now</button></form>
+      <form action={syncNow} className="mt-3"><button type="submit" className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Refresh now</button></form>
 
       <h2 className="mt-8 text-lg font-semibold">Limits</h2>
       <form action={saveSettings} className="mt-2 flex flex-wrap items-end gap-4">

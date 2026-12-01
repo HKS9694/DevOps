@@ -39,7 +39,7 @@ export default async function QaPage({ searchParams }: { searchParams: Promise<R
           <label htmlFor="month" className="block text-sm font-medium">Month</label>
           <input id="month" name="month" type="month" defaultValue={s.month} className="mt-1 min-h-11 rounded border border-slate-500 px-3" />
         </div>
-        <button type="submit" className="min-h-11 rounded bg-blue-800 px-4 font-medium text-white hover:bg-blue-900">Show</button>
+        <button type="submit" className="min-h-11 rounded bg-leaf-700 px-4 font-medium text-white hover:bg-leaf-800">Show</button>
       </form>
       <p className="mt-3 max-w-3xl rounded border border-slate-300 bg-white p-3 text-sm">{s.note} Scores combine time to resolution (target {s.sla_minutes} minutes) with an AI review of the resolution note where one exists.</p>
 

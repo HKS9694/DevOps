@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { LoginPanel, Notices, loginMessage } from "@/components/login-panel";
+import { LoginShell } from "@/components/login-shell";
 import { PRODUCTS, landingFor, productOf, type Product } from "@/lib/product";
 import { safeReturnTo } from "@/lib/safe-redirect";
 
@@ -19,22 +19,21 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     return <LoginPanel product={product} landing={landingFor(product, returnTo)} error={error} signedOut={signedOut} />;
   }
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-4 py-12">
-      <p className="text-sm font-medium text-slate-700"><Link href="/" className="underline">Esy Shapes</Link></p>
-      <h1 className="mt-1 text-2xl font-semibold">Log in</h1>
+    <LoginShell wide>
+      <h1 className="text-3xl font-bold">Log in</h1>
       <p className="mt-2 text-slate-700">Choose the product you use. They are separate services; your company can have one or both.</p>
       <Notices error={error} signedOut={signedOut} />
       <ul className="mt-8 grid gap-4 sm:grid-cols-2">
         {(Object.keys(PRODUCTS) as Product[]).map((k) => (
-          <li key={k} className="rounded border border-slate-300 bg-white p-4">
-            <h2 className="text-lg font-semibold">{PRODUCTS[k].name}</h2>
+          <li key={k} className="flex flex-col rounded border border-mist-200 bg-white p-5">
+            <h2 className="text-lg font-bold">{PRODUCTS[k].name}</h2>
             <p className="mt-1 text-sm text-slate-700">{PRODUCTS[k].tagline}</p>
-            <a href={`/login/${PRODUCTS[k].slug}`} className="mt-4 inline-flex min-h-11 items-center rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">
+            <a href={`/login/${PRODUCTS[k].slug}`} className="mt-5 inline-flex min-h-11 items-center justify-center rounded bg-leaf-700 px-5 text-center font-medium text-white hover:bg-leaf-800">
               Log in to {PRODUCTS[k].name}
             </a>
           </li>
         ))}
       </ul>
-    </main>
+    </LoginShell>
   );
 }

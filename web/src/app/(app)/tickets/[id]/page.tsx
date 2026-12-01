@@ -46,7 +46,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
 
   return (
     <article aria-labelledby="h">
-      <Link href="/tickets" className="inline-flex min-h-11 items-center text-blue-900 underline">← All tickets</Link>
+      <Link href="/tickets" className="inline-flex min-h-11 items-center text-leaf-800 underline">← All tickets</Link>
       <h1 id="h" className="mt-2 flex flex-wrap items-center gap-3 text-2xl font-semibold">
         Ticket #{t.id} <StatusBadge status={t.status} />
       </h1>
@@ -122,7 +122,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
                 <input type="hidden" name="id" value={t.id} />
                 <label htmlFor="note-input" className="block font-medium">Resolution note <span className="font-normal text-slate-700">(optional; do not include passwords)</span></label>
                 <textarea id="note-input" name="note" rows={4} maxLength={2000} className="mt-1 w-full rounded border border-slate-500 p-3" />
-                <button type="submit" className="mt-3 min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Mark as resolved</button>
+                <button type="submit" className="mt-3 min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800">Mark as resolved</button>
               </form>
             </section>
           )}

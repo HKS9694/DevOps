@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { LoginShell } from "@/components/login-shell";
 import { PRODUCTS, type Product } from "@/lib/product";
 
 const MESSAGES: Record<string, string> = {
@@ -29,19 +29,18 @@ const BLURB: Record<Product, string> = {
 /** One product's sign-in. A plain link on purpose: it must not be prefetched, because it starts a login. */
 export function LoginPanel({ product, landing, error, signedOut }: { product: Product; landing: string; error?: string; signedOut?: boolean }) {
   const p = PRODUCTS[product];
+  const other = product === "esyit" ? PRODUCTS.secure : PRODUCTS.esyit;
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <p className="text-sm font-medium text-slate-700"><Link href="/" className="underline">Esy Shapes</Link></p>
-      <h1 className="mt-1 text-2xl font-semibold">{p.name}</h1>
+    <LoginShell>
+      <h1 className="text-3xl font-bold">{p.name}</h1>
       <p className="mt-2 text-slate-700">{BLURB[product]}</p>
       <Notices error={error} signedOut={signedOut} />
-      <a href={`/auth/login?returnTo=${encodeURIComponent(landing)}`} className="mt-8 inline-flex min-h-11 items-center justify-center rounded bg-blue-800 px-5 py-2 font-medium text-white hover:bg-blue-900">
+      <a href={`/auth/login?returnTo=${encodeURIComponent(landing)}`} className="mt-8 inline-flex min-h-11 items-center justify-center rounded bg-leaf-700 px-6 py-2 font-medium text-white hover:bg-leaf-800">
         Sign in
       </a>
       <p className="mt-6 text-sm text-slate-700">
-        Looking for {product === "esyit" ? PRODUCTS.secure.name : PRODUCTS.esyit.name}?{" "}
-        <a href={`/login/${(product === "esyit" ? PRODUCTS.secure : PRODUCTS.esyit).slug}`} className="underline">Log in there instead</a>.
+        Looking for {other.name}? <a href={`/login/${other.slug}`} className="underline">Log in there instead</a>.
       </p>
-    </main>
+    </LoginShell>
   );
 }

@@ -1,6 +1,6 @@
-# The Esy Shapes website
+# The EsyShapes website
 
-The company website lives inside the web app (`web/`), as public pages next to the signed-in dashboards. Esy Shapes is the company; **EsyIT Manage** and **EsySecure Watch** are two separate products, each with its own pages, its own login and its own menu.
+The company website lives inside the web app (`web/`), as public pages next to the signed-in dashboards. EsyShapes is the company; **EsyIT Manage** and **EsySecure Watch** are two separate products, each with its own pages, its own login and its own menu.
 
 ## Pages
 | Route | What it is |

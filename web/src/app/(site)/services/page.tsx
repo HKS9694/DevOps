@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHead } from "@/components/site-ui";
 import { SERVICES } from "@/content/site";
 
-export const metadata: Metadata = { title: "Services: support and projects", description: "Support and project work from Esy Shapes, around EsyIT Manage and EsySecure Watch." };
+export const metadata: Metadata = { title: "Services: support and projects", description: "Support and project work from EsyShapes, around EsyIT Manage and EsySecure Watch." };
 
 export default function ServicesPage() {
   return (
@@ -15,7 +15,7 @@ export default function ServicesPage() {
             <h2 id={`${s.id}-h`} className="text-2xl font-semibold">{s.title}</h2>
             <p className="mt-2 text-slate-800">{s.text}</p>
             <ul className="mt-4 list-disc space-y-1 pl-5 text-slate-800">{s.items.map((i) => <li key={i}>{i}</li>)}</ul>
-            <Link href={`/contact?kind=${s.id === "support" ? "support" : "project"}`} className="mt-auto inline-flex min-h-11 w-fit items-center rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900 mt-6">
+            <Link href={`/contact?kind=${s.id === "support" ? "support" : "project"}`} className="mt-auto inline-flex min-h-11 w-fit items-center rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800 mt-6">
               {s.id === "support" ? "Ask about support" : "Discuss a project"}
             </Link>
           </section>

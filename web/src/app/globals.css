@@ -1,12 +1,35 @@
 @import "tailwindcss";
 
+/* EsyShapes brand, sampled from the logo. forest = the shield and the dark wordmark, leaf = the green of "Shapes", mint = the circuit nodes.
+   Text and buttons use leaf-700 or darker (white text on it passes WCAG AA); leaf-600 is for large graphics and accents. */
+@theme {
+  --color-forest-950: #0a2324;
+  --color-forest-900: #0d3331;
+  --color-forest-800: #114643;
+  --color-forest-700: #1a5c57;
+  --color-leaf-600: #0d9f6e;
+  --color-leaf-700: #0a7a55;
+  --color-leaf-800: #086346;
+  --color-leaf-900: #064d37;
+  --color-mint-400: #2ee6a6;
+  --color-mint-200: #b4f3dc;
+  --color-mist-50: #f5f9f8;
+  --color-mist-100: #eaf2f0;
+  --color-mist-200: #d6e4e1;
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+
 :root { color-scheme: light; }
 
 /* Visible keyboard focus everywhere. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 3px solid var(--color-leaf-700);
   outline-offset: 2px;
 }
+
+/* Headings carry the brand's geometric grotesque. */
+:where(h1, h2, h3) { font-family: var(--font-display); letter-spacing: -0.015em; color: var(--color-forest-950); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

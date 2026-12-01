@@ -27,7 +27,7 @@ export function NewAgent() {
       <form action={action} className="flex flex-wrap items-end gap-3">
         <p><label htmlFor="agent_name" className="block text-sm font-medium">Agent name</label><input id="agent_name" name="name" required maxLength={80} placeholder="Support assistant" className="min-h-11 w-64 rounded border border-slate-500 px-2" /></p>
         <p><label htmlFor="agent_approver" className="block text-sm font-medium">Who approves its risky actions (email)</label><input id="agent_approver" name="approver_email" type="email" placeholder="manager@company.com" className="min-h-11 w-72 rounded border border-slate-500 px-2" /></p>
-        <button type="submit" disabled={pending} className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900 disabled:opacity-60">{pending ? "Registering…" : "Register agent"}</button>
+        <button type="submit" disabled={pending} className="min-h-11 rounded bg-leaf-700 px-5 font-medium text-white hover:bg-leaf-800 disabled:opacity-60">{pending ? "Registering…" : "Register agent"}</button>
       </form>
       <Shown state={state} />
     </div>

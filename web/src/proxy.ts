@@ -10,7 +10,7 @@ import { unseal } from "@/lib/seal";
 const PUBLIC = [
   /^\/login(\/[a-z-]+)?$/, /^\/auth\//, /^\/free-scan(\/verify)?$/, /^\/api\/free-scan(\/verify)?$/,
   // the company website
-  /^\/$/, /^\/products(\/[a-z-]+){1,2}$/, /^\/services$/, /^\/contact$/, /^\/privacy$/, /^\/terms$/, /^\/api\/enquiry$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/,
+  /^\/$/, /^\/products(\/[a-z-]+){1,2}$/, /^\/services$/, /^\/contact$/, /^\/privacy$/, /^\/terms$/, /^\/api\/enquiry$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/(icon|apple-icon)\.png$/,
 ];
 
 export async function proxy(req: NextRequest) {
