@@ -86,6 +86,11 @@ Clock: write down the time you first became aware. Every deadline below starts t
 
 **What to collect for the regulator report:** time of detection and of the incident, systems and companies affected, type of incident and data, likely cause, containment taken, contact person, whether other parties are involved.
 
+## 6b. Deleting audit rows (retention or a legal erasure request)
+On PostgreSQL the audit log cannot be edited or emptied, and rows can only be deleted deliberately. An operator with database access runs, in ONE transaction:
+`BEGIN; SET LOCAL app.audit_purge = 'on'; DELETE FROM audit_log WHERE <exact condition>; COMMIT;`
+Record who did it and why (ticket number) outside the database. `UPDATE` and `TRUNCATE` stay forbidden even with the switch. Decide your retention period with counsel first.
+
 ## 7. Routine
 - **Daily (automatic):** breach scan, cloud scans, purge of free-check data, quality scoring. A failed run is visible in the `jobs` log group; the schedules email nothing by themselves, so check that group weekly.
 - **Weekly:** look at the alarms history, the WAF blocked requests and the cost explorer.

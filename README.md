@@ -14,6 +14,10 @@ pytest -q && ruff check .
 Creating a tenant: `POST /admin/tenants` with header `X-Admin-Token` and body `{"name","admin_email"}`.
 The tenant API key is returned once. A tenant admin can rotate it via `POST /tenant/api-key/rotate`.
 
+Tests run on SQLite by default. To run the same suite on PostgreSQL (what production uses), point `TEST_DATABASE_URL` at a throwaway
+database: `TEST_DATABASE_URL=postgresql+psycopg2://user:pass@localhost/test pytest -q`. It wipes that database's tables on every test, so never use real data.
+CI does this on every push.
+
 ## Slack bot (Phase 1)
 ```
 cd bots/slack && pip install -r requirements.txt && pytest -q && ruff check .
@@ -88,3 +92,7 @@ you run `terraform apply` yourself. Start with `docs/deployment.md`; operations 
 infra/scripts/validate.sh        # terraform fmt + validate (no AWS credentials needed)
 python infra/scripts/check_migrations.py   # backward-compatibility check for migrations
 ```
+
+## Security review (Phase 11)
+STRIDE threat model, the evidence gathered, and a findings table with fixes and status: `docs/threat-model.md`. Regression guards are in
+`backend/tests/test_security_guards.py`. This was reviewed by the developer's AI assistant, not an independent auditor: arrange a penetration test before real customer data.

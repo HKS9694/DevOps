@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -13,11 +15,40 @@ def provider():
     return FakeIdentityProvider()
 
 
+_PG = {}
+
+
+def _pg_engine(url):
+    if "engine" not in _PG:
+        engine = make_engine(url)
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+        _PG["engine"] = engine
+    return _PG["engine"]
+
+
 @pytest.fixture()
 def Session():
-    engine = make_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine, expire_on_commit=False)
+    """In-memory SQLite by default. With TEST_DATABASE_URL set (a throwaway PostgreSQL database), the same
+    tests run against PostgreSQL: `TEST_DATABASE_URL=postgresql+psycopg2://... pytest`. Never point it at real data:
+    every test drops and recreates all tables."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        engine = make_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        yield sessionmaker(bind=engine, expire_on_commit=False)
+        return
+    engine = _pg_engine(url)
+    from sqlalchemy import text
+    names = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        # Some tests leave sessions open; their locks would block the reset, so end any stale connections first.
+        conn.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                          "WHERE datname = current_database() AND pid <> pg_backend_pid()"))
+    engine.dispose()
+    with engine.begin() as conn:                      # fast reset between tests, ids restart like a fresh database
+        conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+    yield sessionmaker(bind=engine, expire_on_commit=False)
 
 
 @pytest.fixture()
