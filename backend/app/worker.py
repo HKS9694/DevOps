@@ -17,8 +17,10 @@ def main() -> int:
         return 1
     import redis
     from rq import Queue, Worker
+    from rq.serializers import JSONSerializer  # must match the queue: never unpickle job data
     conn = redis.Redis.from_url(url)
-    Worker([Queue("default", connection=conn)], connection=conn).work(with_scheduler=False)
+    Worker([Queue("default", connection=conn, serializer=JSONSerializer)], connection=conn,
+           serializer=JSONSerializer).work(with_scheduler=False)
     return 0
 
 

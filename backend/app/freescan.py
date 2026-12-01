@@ -117,10 +117,16 @@ def request_scan(db: Session, email: str, consent: bool, ip: str, sender: EmailS
     limits = _limits()
     keys = {"ip": _h("ip", ip or "unknown"), "email": _h("email", email),
             "domain": _h("domain", email.split("@")[1])}
+    # Per-IP and global limits answer 429: they say nothing about any address. The per-address and per-domain
+    # limits do NOT: answering 429 there would reveal that someone recently asked about an address, so the
+    # request gets the same "check your email" answer and nothing is sent.
     _hit(db, "ip:" + keys["ip"], limits["ip"], timedelta(hours=1), now)
-    _hit(db, "email:" + keys["email"], limits["email"], timedelta(days=1), now)
-    _hit(db, "domain:" + keys["domain"], limits["domain"], timedelta(days=1), now)
-    for k in ("ip", "email", "domain"):
+    db.add(m.RateLimitEvent(key="ip:" + keys["ip"], created_at=now))
+    if (_count(db, "email:" + keys["email"], now - timedelta(days=1)) >= limits["email"]
+            or _count(db, "domain:" + keys["domain"], now - timedelta(days=1)) >= limits["domain"]):
+        db.commit()
+        return
+    for k in ("email", "domain"):
         db.add(m.RateLimitEvent(key=f"{k}:{keys[k]}", created_at=now))
     token = secrets.token_urlsafe(32)
     db.add(m.FreeScan(token_hash=_h("token", token), email_hash=keys["email"],

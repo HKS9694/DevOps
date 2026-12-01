@@ -126,5 +126,12 @@ test.describe("free breach check (public)", () => {
     expect(bad.status()).toBe(422);
     const bad2 = await request.post("/api/free-scan/verify", { data: { token: "x" } });
     expect(bad2.status()).toBe(404);
+    // what a cross-site HTML form can send is refused outright
+    for (const path of ["/api/free-scan", "/api/free-scan/verify"]) {
+      const form = await request.post(path, { form: { email: "a@b.com", consent: "true", token: "x".repeat(30) } });
+      expect(form.status()).toBe(415);
+      const plain = await request.post(path, { data: '{"email":"a@b.com","consent":true}', headers: { "content-type": "text/plain" } });
+      expect(plain.status()).toBe(415);
+    }
   });
 });

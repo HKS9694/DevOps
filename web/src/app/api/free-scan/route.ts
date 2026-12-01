@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { clientIp, publicCall } from "@/lib/public-api";
+import { isJsonContentType } from "@/lib/json-request";
 
 export async function POST(req: Request) {
+  if (!isJsonContentType(req.headers.get("content-type"))) return NextResponse.json({ message: "Unsupported request." }, { status: 415 });
   let body: { email?: unknown; consent?: unknown };
   try {
     body = await req.json();

@@ -17,6 +17,7 @@ import httpx
 
 from app.integrations import Group, MfaSummary, ProviderError, ResetInstructions
 from app.provider_http import HttpProvider, check_email, safe_code
+from app.urls import is_public_https_url
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 LOGIN = "https://login.microsoftonline.com"
@@ -44,7 +45,7 @@ class M365Config:
             raise ProviderError("invalid_config:client_id")
         if not self.client_secret:
             raise ProviderError("invalid_config:client_secret")
-        if not self.sspr_url.startswith("https://"):
+        if not is_public_https_url(self.sspr_url):
             raise ProviderError("invalid_config:sspr_url")
 
 

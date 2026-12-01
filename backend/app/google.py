@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from app.integrations import Group, MfaSummary, ProviderError, ResetInstructions
 from app.provider_http import HttpProvider, check_email, safe_code
+from app.urls import is_public_https_url
 
 DIRECTORY = "https://admin.googleapis.com/admin/directory/v1"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -63,7 +64,7 @@ class GoogleConfig:
             check_email(self.admin_email)
         except ProviderError:
             raise ProviderError("invalid_config:admin_email") from None
-        if not self.recovery_url.startswith("https://"):
+        if not is_public_https_url(self.recovery_url):
             raise ProviderError("invalid_config:recovery_url")
         load_private_key(self.private_key)
 

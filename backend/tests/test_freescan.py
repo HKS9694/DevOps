@@ -100,10 +100,10 @@ def test_consent_and_input_validation(fs):
     assert c["version"] == freescan.CONSENT_VERSION and "legal advice" in c["text"]
 
 
-def test_rate_limit_per_address(fs):
-    codes = [fs.start().status_code for _ in range(4)]
-    assert codes == [202, 202, 202, 429]
-    assert len(fs.mail.sent) == 3
+def test_per_address_limit_sends_nothing_but_looks_exactly_like_success(fs):
+    answers = [fs.start() for _ in range(5)]
+    assert [(r.status_code, r.json()) for r in answers] == [(202, {"status": "check_your_email"})] * 5    # no 429 to learn from
+    assert len(fs.mail.sent) == 3 and len(fs.rows(m.FreeScan)) == 3
 
 
 def test_rate_limit_per_ip_and_trust_of_forwarded_header(fs, monkeypatch):
@@ -122,9 +122,9 @@ def test_rate_limit_per_ip_and_trust_of_forwarded_header(fs, monkeypatch):
 def test_rate_limit_per_domain(fs, monkeypatch):
     monkeypatch.setenv("FREE_SCAN_PER_IP_HOUR", "1000")
     monkeypatch.setenv("FREE_SCAN_PER_DOMAIN_DAY", "3")
-    codes = [fs.start(f"u{i}@big.example.com").status_code for i in range(4)]
-    assert codes == [202, 202, 202, 429]
-    assert fs.start("u@small.example.com").status_code == 202
+    codes = [fs.start(f"u{i}@big.example.com").status_code for i in range(5)]
+    assert codes == [202] * 5 and len(fs.mail.sent) == 3                             # same answer, nothing sent after the limit
+    assert fs.start("u@small.example.com").status_code == 202 and len(fs.mail.sent) == 4
 
 
 def test_global_daily_lookup_budget(fs, monkeypatch):
@@ -206,3 +206,8 @@ def test_smtp_sender_never_shows_credentials_and_rejects_header_injection(monkey
     assert e.value.reason == "unavailable" and "smtp.invalid" not in str(e.value)
     with pytest.raises(EmailError):
         SmtpSender("", 587, "", "", "")
+
+
+def test_silent_limits_still_count_against_the_ip_so_they_cannot_be_used_to_probe(fs):
+    codes = [fs.start().status_code for _ in range(7)]      # 3 sent, then silent drops, then the per-IP 429 (limit 5/hour)
+    assert codes == [202, 202, 202, 202, 202, 429, 429]

@@ -28,7 +28,10 @@ class RqQueue:
             raise RuntimeError("REDIS_URL is not set")
         import redis
         from rq import Queue
-        self._queue = Queue(name, connection=redis.Redis.from_url(url))
+        from rq.serializers import JSONSerializer
+        # JSON, never pickle: the default RQ serializer would run attacker-chosen code in the worker
+        # if anyone could write to Redis. Job arguments here are plain numbers and strings.
+        self._queue = Queue(name, connection=redis.Redis.from_url(url), serializer=JSONSerializer)
 
     def enqueue(self, func, *args):
         return self._queue.enqueue(func, *args, job_timeout=3600).id
