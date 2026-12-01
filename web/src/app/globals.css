@@ -28,8 +28,10 @@
   outline-offset: 2px;
 }
 
-/* Headings carry the brand's geometric grotesque. */
-:where(h1, h2, h3) { font-family: var(--font-display); letter-spacing: -0.015em; color: var(--color-forest-950); }
+/* Headings carry the brand's geometric grotesque. In the base layer so utilities such as text-white can override the colour. */
+@layer base {
+  :where(h1, h2, h3) { font-family: var(--font-display); letter-spacing: -0.015em; color: var(--color-forest-950); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

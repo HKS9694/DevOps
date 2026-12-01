@@ -4,7 +4,7 @@ import { signIn } from "./helpers";
 test("the company website is public; a deep link sends you to that product's sign-in and then back", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("IT help and security checks");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("IT help for your staff");
   await page.goto("/tickets");
   await expect(page).toHaveURL(/\/login\?returnTo=%2Ftickets/);
   await expect(page.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();

@@ -14,6 +14,13 @@ describe("website copy", () => {
       }
     }
   });
+  it("avoids stock marketing phrases and long dashes, which make copy read as generated", () => {
+    const stock = /(seamless|empower|robust|leverage|unlock|streamline|revolution|cutting-edge|game-chang|in today's|journey|holistic|made simple|next-level|best-in-class|world-class|state-of-the-art|supercharge|elevate|effortless|at the click of|take (it|your \w+) to the next|peace of mind|one-stop|all-in-one|end-to-end)/i;
+    for (const t of allCopy()) {
+      expect(t, t).not.toMatch(stock);
+      expect(t, t).not.toMatch(/[\u2013\u2014]/);
+    }
+  });
   it("catches a real promise (the check itself works)", () => {
     const promise = "Your data is fully secure and we guarantee it.";
     const hit = [...promise.matchAll(/(guarantee[sd]?\b|fully secure)/gi)];

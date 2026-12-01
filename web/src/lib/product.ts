@@ -2,8 +2,8 @@
 export type Product = "esyit" | "secure";
 
 export const PRODUCTS: Record<Product, { name: string; slug: string; home: string; tagline: string }> = {
-  esyit: { name: "EsyIT Manage", slug: "esyit-manage", home: "/tickets", tagline: "An IT helpdesk for your team" },
-  secure: { name: "EsySecure Watch", slug: "esysecure-watch", home: "/overview", tagline: "Security checks that explain themselves" },
+  esyit: { name: "EsyIT Manage", slug: "esyit-manage", home: "/tickets", tagline: "A helpdesk your staff can message" },
+  secure: { name: "EsySecure Watch", slug: "esysecure-watch", home: "/overview", tagline: "Security checks that say what to fix" },
 };
 
 const SECURE = /^\/(overview|security|cloud|compliance|shadow-ai|keys|backups|agents)(\/|$)/;
