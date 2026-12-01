@@ -508,3 +508,46 @@ class ShadowAiEvent(Base):
     action: Mapped[str] = mapped_column(String(12))
     count: Mapped[int] = mapped_column(default=1)                     # how many matches the rule found in one message
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class KeySource(Base):
+    """A connected place we list keys from (AWS IAM reuses the Cloud Watchdog connection). Reason codes only."""
+    __tablename__ = "key_sources"
+    __table_args__ = (UniqueConstraint("tenant_id", "type", name="uq_key_source"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    type: Mapped[str] = mapped_column(String(16))                     # aws_iam | m365_apps | google_apps
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | ok | error
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ManagedKey(Base):
+    """Metadata about one key or app credential. There is deliberately no column for a secret value, and the
+    identifier is kept only as a hash plus a masked label (e.g. AKIA...K9LM)."""
+    __tablename__ = "managed_keys"
+    __table_args__ = (UniqueConstraint("tenant_id", "source", "external_hash", name="uq_managed_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    source: Mapped[str] = mapped_column(String(16))
+    external_hash: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(80))                    # masked identifier
+    name: Mapped[str] = mapped_column(String(200), default="")        # owner-facing name, e.g. the IAM user or app name
+    kind: Mapped[str] = mapped_column(String(16))                     # access_key | app_credential | oauth_app
+    created_src_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    privilege: Mapped[str] = mapped_column(String(8), default="normal", server_default="normal")   # normal | broad | admin
+    privilege_detail: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="active", server_default="active")      # active | inactive | gone | disable_approved
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KeySettings(Base):
+    __tablename__ = "key_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    unused_days: Mapped[int] = mapped_column(default=90, server_default="90")
+    rotate_days: Mapped[int] = mapped_column(default=90, server_default="90")
