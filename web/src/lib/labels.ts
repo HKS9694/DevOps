@@ -22,6 +22,7 @@ export const ACTION_LABEL: Record<string, string> = {
   remove_from_group: "Remove from group",
   disable_account: "Disable account",
   enable_account: "Enable account",
+  disable_key: "Disable access key",
 };
 
 export const APPROVAL_STATUS_LABEL: Record<string, string> = {

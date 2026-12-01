@@ -2,7 +2,7 @@ import { ACTION_LABEL } from "./labels";
 
 export type Pending = {
   id: number; action_type: string; ticket_id: number; ticket_text: string; requester_name: string;
-  target_name: string; group_name: string | null; expires_at: string; reason?: string | null; revoke_sessions?: boolean;
+  target_name: string; group_name: string | null; expires_at: string; reason?: string | null; revoke_sessions?: boolean; key_label?: string | null; key_name?: string | null;
 };
 
 /** One plain sentence describing what the approver is being asked to allow. */
@@ -21,6 +21,8 @@ export function describeRequest(p: Pending): string {
       return `${p.requester_name} asks to disable the account of ${p.target_name}. They will not be able to sign in until it is enabled again.`;
     case "enable_account":
       return `${p.requester_name} asks to enable the account of ${p.target_name} again.`;
+    case "disable_key":
+      return `${p.requester_name} asks to disable the key ${p.key_label ?? ""}${p.key_name ? ` (${p.key_name})` : ""}, which belongs to ${p.target_name}. Approving does not change anything by itself: your IT admin gets the exact steps to do it.`;
     default:
       return `${p.requester_name} asks for an IT change (${ACTION_LABEL[p.action_type] ?? p.action_type}).`;
   }

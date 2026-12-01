@@ -27,6 +27,7 @@ export function uiRights(me: Me) {
     canSeeCloud: admin,
     canSeeCompliance: admin,
     canSeeShadowAi: admin,
+    canSeeKeys: admin,
     canApprove: me.kind === "user",
     canRotateKey: admin,
   };

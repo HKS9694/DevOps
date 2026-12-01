@@ -104,3 +104,6 @@ After upgrading an existing deployment run `python -m app.jobs security-backfill
 
 ## Shadow AI Guard (B5)
 A Chrome/Edge extension (`extension/`) that checks messages on a short list of AI sites on the employee's computer and reports only site, kind of data, action and count. Inert until the company confirms the employee notice. Privacy design, install via browser policy, limits: `docs/shadow-ai.md`. Build: `cd extension && npm ci && SHADOW_AI_API_ORIGIN=https://api.example.com npm run build`.
+
+## API Key Watch (B6)
+Inventory of AWS access keys, Microsoft 365 app credentials and Google OAuth apps (metadata only), with flags for unused, old, over-privileged and ownerless keys, owners, reminders and a disable request that goes through approval. How it works and its limits: `docs/api-key-watch.md`. Job: `python -m app.jobs keys`.

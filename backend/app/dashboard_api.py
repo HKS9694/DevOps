@@ -121,7 +121,8 @@ def _approval(db: Session, a: m.ActionRequest) -> dict:
             "reason": params.get("reason"), "revoke_sessions": bool(params.get("revoke_sessions")),
             "approver_name": db.get(m.User, a.approver_id).name,
             "target_name": db.get(m.User, a.target_user_id).name,
-            "group_name": params.get("group_name"), "expires_at": iso(a.expires_at)}
+            "group_name": params.get("group_name"), "key_label": params.get("key_label"), "key_name": params.get("key_name"),
+            "expires_at": iso(a.expires_at)}
 
 
 @router.get("/actions/pending")

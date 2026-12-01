@@ -69,6 +69,15 @@ deps.get_scan_runner = lambda: scanner
 
 # Readiness module: in-memory evidence store, a scanner that flags the EICAR test marker, MFA counts.
 provider.mfa = MfaSummary(45, 50)
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from app.keys.records import KeyRecord  # noqa: E402
+
+_now = datetime.now(timezone.utc)
+provider.app_keys = [
+    KeyRecord("m365_apps", "app1/cred1", "cred...0001", "Zapier connector", "app_credential", _now - timedelta(days=200), None, "broad", "Mail.ReadWrite"),
+    KeyRecord("m365_apps", "app2/cred2", "cred...0002", "reporting-sync", "app_credential", _now - timedelta(days=10), None, "normal", ""),
+]
 evidence_store, virus_scanner = MemoryStore(), FakeScanner()
 main.app.dependency_overrides[deps.get_evidence_store] = lambda: evidence_store
 main.app.dependency_overrides[deps.get_virus_scanner] = lambda: virus_scanner
