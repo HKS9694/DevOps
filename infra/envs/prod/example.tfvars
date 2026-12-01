@@ -12,9 +12,9 @@ oidc = {
 # Leave false until secrets are set and the first images are pushed (see docs/deployment.md).
 services_enabled = false
 app_env = {
-  SMTP_HOST = ""
-  SMTP_FROM = ""
-  ENQUIRY_NOTIFY_EMAIL = ""   # where website enquiries are emailed (empty = stored only)
+  SMTP_HOST            = ""
+  SMTP_FROM            = ""
+  ENQUIRY_NOTIFY_EMAIL = "" # where website enquiries are emailed (empty = stored only)
 }
 
 # Who gets alarms (each must confirm the email) and an optional monthly cost alert in USD (0 = off).
