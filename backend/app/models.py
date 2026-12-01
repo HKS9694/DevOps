@@ -461,3 +461,50 @@ class RiskScore(Base):
     score: Mapped[int] = mapped_column()
     breakdown: Mapped[str] = mapped_column(Text, default="{}")            # JSON by module
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ShadowAiPolicy(Base):
+    """Per-company policy for the Shadow AI Guard browser extension. The extension stays inert until the company
+    has confirmed the employee notice (for the current notice version) and switched the guard on."""
+    __tablename__ = "shadow_ai_policies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    notice_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    notice_confirmed_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    notice_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sites_disabled: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")     # JSON list of site ids
+    default_action: Mapped[str] = mapped_column(String(8), default="warn", server_default="warn")
+    rule_actions: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")       # JSON rule -> action
+    keywords: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")           # JSON list of words the company chose
+    bulk_email_threshold: Mapped[int] = mapped_column(default=5, server_default="5")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ExtensionToken(Base):
+    """A company's enrolment token for the browser extension (only its hash is stored)."""
+    __tablename__ = "extension_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    label: Mapped[str] = mapped_column(String(80))
+    created_by: Mapped[str] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ShadowAiEvent(Base):
+    """A rule hit or a usage count from the extension. There is deliberately no column that could hold what the
+    employee typed. Purged after 90 days."""
+    __tablename__ = "shadow_ai_events"
+    __table_args__ = (Index("ix_shadow_events_tenant_time", "tenant_id", "created_at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    token_id: Mapped[int] = mapped_column(ForeignKey("extension_tokens.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    site: Mapped[str] = mapped_column(String(24))
+    rule: Mapped[str] = mapped_column(String(16))                     # a rule id, or "site_use"
+    action: Mapped[str] = mapped_column(String(12))
+    count: Mapped[int] = mapped_column(default=1)                     # how many matches the rule found in one message
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

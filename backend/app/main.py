@@ -31,6 +31,8 @@ from app.security_api import admin_run_router as security_run_router
 from app.security_api import router as security_router
 from app.security_core.api import router as security_core_router
 from app.services import ServiceError, audit
+from app.shadow_ai.api import ext_router as shadow_ext_router
+from app.shadow_ai.api import router as shadow_router
 from app.staff_api import router as staff_router
 from app.teams_api import admin_router as teams_admin_router
 from app.teams_api import router as teams_router
@@ -48,6 +50,8 @@ app.include_router(dashboard_router)
 app.include_router(staff_router)
 app.include_router(security_router)
 app.include_router(security_core_router)
+app.include_router(shadow_router)
+app.include_router(shadow_ext_router)
 app.include_router(security_admin_router)
 app.include_router(security_run_router)
 app.include_router(teams_admin_router)
