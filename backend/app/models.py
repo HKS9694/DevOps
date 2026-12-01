@@ -617,3 +617,67 @@ class RestoreTest(Base):
     measured_seconds: Mapped[int | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AiAgent(Base):
+    """An AI agent registered with the firewall. Its token is stored only as a hash."""
+    __tablename__ = "ai_agents"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_ai_agent_name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    approver_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    internal: Mapped[bool] = mapped_column(default=False, server_default=false())       # our own agents (Product A), no external token
+    status: Mapped[str] = mapped_column(String(10), default="active", server_default="active")   # active | disabled
+    created_by: Mapped[str] = mapped_column(String(320), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentTool(Base):
+    """The company's rule for one tool. A tool that has no row is blocked (default deny)."""
+    __tablename__ = "agent_tools"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_agent_tool"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    risk: Mapped[str] = mapped_column(String(8))                      # low | medium | high | critical
+    rule: Mapped[str] = mapped_column(String(8))                      # allow | approve | block
+    per_hour: Mapped[int | None] = mapped_column(nullable=True)
+    per_day: Mapped[int | None] = mapped_column(nullable=True)
+    description: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class AgentAction(Base):
+    """Append-only log of every request an agent made to the firewall. No raw arguments, no prompt text: only a short,
+    redacted summary. Rows are never updated; only rows older than the retention period may be deleted (database trigger)."""
+    __tablename__ = "agent_actions"
+    __table_args__ = (Index("ix_agent_actions_tenant_time", "tenant_id", "created_at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("ai_agents.id"), index=True)
+    tool: Mapped[str] = mapped_column(String(64))
+    risk: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    decision: Mapped[str] = mapped_column(String(16))                 # allow | deny | pending_approval
+    reason: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    untrusted: Mapped[bool] = mapped_column(default=False, server_default=false())
+    summary: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+@event.listens_for(AgentAction, "before_update")
+def _agent_actions_append_only(mapper, connection, target):
+    raise RuntimeError("agent_actions is append-only")
+
+
+class AgentApproval(Base):
+    """The mutable side of a pending decision: which approval request belongs to which logged action, and whether the agent has collected it."""
+    __tablename__ = "agent_approvals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("ai_agents.id"), index=True)
+    agent_action_id: Mapped[int] = mapped_column(ForeignKey("agent_actions.id"), unique=True)
+    action_request_id: Mapped[int] = mapped_column(ForeignKey("action_requests.id"), unique=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
