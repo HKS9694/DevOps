@@ -8,7 +8,7 @@ import "server-only";
  */
 const MESSAGES: Record<number, string> = {
   404: "This link is invalid or has expired. Start again to get a new one.",
-  422: "Please check the address and tick the consent box.",
+  422: "Please check what you entered and tick the consent box.",
   429: "Too many requests. Please try again later.",
 };
 
@@ -17,7 +17,9 @@ export function clientIp(forwardedFor: string | null): string | undefined {
   return last && /^[0-9a-fA-F:.]{3,45}$/.test(last) ? last : undefined;
 }
 
-export async function publicCall(path: "/public/free-scan" | "/public/free-scan/verify", body: unknown, ip?: string) {
+export type PublicPath = "/public/free-scan" | "/public/free-scan/verify" | "/public/enquiry";
+
+export async function publicCall(path: PublicPath, body: unknown, ip?: string) {
   const base = (process.env.BACKEND_URL ?? "").replace(/\/$/, "");
   if (!base) return { status: 503, message: "This service is not available right now." };
   try {

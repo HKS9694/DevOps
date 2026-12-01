@@ -44,3 +44,17 @@ test("the menu and the account controls are reachable on a narrow screen", async
   for (const name of ["Tickets", "Approvals"]) await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
+
+test("the company website works on a phone: no sideways scroll, login menu and contact form reachable", async ({ page }) => {
+  for (const path of ["/", "/products/esyit-manage", "/products/esysecure-watch/how-to-use", "/services", "/contact"]) {
+    await page.goto(path);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+  await page.goto("/");
+  await page.locator("summary", { hasText: "Log in" }).click();
+  await expect(page.getByRole("link", { name: "Log in to EsySecure Watch" })).toBeVisible();
+  const box = await page.locator("summary", { hasText: "Log in" }).boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+});
+

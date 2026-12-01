@@ -74,4 +74,91 @@ test.describe("company website", () => {
     await expect(page.getByRole("link", { name: "Open EsySecure Watch" })).toBeVisible();
     await expect(page.locator("summary", { hasText: "Log in" })).toHaveCount(0);
   });
+
+  test("the EsyIT Manage pages describe the product and how to use it", async ({ page }) => {
+    const csp = watchCsp(page);
+    await page.goto("/products/esyit-manage");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("EsyIT Manage");
+    await expect(page.getByRole("heading", { name: "What it does not do" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Log in to EsyIT Manage" })).toHaveAttribute("href", "/login/esyit-manage");
+    await expect(page.getByRole("link", { name: "Request a demo" })).toHaveAttribute("href", /kind=demo&product=esyit_manage/);
+    await scan(page, "esyit product");
+    await page.getByRole("link", { name: /how to use EsyIT Manage/ }).click();
+    await expect(page).toHaveURL("/products/esyit-manage/how-to-use");
+    await expect(page.getByRole("heading", { name: "Step by step" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Managers approve in one tap" })).toBeVisible();
+    await scan(page, "esyit how-to");
+    expect(csp).toEqual([]);
+  });
+
+  test("the EsySecure Watch pages list the seven modules and a guide for each", async ({ page }) => {
+    const csp = watchCsp(page);
+    await page.goto("/products/esysecure-watch");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("EsySecure Watch");
+    const modules = page.getByRole("region", { name: "Seven modules" }).getByRole("listitem");
+    await expect(modules).toHaveCount(7);
+    await expect(page.getByRole("link", { name: "Log in to EsySecure Watch" })).toHaveAttribute("href", "/login/esysecure-watch");
+    await expect(page.getByText(/not a guarantee, an audit or a certification/).first()).toBeVisible();
+    await scan(page, "secure product");
+    await page.goto("/products/esysecure-watch/how-to-use");
+    for (const name of ["Leaked Password Alert", "Cloud Watchdog", "Readiness checklist", "Shadow AI Guard", "API Key Watch", "Backup Restore Verifier", "AI Agent Firewall"]) {
+      await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+    }
+    await scan(page, "secure how-to");
+    expect(csp).toEqual([]);
+  });
+
+  test("services, privacy and terms pages", async ({ page }) => {
+    await page.goto("/services");
+    await expect(page.getByRole("region", { name: "Support" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ask about support" })).toHaveAttribute("href", "/contact?kind=support");
+    await scan(page, "services");
+    for (const [path, h] of [["/privacy", "Privacy"], ["/terms", "Terms"]]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: h })).toBeVisible();
+      await expect(page.getByText("Placeholder, pending legal review")).toBeVisible();
+      await scan(page, path);
+    }
+  });
+
+  test("the contact form is pre-filled from the link, sends the enquiry and the team can see it", async ({ page }) => {
+    const csp = watchCsp(page);
+    await page.goto("/contact?kind=support&product=esysecure_watch");
+    await expect(page.getByLabel("What is this about?")).toHaveValue("support");
+    await expect(page.getByLabel("Which product?")).toHaveValue("esysecure_watch");
+    await expect(page.getByText(/PLACEHOLDER - pending legal review/)).toBeVisible();
+    await scan(page, "contact");
+    const marker = `e2e-${Date.now()}`;
+    await page.getByLabel("Your name", { exact: true }).fill("Asha Rao");
+    await page.getByLabel("Your email address").fill("asha@example.com");
+    await page.getByLabel("Company (optional)").fill("Rao Traders");
+    await page.getByLabel("How can we help?").fill(`Please help us connect our AWS account. ${marker}`);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByRole("status")).toContainText("We have your message");
+    const list = await (await fetch("http://127.0.0.1:8100/admin/enquiries", { headers: { "X-Admin-Token": "e2e-admin-token" } })).json() as { items: { message: string; kind: string; product: string; email: string }[] };
+    const mine = list.items.find((e) => e.message.includes(marker));
+    expect(mine).toMatchObject({ kind: "support", product: "esysecure_watch", email: "asha@example.com" });
+    expect(csp).toEqual([]);
+  });
+
+  test("the contact form checks its fields and ignores unknown pre-fill values", async ({ page }) => {
+    await page.goto("/contact?kind=<script>&product=evil");
+    await expect(page.getByLabel("What is this about?")).toHaveValue("demo");
+    await expect(page.getByLabel("Which product?")).toHaveValue("");
+    await page.getByLabel("Your name", { exact: true }).fill("A");
+    await page.getByLabel("Your email address").fill("not-an-email");
+    await page.getByLabel("How can we help?").fill("short");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByRole("status")).toHaveCount(0);                                 // the browser stopped it
+    expect(await page.getByLabel("Your email address").evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
+  });
+
+  test("the enquiry route accepts only JSON from our own pages", async ({ request }) => {
+    const r = await request.post("/api/enquiry", { form: { kind: "demo" } });
+    expect(r.status()).toBe(415);
+    const bad = await request.post("/api/enquiry", { data: { kind: "demo" } });
+    expect(bad.status()).toBe(422);
+  });
 });
