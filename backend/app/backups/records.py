@@ -28,6 +28,7 @@ class BackupRec:
     region: str                          # where this copy lives (a different region from the resource = cross-region copy)
     kind: str                            # aws_backup | native_snapshot
     vault_locked: bool = False
+    ref: str = ""                         # the snapshot ARN (RDS), used to pick what a test restore starts from
 
 
 @dataclass

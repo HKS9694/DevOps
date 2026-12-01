@@ -114,6 +114,8 @@ def sync(db: Session, tenant_id: int, aws: AwsConnector | None, now: datetime | 
         latest = max(bs, key=lambda b: b.created, default=None)
         r.last_failed = bool(latest and not latest.ok)
         r.covered = rec.arn in inv.covered or bool(bs) or (rec.type == "s3" and rec.versioning)
+        with_ref = [b for b in good if b.ref]
+        r.latest_ref = max(with_ref, key=lambda b: b.created).ref if with_ref else None
         r.immutable = any(b.vault_locked for b in good) or (rec.type == "s3" and rec.object_lock)
         r.cross_region = any(b.region != rec.region for b in good) or (rec.type == "s3" and rec.replicated)
     db.flush()

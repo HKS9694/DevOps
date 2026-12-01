@@ -105,6 +105,14 @@ def get_aws_connector():
     return BotoConnector()
 
 
+def get_sandbox_connector():
+    """Assumes the customer's SANDBOX role for test restores, or None unless WATCHDOG_AWS_ACCOUNT_ID is configured."""
+    if not os.environ.get("WATCHDOG_AWS_ACCOUNT_ID"):
+        return None
+    from app.backups.sandbox import BotoSandboxConnector
+    return BotoSandboxConnector()
+
+
 def get_scan_runner():
     """One Fargate task per scan when the platform configured it (WATCHDOG_ECS_CLUSTER), else a local Prowler subprocess."""
     from app.watchdog.scanner import EcsScanRunner, ProwlerRunner

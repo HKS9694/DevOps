@@ -23,6 +23,7 @@ export const ACTION_LABEL: Record<string, string> = {
   disable_account: "Disable account",
   enable_account: "Enable account",
   disable_key: "Disable access key",
+  restore_test: "Test restore of a backup",
 };
 
 export const APPROVAL_STATUS_LABEL: Record<string, string> = {

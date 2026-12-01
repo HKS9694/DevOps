@@ -575,6 +575,7 @@ class BackupResource(Base):
     immutable: Mapped[bool] = mapped_column(default=False, server_default=false())
     cross_region: Mapped[bool] = mapped_column(default=False, server_default=false())
     measured_restore_seconds: Mapped[int | None] = mapped_column(nullable=True)
+    latest_ref: Mapped[str | None] = mapped_column(String(500), nullable=True)      # newest good RDS snapshot ARN (for test restores)
     status: Mapped[str] = mapped_column(String(8), default="active", server_default="active")   # active | gone
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

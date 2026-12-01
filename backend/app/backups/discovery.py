@@ -52,7 +52,7 @@ def _rds(inv: Inventory, c, region: str) -> None:
     for s in _pages(c, "describe_db_snapshots", "DBSnapshots", SnapshotType="manual"):
         arn = by_id.get(s.get("DBInstanceIdentifier", ""))
         if arn and s.get("SnapshotCreateTime"):
-            inv.backups.append(BackupRec(arn, s["SnapshotCreateTime"], s.get("Status") == "available", region, "native_snapshot"))
+            inv.backups.append(BackupRec(arn, s["SnapshotCreateTime"], s.get("Status") == "available", region, "native_snapshot", False, s.get("DBSnapshotArn", "")))
 
 
 def _dynamo(inv: Inventory, c, region: str) -> None:

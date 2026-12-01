@@ -370,3 +370,14 @@ def test_disable_key_wording_and_reminder(env):
     be.pending = [note(event="key_reminder", recipient_email="emp@x.com", detail="Reminder: the key AKIA...K9LM is due for rotation.")]
     bot.deliver_notifications()
     assert "due for rotation" in gw.sent[2][1].plain() and gw.sent[2][1].approve_action_id is None
+
+
+def test_restore_test_wording(env):
+    bot, be, gw = env
+    be.pending = [note(action_type="restore_test", requester_name="Admin", resource_name="orders-db")]
+    bot.deliver_notifications()
+    text = gw.sent[0][1].plain()
+    assert "TEST RESTORE of orders-db" in text and "sandbox" in text and "production account is not touched" in text and gw.sent[0][1].approve_action_id == 3
+    be.pending = [note(event="restore_result", recipient_email="emp@x.com", action_type="restore_test", detail="Test restore of orders-db worked.")]
+    bot.deliver_notifications()
+    assert "worked" in gw.sent[1][1].plain() and gw.sent[1][1].approve_action_id is None

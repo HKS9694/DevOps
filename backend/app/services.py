@@ -146,6 +146,7 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         raise ServiceError(403, "not the named approver")
     if a.status != "pending":
         raise ServiceError(409, f"action already {a.status}")
+    follow_up = None
     ticket = db.get(m.Ticket, a.ticket_id)
     if m.now() > a.expires_at.replace(tzinfo=a.expires_at.tzinfo or m.now().tzinfo):
         a.status = "expired"
@@ -164,7 +165,10 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     audit(db, a.tenant_id, user.email, "action.approved", "action", a.id)
     target = db.get(m.User, a.target_user_id)
     try:
-        if a.action_type == "disable_key":       # API Key Watch: records the decision and returns steps; calls no provider
+        if a.action_type == "restore_test":      # Backup Restore Verifier: approval only schedules the run, after this decision is committed
+            from app.backups.restore import approve_restore
+            detail, follow_up = approve_restore(db, a)
+        elif a.action_type == "disable_key":       # API Key Watch: records the decision and returns steps; calls no provider
             from app.keys.service import approve_disable
             detail = approve_disable(db, a)
         else:
@@ -172,6 +176,8 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
             detail = _execute(provider, a, target)
         a.status, ticket.status = "done", "resolved"
         ticket.resolved_at = m.now()
+        if a.action_type == "restore_test":      # approved, but the test itself still has to run
+            ticket.status, ticket.resolved_at = "open", None
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, a.action_type)
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id, detail)
     except ProviderError as e:
@@ -180,6 +186,8 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
               f"provider error: {str(e)[:100]}")
         notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
     db.commit()
+    if follow_up is not None and a.status == "done":
+        follow_up()                                   # only after the decision is safely stored
     return {"status": a.status}
 
 
