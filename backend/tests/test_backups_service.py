@@ -181,8 +181,9 @@ def test_readiness_counts_critical_resources_that_pass_every_check(env):
     with env.Session() as db:
         r = S.readiness(db, env.tid, now=NOW)
     assert (r["critical_total"], r["critical_ok"], r["percent"]) == (2, 1, 50) and r["recovery"]["basis"] == "estimate"
+    other = Env(env.client, env.Session, env.aws, "Other")
     with env.Session() as db:
-        assert S.readiness(db, env.tid + 99)["percent"] is None
+        assert S.readiness(db, other.tid)["percent"] is None
 
 
 def test_settings_and_override_change_the_findings_and_are_audited(env):

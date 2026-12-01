@@ -17,7 +17,13 @@ def t(client, Session):
 def add(Session, t, site="chatgpt", rule="pan", action="blocked", count=1, user=True, age=timedelta(0)):
     with Session() as db:
         uid = db.scalar(select(m.User.id).where(m.User.tenant_id == t.tid, m.User.email == "emp@x.com")) if user else None
-        db.add(m.ShadowAiEvent(tenant_id=t.tid, token_id=1, user_id=uid, site=site, rule=rule, action=action, count=count,
+        tok = db.scalar(select(m.ExtensionToken.id).where(m.ExtensionToken.tenant_id == t.tid))
+        if tok is None:                                                       # a real token row: PostgreSQL enforces the foreign key
+            row = m.ExtensionToken(tenant_id=t.tid, token_hash=f"test-{t.tid}", label="t", created_by="x")
+            db.add(row)
+            db.flush()
+            tok = row.id
+        db.add(m.ShadowAiEvent(tenant_id=t.tid, token_id=tok, user_id=uid, site=site, rule=rule, action=action, count=count,
                                created_at=m.now() - age))
         db.commit()
 
