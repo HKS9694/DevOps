@@ -31,6 +31,9 @@ class AwsSession(Protocol):
     def env(self) -> dict[str, str]:
         """Short-lived credentials as environment variables, for the isolated scan process only."""
 
+    def backup_inventory(self, regions: list[str]):
+        """Read-only inventory for the Backup Restore Verifier (app.backups.records.Inventory)."""
+
     def iam_keys(self) -> list:
         """Metadata of every IAM user access key (API Key Watch): ids are masked by the caller, secrets are never read."""
 
@@ -49,6 +52,7 @@ class FakeAwsSession:
     fail: str | None = None                              # reason raised by every call
     cost: object = None                                  # a FakeCostData
     keys: list = field(default_factory=list)             # KeyRecord list returned by iam_keys
+    inventory: object = None                             # an app.backups.records.Inventory
 
     def role_policies(self):
         if self.fail:
@@ -64,6 +68,12 @@ class FakeAwsSession:
         if self.fail:
             raise AwsError(self.fail)
         return list(self.keys)
+
+    def backup_inventory(self, regions):
+        if self.fail:
+            raise AwsError(self.fail)
+        from app.backups.records import Inventory
+        return self.inventory if self.inventory is not None else Inventory()
 
     def cost_data(self):
         from app.watchdog.cost import FakeCostData
@@ -159,6 +169,12 @@ class BotoSession:
         except Exception as e:  # noqa: BLE001 - mapped to a reason code
             raise map_error(e) from None
         return out
+
+    def backup_inventory(self, regions: list[str]):
+        from app.backups.discovery import discover
+        if self._make is None:
+            raise AwsError("unavailable")
+        return discover(self._make, regions)
 
     def iam_keys(self) -> list:
         """Read-only: ListUsers, ListAccessKeys, GetAccessKeyLastUsed and the policy lists/gets (all inside SecurityAudit)."""

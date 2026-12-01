@@ -11,6 +11,7 @@ from sqlalchemy import (
     event,
     false,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -551,3 +552,67 @@ class KeySettings(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
     unused_days: Mapped[int] = mapped_column(default=90, server_default="90")
     rotate_days: Mapped[int] = mapped_column(default=90, server_default="90")
+
+
+class BackupResource(Base):
+    """A resource whose backups we check. ARNs and names only; nothing about its contents."""
+    __tablename__ = "backup_resources"
+    __table_args__ = (UniqueConstraint("tenant_id", "arn", name="uq_backup_resource"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    type: Mapped[str] = mapped_column(String(10))
+    arn: Mapped[str] = mapped_column(String(500))
+    name: Mapped[str] = mapped_column(String(200), default="")
+    region: Mapped[str] = mapped_column(String(20), default="")
+    size_gb: Mapped[float] = mapped_column(Float, default=0.0)
+    tagged_critical: Mapped[bool] = mapped_column(default=False, server_default=false())
+    critical_override: Mapped[bool | None] = mapped_column(nullable=True)       # the admin's choice wins over the default rule
+    in_use: Mapped[bool] = mapped_column(default=True, server_default=true())
+    covered: Mapped[bool] = mapped_column(default=False, server_default=false())          # an AWS Backup plan protects it
+    last_backup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_failed: Mapped[bool] = mapped_column(default=False, server_default=false())
+    immutable: Mapped[bool] = mapped_column(default=False, server_default=false())
+    cross_region: Mapped[bool] = mapped_column(default=False, server_default=false())
+    measured_restore_seconds: Mapped[int | None] = mapped_column(nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="active", server_default="active")   # active | gone
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BackupSettings(Base):
+    __tablename__ = "backup_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    freshness_hours: Mapped[int] = mapped_column(default=26, server_default="26")
+
+
+class SandboxConnection(Base):
+    """The customer's SEPARATE sandbox account role for test restores. Without it test restores do not exist for the tenant."""
+    __tablename__ = "sandbox_connections"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    account_id: Mapped[str] = mapped_column(String(12))
+    role_arn: Mapped[str] = mapped_column(String(600))
+    external_id_enc: Mapped[str] = mapped_column(Text)
+    region: Mapped[str] = mapped_column(String(20), default="")
+    status: Mapped[str] = mapped_column(String(12), default="pending")     # pending | connected | rejected | error
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RestoreTest(Base):
+    __tablename__ = "restore_tests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    resource_id: Mapped[int] = mapped_column(ForeignKey("backup_resources.id"))
+    action_id: Mapped[int | None] = mapped_column(ForeignKey("action_requests.id"), nullable=True)
+    requested_by: Mapped[str] = mapped_column(String(320))
+    # requested -> approved -> running -> succeeded | failed ; cleanup tracked separately
+    status: Mapped[str] = mapped_column(String(12), default="requested")
+    cleanup: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")   # pending | done | failed
+    reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    measured_seconds: Mapped[int | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
