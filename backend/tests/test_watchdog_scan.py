@@ -230,6 +230,7 @@ def test_every_curated_check_has_a_complete_plain_card():
         assert set(c) == {"title", "why", "fix"} and all(len(v) > 15 for v in c.values()), cid
         assert not any(w in " ".join(c.values()).lower() for w in ("guarantee", "100%", "compliant", "certified")), cid
     assert card("unknown_check") == GENERIC and len(CURATED_CHECKS) >= 40
+    assert "iam_avoid_root_usage" in CURATED_CHECKS
 
 
 # ---- the real subprocess runner, against a stand-in "prowler" script

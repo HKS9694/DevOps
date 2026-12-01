@@ -144,3 +144,29 @@ def test_raw_sql_is_limited_to_the_places_reviewed():
         rel = f"app/{f.relative_to(APP).as_posix()}"
         hits = len(re.findall(r"(?<![\w.])text\(", f.read_text()))
         assert hits <= allowed.get(rel, 0), (rel, hits)
+
+
+def test_no_column_can_hold_a_secret_in_the_clear():
+    """Schema-level guard (rule 3). Every column whose name suggests a secret must be stored hashed (`*_hash`) or encrypted (`*_enc`),
+    or be one of the reviewed exceptions below. A new column such as `password` or `api_key` fails here until someone decides why it is safe."""
+    from app.db import Base
+    suspicious = re.compile(r"(password|passwd|secret|token|api_?key|private_?key|credential|cookie|session)", re.I)
+    reviewed = {
+        ("tenants", "leak_revoke_sessions"): "a yes/no setting",
+        ("shadow_ai_events", "token_id"): "a number pointing at the enrolment token row (which stores only a hash)",
+        ("llm_usage", "input_tokens"): "a count of model tokens", ("llm_usage", "output_tokens"): "a count of model tokens",
+        ("verified_domains", "token"): "the DNS verification value, published in public DNS by design; it proves ownership and unlocks nothing",
+    }
+    bad = []
+    for table in Base.metadata.sorted_tables:
+        for col in table.columns:
+            if suspicious.search(col.name) and not col.name.endswith(("_hash", "_enc")) and (table.name, col.name) not in reviewed:
+                bad.append((table.name, col.name))
+    assert bad == [], f"columns that look like secrets and are not hashed or encrypted: {bad}"
+    for table in Base.metadata.sorted_tables:                         # the reviewed exceptions must still exist (the list cannot rot)
+        for t, c in reviewed:
+            if t == table.name:
+                assert c in table.columns
+    assert {c.name for c in Base.metadata.tables["exposures"].columns} >= {"email", "breach_name", "data_classes"}
+    assert not any(suspicious.search(c.name) for c in Base.metadata.tables["exposures"].columns)      # leaked-credential rows can hold no secret at all
+    assert not any(suspicious.search(c.name) for c in Base.metadata.tables["free_scans"].columns if c.name != "token_hash")

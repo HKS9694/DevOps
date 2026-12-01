@@ -94,3 +94,22 @@ def test_the_default_source_is_inert_without_a_key(monkeypatch):
     assert deps.get_breach_source() is None
     monkeypatch.setenv("HIBP_API_KEY", "k")
     assert deps.get_breach_source() is not None
+
+
+# ---- recency adjusts the severity that the kind of data sets
+NOW = __import__("datetime").datetime(2026, 12, 1, tzinfo=__import__("datetime").timezone.utc)
+
+
+@pytest.mark.parametrize("classes,date,expected", [
+    (["Passwords"], "2026-06-01", "high"),            # high stays high when recent
+    (["Passwords"], "2015-01-01", "high"),            # a leaked password is never downgraded for age
+    (["Passwords"], "2022-01-01", "high"),            # neither recent nor old: unchanged
+    (["Usernames"], "2026-03-01", "high"),            # medium and recent: one step up
+    (["Usernames"], "2015-01-01", "low"),             # medium and old: one step down
+    (["Email addresses"], "2026-03-01", "medium"),    # low and recent: one step up
+    (["Email addresses"], "2015-01-01", "low"),       # low stays low
+    (["Passwords"], None, "high"),                    # unknown date: the data type alone decides
+    (["Usernames"], "not-a-date", "medium"),
+])
+def test_recency_moves_severity_one_step(classes, date, expected):
+    assert severity_for(classes, date, NOW) == expected
