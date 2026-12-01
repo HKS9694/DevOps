@@ -1,0 +1,7 @@
+{
+  "type": "object",
+  "properties": {
+    "token": { "title": "Enrolment token", "description": "Created in the dashboard under Shadow AI Guard. Identifies your company; contains no personal data.", "type": "string" },
+    "user_email": { "title": "Employee email", "description": "Optional. Lets the company count how many people use AI sites, never what they type.", "type": "string" }
+  }
+}
