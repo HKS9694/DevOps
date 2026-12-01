@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.integrations import ProviderError, ProviderFactory
+from app.security_core.plans import module_enabled
 
 RETENTION_CHECKS = {"cloudtrail_multi_region_enabled": "no", "cloudwatch_log_group_retention_policy_specific_days_enabled": "partly"}
 
@@ -42,7 +43,7 @@ def log_retention(db: Session, tenant_id: int) -> tuple[str | None, str, str | N
     conn = db.scalar(select(m.AwsConnection).where(m.AwsConnection.tenant_id == tenant_id))
     scan = db.scalar(select(m.WatchdogScan).where(m.WatchdogScan.tenant_id == tenant_id, m.WatchdogScan.status == "done")
                      .order_by(m.WatchdogScan.id.desc()))
-    if not t.watchdog_enabled or conn is None or conn.status != "connected" or scan is None:
+    if not module_enabled(t, "cloud") or conn is None or conn.status != "connected" or scan is None:
         return None, "", "cloud_watchdog_not_ready"
     open_ = {f for f in db.scalars(select(m.WatchdogFinding.check_id).where(
         m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.status.in_(["new", "acknowledged"]),

@@ -15,6 +15,7 @@ from app import models as m
 from app.auth import current_user
 from app.deps import get_aws_connector, get_db, get_queue, require_admin_token
 from app.queue import run_watchdog_scan
+from app.security_core.plans import module_enabled
 from app.services import audit
 from app.watchdog.aws import AwsConnector
 from app.watchdog.catalogue import card
@@ -31,7 +32,7 @@ MIN_RECHECK = timedelta(seconds=30)
 def watchdog_admin(user: m.User = Depends(current_user), db: Session = Depends(get_db)) -> m.User:
     if not user.is_admin:
         raise HTTPException(403, "tenant admin required")
-    if not db.get(m.Tenant, user.tenant_id).watchdog_enabled:
+    if not module_enabled(db.get(m.Tenant, user.tenant_id), "cloud"):
         raise HTTPException(403, "Cloud Watchdog is not enabled for this company")
     return user
 

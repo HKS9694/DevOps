@@ -27,6 +27,7 @@ from app.deps import (
 )
 from app.integrations import ProviderFactory
 from app.redaction import redact_secrets
+from app.security_core.plans import module_enabled
 from app.services import audit
 
 router = APIRouter(prefix="/compliance")
@@ -37,7 +38,7 @@ REGION_RE = re.compile(r"^[A-Z]{2}(-[A-Z0-9]{1,3})?$")
 def compliance_admin(user: m.User = Depends(current_user), db: Session = Depends(get_db)) -> m.User:
     if not user.is_admin:
         raise HTTPException(403, "tenant admin required")
-    if not db.get(m.Tenant, user.tenant_id).compliance_enabled:
+    if not module_enabled(db.get(m.Tenant, user.tenant_id), "compliance"):
         raise HTTPException(403, "the readiness module is not enabled for this company")
     return user
 

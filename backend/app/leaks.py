@@ -20,6 +20,7 @@ from app import models as m
 from app.breach import Breach, BreachSource, BreachSourceError
 from app.domains import DnsResolver, email_domain_of, recheck_verified, verified_domains
 from app.exposures import record_exposures
+from app.security_core.plans import enabled_clause
 from app.services import APPROVAL_TTL, audit, notify
 
 DEFAULT_MAX_LOOKUPS = 2000
@@ -55,7 +56,7 @@ def scan_all(db: Session, source: BreachSource, dns: DnsResolver, *, budget: int
              pace: float = 0.0, sleep: Callable[[float], None] = time.sleep) -> dict:
     summary = ScanSummary()
     budget = max_lookups() if budget is None else budget
-    tenants = db.scalars(select(m.Tenant).where(m.Tenant.leak_alerts_enabled.is_(True))
+    tenants = db.scalars(select(m.Tenant).where(enabled_clause("leaks"))
                          .order_by(m.Tenant.id)).all()
     for tenant in tenants:
         if summary.stopped:

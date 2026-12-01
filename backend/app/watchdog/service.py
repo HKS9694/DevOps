@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
+from app.security_core.plans import enabled_clause
 from app.services import audit, notify
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
 from app.watchdog.catalogue import CURATED_CHECKS, card
@@ -209,7 +210,7 @@ def scan_all(db: Session, aws: AwsConnector, runner: ScanRunner) -> dict:
     never stops the others."""
     out = {"tenants": 0, "scanned": 0, "skipped": 0, "failed": 0, "new_findings": 0}
     tids = db.scalars(select(m.Tenant.id).join(m.AwsConnection, m.AwsConnection.tenant_id == m.Tenant.id)
-                      .where(m.Tenant.watchdog_enabled.is_(True)).order_by(m.Tenant.id)).all()
+                      .where(enabled_clause("cloud")).order_by(m.Tenant.id)).all()
     for tid in tids:
         out["tenants"] += 1
         try:

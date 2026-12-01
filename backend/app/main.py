@@ -22,6 +22,8 @@ from app.integrations_api import router as integrations_router
 from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
 from app.oidc import AuthError
+from app.plans_api import admin_router as plans_admin_router
+from app.plans_api import router as plans_router
 from app.public_api import router as public_router
 from app.security import hash_key, new_api_key
 from app.security_api import admin_router as security_admin_router
@@ -49,6 +51,8 @@ app.include_router(security_run_router)
 app.include_router(teams_admin_router)
 app.include_router(teams_router)
 app.include_router(public_router)
+app.include_router(plans_router)
+app.include_router(plans_admin_router)
 app.include_router(compliance_router)
 app.include_router(compliance_admin_router)
 app.include_router(watchdog_router)

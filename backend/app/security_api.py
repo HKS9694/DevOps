@@ -26,6 +26,7 @@ from app.domains import (
     record_present,
 )
 from app.leaks import scan_all
+from app.security_core.plans import module_enabled
 from app.services import audit
 
 router = APIRouter(prefix="/security")
@@ -40,7 +41,7 @@ MIN_RECHECK = timedelta(seconds=30)
 def module_admin(user: m.User = Depends(current_user), db: Session = Depends(get_db)) -> m.User:
     if not user.is_admin:
         raise HTTPException(403, "tenant admin required")
-    if not db.get(m.Tenant, user.tenant_id).leak_alerts_enabled:
+    if not module_enabled(db.get(m.Tenant, user.tenant_id), "leaks"):
         raise HTTPException(403, "the leaked-password module is not enabled for this company")
     return user
 
