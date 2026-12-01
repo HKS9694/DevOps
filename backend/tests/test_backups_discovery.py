@@ -95,3 +95,14 @@ def test_boto_session_wires_discovery_and_refuses_without_a_client_factory():
         BotoSession("arn:aws:iam::1:role/W", None).backup_inventory(["us-east-1"])
     assert SimpleNamespace  # keep import used
     assert BackupSession is s
+
+
+def test_every_action_in_the_customer_role_template_passes_the_read_only_check():
+    import re
+    from pathlib import Path
+
+    from app.watchdog.roles import _action_ok
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "aws-readonly-role.yaml").read_text()
+    actions = re.findall(r"^\s+- ([a-z0-9-]+:[A-Za-z*]+)\s*(?:#.*)?$", doc, re.M)
+    assert "backup:List*" in actions and "s3:GetBucketVersioning" in actions
+    assert [a for a in actions if not _action_ok(a)] == []

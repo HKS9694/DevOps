@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupNotice, cleanBackupFilters, parseHours, recoveryText } from "./backups";
+import { sandboxNotice, sandboxReason, backupNotice, cleanBackupFilters, parseHours, recoveryText } from "./backups";
 
 describe("backups helpers", () => {
   it("keeps only known filters", () => {
@@ -17,5 +17,15 @@ describe("backups helpers", () => {
   });
   it("maps statuses to notices", () => {
     expect([403, 404, 429, 422, 500].map(backupNotice)).toEqual(["forbidden", "forbidden", "too_soon", "invalid", "failed"]);
+  });
+  it("words sandbox problems and maps conflicts", () => {
+    expect(sandboxReason("same_account")).toContain("same AWS account");
+    expect(sandboxReason("needs_tag_condition:rds:DeleteDBInstance")).toContain("tag condition");
+    expect(sandboxReason("data_read:s3:GetObject")).toContain("read your data");
+    expect(sandboxNotice(409, "a second administrator is needed to approve")).toBe("no_approver");
+    expect(sandboxNotice(409, "connect a sandbox account first")).toBe("no_sandbox");
+    expect(sandboxNotice(409, "the sandbox must be a different AWS account from the one being checked")).toBe("same_account");
+    expect(sandboxNotice(409, "a test restore for this database is already in progress")).toBe("busy");
+    expect([422, 429, 404, 500].map((s) => sandboxNotice(s, ""))).toEqual(["bad_sandbox", "too_soon", "forbidden", "failed"]);
   });
 });

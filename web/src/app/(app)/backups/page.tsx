@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NoPermission } from "@/components/no-permission";
 import { api, ApiError } from "@/lib/backend";
-import { CHECK_TEXT, SEVERITY_STYLE, TYPE_TEXT, cleanBackupFilters, recoveryText, type BackupResource, type BackupSummary } from "@/lib/backups";
+import { CHECK_TEXT, REASON_TEXT, RESTORE_STATUS_TEXT, SEVERITY_STYLE, sandboxReason, type RestoreTestRow, type Sandbox, TYPE_TEXT, cleanBackupFilters, recoveryText, type BackupResource, type BackupSummary } from "@/lib/backups";
 import { formatDate } from "@/lib/labels";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
-import { checkNow, saveSettings, setCritical } from "./actions";
+import { checkNow, connectSandbox, removeSandbox, requestRestore, saveSettings, setCritical, verifySandbox } from "./actions";
 
 export const metadata: Metadata = { title: "Backup Restore Verifier" };
 const PAGE = 20;
@@ -17,6 +17,18 @@ const NOTICES: Record<string, { text: string; error: boolean }> = {
   marked: { text: "Saved. The results were recalculated.", error: false },
   too_soon: { text: "A check ran a moment ago. Try again in a minute.", error: true },
   invalid: { text: "Hours must be a whole number from 1 to 168.", error: true },
+  sandbox_saved: { text: "Sandbox saved. Create the role in that account with the trust details below, then press Check the sandbox role.", error: false },
+  sandbox_checked: { text: "The sandbox role was checked.", error: false },
+  sandbox_removed: { text: "The sandbox was disconnected. Test restores are off.", error: false },
+  restore_requested: { text: "Approval requested from another administrator. Nothing is created in any account until they approve.", error: false },
+  same_account: { text: "The sandbox must be a different AWS account from the one being checked.", error: true },
+  bad_sandbox: { text: "Enter a 12-digit account id, the ARN of an IAM role in that account, and a region such as ap-south-1.", error: true },
+  no_sandbox: { text: "Connect and check a sandbox account first. Test restores run only there.", error: true },
+  no_approver: { text: "A second administrator is needed to approve a test restore. Ask a human on the IT team to handle it.", error: true },
+  not_rds: { text: "Test restores support RDS databases only for now.", error: true },
+  no_snapshot: { text: "No good snapshot with a reference was found for this database yet.", error: true },
+  too_large: { text: "This database is larger than the limit for a test restore.", error: true },
+  busy: { text: "A test restore for this database is already in progress.", error: true },
   forbidden: { text: "You are not allowed to do that.", error: true },
   failed: { text: "That did not work. Please try again.", error: true },
 };
@@ -28,9 +40,11 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
   const notice = NOTICES[(Array.isArray(sp.notice) ? sp.notice[0] : sp.notice) ?? ""];
   const f = cleanBackupFilters(sp);
 
-  let s: BackupSummary, res;
+  let s: BackupSummary, res, sandbox: Sandbox, tests: RestoreTestRow[];
   try {
     s = (await api<BackupSummary>("/security/backups/summary", { returnTo: "/backups" })).data;
+    sandbox = (await api<Sandbox>("/security/backups/sandbox", { returnTo: "/backups" })).data;
+    tests = (await api<RestoreTestRow[]>("/security/backups/restore-tests", { returnTo: "/backups" })).data;
     res = await api<BackupResource[]>("/security/backups", { returnTo: "/backups", query: { type: f.type, only_gaps: f.gaps ? "true" : "", limit: PAGE, offset: (f.page - 1) * PAGE } });
   } catch (e) {
     if (e instanceof ApiError && e.status === 403) return <NoPermission what="The Backup Restore Verifier is not included in your company’s plan. Ask your IT provider about the Pro plan." />;
@@ -80,6 +94,51 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
         <button type="submit" className="min-h-11 rounded border border-slate-700 bg-white px-5 font-medium hover:bg-slate-100">Save</button>
       </form>
 
+      <h2 id="sandbox" className="mt-8 text-lg font-semibold">Test restore (optional, off until you set it up)</h2>
+      <p className="mt-1 max-w-3xl">
+        A test restore proves a backup can really be restored. It runs <strong>only</strong> in a separate sandbox AWS account that you create, never in your production account,
+        and only after another administrator approves each run. It restores one RDS database snapshot into a small temporary database, measures the time, then deletes it and checks nothing is left.
+        It costs a little. Today it supports RDS only.
+      </p>
+      {sandbox.connected ? (
+        <div className="mt-3 max-w-3xl rounded border border-green-400 bg-green-50 p-3 text-green-950" data-testid="sandbox-state">
+          Sandbox connected: account {sandbox.account_id}, region {sandbox.region}.
+        </div>
+      ) : sandbox.account_id ? (
+        <div className="mt-3 max-w-3xl rounded border border-slate-300 bg-white p-3" data-testid="sandbox-state">
+          <p>Sandbox saved but not usable yet ({sandbox.status}{sandbox.reasons && sandbox.reasons.length ? `: ${sandbox.reasons.map(sandboxReason).join("; ")}` : ""}).</p>
+          <p className="mt-2 text-sm">In the sandbox account create an IAM role named in the ARN below that trusts AWS account <span className="font-mono">{sandbox.trust_account_id ?? "(our account id)"}</span> with the external ID <span className="font-mono">{sandbox.external_id}</span>.
+            Its permissions may only read, plus these actions limited by a tag condition: rds:RestoreDBInstanceFromDBSnapshot, rds:DeleteDBInstance, rds:AddTagsToResource. The snapshots must be shared with the sandbox account.</p>
+        </div>
+      ) : (
+        <p className="mt-3" data-testid="sandbox-state">No sandbox connected. Test restores are not available.</p>
+      )}
+      <form action={connectSandbox} className="mt-3 flex flex-wrap items-end gap-3">
+        <p><label htmlFor="sb_account" className="block text-sm font-medium">Sandbox account id</label><input id="sb_account" name="account_id" required maxLength={12} defaultValue={sandbox.account_id ?? ""} className="min-h-11 w-40 rounded border border-slate-500 px-2" /></p>
+        <p><label htmlFor="sb_role" className="block text-sm font-medium">Sandbox role ARN</label><input id="sb_role" name="role_arn" required defaultValue={sandbox.role_arn ?? ""} className="min-h-11 w-96 max-w-full rounded border border-slate-500 px-2" /></p>
+        <p><label htmlFor="sb_region" className="block text-sm font-medium">Region</label><input id="sb_region" name="region" required maxLength={20} defaultValue={sandbox.region ?? ""} className="min-h-11 w-32 rounded border border-slate-500 px-2" /></p>
+        <button type="submit" className="min-h-11 rounded border border-slate-700 bg-white px-5 font-medium hover:bg-slate-100">Save sandbox</button>
+      </form>
+      {sandbox.account_id && (
+        <div className="mt-3 flex flex-wrap gap-3">
+          <form action={verifySandbox}><button type="submit" className="min-h-11 rounded bg-blue-800 px-5 font-medium text-white hover:bg-blue-900">Check the sandbox role</button></form>
+          <form action={removeSandbox}><button type="submit" className="min-h-11 rounded border border-red-700 px-5 font-medium text-red-900 hover:bg-red-50">Disconnect the sandbox</button></form>
+        </div>
+      )}
+      {tests.length > 0 && (
+        <table className="mt-4 w-full max-w-3xl text-left">
+          <caption className="sr-only">Test restores</caption>
+          <thead><tr className="border-b border-slate-400"><th className="py-2 pr-4" scope="col">Database</th><th className="pr-4" scope="col">Result</th><th className="pr-4" scope="col">Measured time</th><th scope="col">Cleanup</th></tr></thead>
+          <tbody>{tests.map((t) => (
+            <tr key={t.id} className="border-b border-slate-200">
+              <th scope="row" className="py-2 pr-4 font-normal">{t.resource}</th>
+              <td className="pr-4">{RESTORE_STATUS_TEXT[t.status] ?? t.status}{t.reason ? ` (${REASON_TEXT[t.reason] ?? "a problem occurred"})` : ""}</td>
+              <td className="pr-4">{t.measured_seconds ? recoveryText(t.measured_seconds) : "-"}</td>
+              <td>{t.cleanup === "done" ? "Verified" : t.cleanup === "failed" ? "Something was left behind: check the findings" : "Pending"}</td>
+            </tr>))}</tbody>
+        </table>
+      )}
+
       <h2 className="mt-8 text-lg font-semibold">Resources</h2>
       <form method="get" className="mt-2 flex flex-wrap items-end gap-3">
         <p><label htmlFor="type" className="block text-sm font-medium">Type</label>
@@ -99,6 +158,12 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
                 ))}
               </p>
               {x.checks.map((c) => <p key={c.code} className="mt-2 text-sm"><strong>{c.title}.</strong> {c.why} <em>How to fix:</em> {c.fix}</p>)}
+              {x.type === "rds" && sandbox.connected && (
+                <form action={requestRestore} className="mt-3">
+                  <input type="hidden" name="id" value={x.id} />
+                  <button type="submit" className="min-h-11 rounded border border-slate-700 bg-white px-4 font-medium hover:bg-slate-100" aria-label={`Request a test restore of ${x.name}`}>Request a test restore</button>
+                </form>
+              )}
               <form action={setCritical} className="mt-3 flex flex-wrap items-end gap-2">
                 <input type="hidden" name="id" value={x.id} />
                 <p><label htmlFor={`c-${x.id}`} className="block text-sm font-medium">Treat as critical?</label>

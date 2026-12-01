@@ -69,9 +69,18 @@ aws.sessions[OK_ARN].inventory = Inventory(
     resources=[ResourceRec("rds", "arn:aws:rds:us-east-1:123456789012:db:orders", "orders-db", "us-east-1", 200),
                ResourceRec("ebs", "arn:aws:ec2:us-east-1::volume/vol-web", "vol-web", "us-east-1", 50),
                ResourceRec("s3", "arn:aws:s3:::scratch", "scratch-bucket", "us-east-1", 0)],
-    backups=[BackupRec("arn:aws:rds:us-east-1:123456789012:db:orders", _t - _d.timedelta(hours=3), True, "us-east-1", "aws_backup", True),
+    backups=[BackupRec("arn:aws:rds:us-east-1:123456789012:db:orders", _t - _d.timedelta(hours=3), True, "us-east-1", "aws_backup", True, "arn:aws:rds:us-east-1:123456789012:snapshot:orders-1"),
              BackupRec("arn:aws:rds:us-east-1:123456789012:db:orders", _t - _d.timedelta(hours=3), True, "eu-west-1", "aws_backup", True)],
     covered={"arn:aws:rds:us-east-1:123456789012:db:orders"})
+from app.backups.sandbox import FakeSandboxConnector, FakeSandboxSession  # noqa: E402
+
+SBX_ARN = "arn:aws:iam::999988887777:role/e2e-sandbox"
+sandbox = FakeSandboxConnector(sessions={SBX_ARN: FakeSandboxSession([PolicyDoc("sbx", {"Statement": [
+    {"Effect": "Allow", "Action": ["rds:Describe*"], "Resource": "*"},
+    {"Effect": "Allow", "Action": ["rds:RestoreDBInstanceFromDBSnapshot", "rds:DeleteDBInstance", "rds:AddTagsToResource"], "Resource": "*",
+     "Condition": {"StringEquals": {"aws:ResourceTag/it-helpdesk-restore-test": "*"}}}]})])})
+main.app.dependency_overrides[deps.get_sandbox_connector] = lambda: sandbox
+deps.get_sandbox_connector = lambda: sandbox
 scanner = FakeScanRunner([
     RawFinding("ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22", "sg-e2e-open", "us-east-1", "high", True),
     RawFinding("s3_bucket_default_encryption", "arn:aws:s3:::e2e-bucket", "us-east-1", "low", True)])

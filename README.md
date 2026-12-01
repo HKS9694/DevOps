@@ -107,3 +107,6 @@ A Chrome/Edge extension (`extension/`) that checks messages on a short list of A
 
 ## API Key Watch (B6)
 Inventory of AWS access keys, Microsoft 365 app credentials and Google OAuth apps (metadata only), with flags for unused, old, over-privileged and ownerless keys, owners, reminders and a disable request that goes through approval. How it works and its limits: `docs/api-key-watch.md`. Job: `python -m app.jobs keys`.
+
+## Backup Restore Verifier (B7)
+Read-only checks that critical AWS resources are backed up, protected from deletion and copied to another region, with a readiness percentage, a labelled recovery estimate and a PDF report. Optional opt-in test restore in a separate sandbox account (approved per run). Details and limits: `docs/backup-verifier.md`. Job: `python -m app.jobs backups`. Existing customers redeploy the role template once for the new read actions.

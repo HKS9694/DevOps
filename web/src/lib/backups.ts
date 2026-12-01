@@ -39,3 +39,42 @@ export function recoveryText(seconds: number | null): string {
 export function backupNotice(status: number): string {
   return status === 403 || status === 404 ? "forbidden" : status === 429 ? "too_soon" : status === 422 ? "invalid" : "failed";
 }
+
+export type Sandbox = {
+  connected: boolean; status?: string; account_id?: string; role_arn?: string; region?: string; external_id?: string; reasons?: string[];
+  last_checked_at?: string | null; trust_account_id: string | null;
+};
+export type RestoreTestRow = {
+  id: number; resource: string; status: string; reason: string | null; cleanup: string; measured_seconds: number | null;
+  requested_by: string; created_at: string | null; finished_at: string | null;
+};
+export const RESTORE_STATUS_TEXT: Record<string, string> = {
+  requested: "Waiting for approval", approved: "Approved, starting", running: "Running", succeeded: "Worked", failed: "Did not complete",
+};
+export const REASON_TEXT: Record<string, string> = {
+  timeout: "it took too long", restore_failed: "the restore failed", snapshot_not_accessible: "the sandbox account cannot see the snapshot (share it with the sandbox account)",
+  sandbox_not_ready: "the sandbox role was not acceptable any more", no_snapshot: "no snapshot was available",
+};
+
+/** Plain wording for what is wrong with a sandbox role, from the backend's reason codes. */
+export function sandboxReason(code: string): string {
+  if (code === "same_account") return "it is the same AWS account as the one being checked";
+  if (code === "unreadable_policy") return "its policy could not be read";
+  if (code === "not_action") return "it uses NotAction, which cannot be checked";
+  if (code.startsWith("needs_tag_condition")) return "a write permission has no tag condition";
+  if (code.startsWith("too_broad")) return "a permission is too broad";
+  if (code.startsWith("data_read")) return "it can read your data";
+  if (code.startsWith("not_allowed")) return "it allows an action a test restore does not need";
+  return "it could not be used";
+}
+
+export function sandboxNotice(status: number, detail: string): string {
+  if (status === 409 && detail.includes("different AWS account")) return "same_account";
+  if (status === 409 && detail.includes("second administrator")) return "no_approver";
+  if (status === 409 && detail.includes("sandbox")) return "no_sandbox";
+  if (status === 409 && detail.includes("RDS")) return "not_rds";
+  if (status === 409 && detail.includes("snapshot")) return "no_snapshot";
+  if (status === 409 && detail.includes("limit")) return "too_large";
+  if (status === 409) return "busy";
+  return status === 429 ? "too_soon" : status === 422 ? "bad_sandbox" : status === 403 || status === 404 ? "forbidden" : "failed";
+}

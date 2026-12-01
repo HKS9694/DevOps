@@ -55,6 +55,34 @@ test.describe("Backup Restore Verifier", () => {
     expect(await page.getByLabel(/must be younger than/).evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
   });
 
+  test("the sandbox is opt-in: wrong account refused, role checked, a test restore needs a second administrator", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/backups");
+    await expect(page.getByTestId("sandbox-state")).toContainText("Test restores are not available");
+    await expect(page.getByRole("button", { name: /Request a test restore/ })).toHaveCount(0);
+    const fill = async (account: string, arn: string) => {
+      await page.getByLabel("Sandbox account id").fill(account);
+      await page.getByLabel("Sandbox role ARN").fill(arn);
+      await page.getByLabel("Region").fill("ap-south-1");
+      await page.getByRole("button", { name: "Save sandbox" }).click();
+    };
+    await fill("123456789012", "arn:aws:iam::123456789012:role/prod-copy");
+    await expect(page.getByText("The sandbox must be a different AWS account from the one being checked.")).toBeVisible();
+    await fill("999988887777", "arn:aws:iam::999988887777:role/e2e-sandbox");
+    await expect(page.getByRole("status").first()).toContainText("Sandbox saved");
+    await expect(page.getByTestId("sandbox-state")).toContainText("not usable yet");
+    await page.getByRole("button", { name: "Check the sandbox role" }).click();
+    await expect(page.getByTestId("sandbox-state")).toContainText("Sandbox connected: account 999988887777");
+    await expect(page.getByText(/only after another administrator approves each run/)).toBeVisible();
+    await page.getByRole("button", { name: "Check now" }).click().catch(() => {});
+    await page.goto("/backups");
+    await page.getByRole("button", { name: /Request a test restore of orders-db/ }).click();
+    await expect(page.getByText(/A second administrator is needed to approve a test restore/)).toBeVisible();
+    expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+    await page.getByRole("button", { name: "Disconnect the sandbox" }).click();
+    await expect(page.getByText("Test restores are off.")).toBeVisible();
+    await expect(page.getByTestId("sandbox-state")).toContainText("Test restores are not available");
+  });
+
   test("an employee cannot open it", async ({ page }) => {
     await signIn(page, "emma@acme.test", "/backups");
     await expect(page.getByText(/available to company administrators/)).toBeVisible();
