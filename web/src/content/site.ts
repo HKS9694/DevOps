@@ -9,7 +9,7 @@ export const COMPANY = {
   tagline: "IT · Cloud · Security",
   heroTitle: "IT help for your staff. Security checks for your accounts.",
   heroText:
-    "Your people ask for help in Slack or Teams and get an answer, or a request to the right approver. Or point our checks at your AWS account and get a list of what to fix, written in plain words.",
+    "Your people ask for help in Slack or Teams. The request is sorted and logged, and anything risky waits for the right approver. Or point our checks at your AWS account and get a list of what to fix, written in plain words.",
   intro: "EsyShapes makes software for companies of 10 to 200 people that run on Microsoft 365 or Google Workspace and do not have a full IT team.",
   about: [
     "We have two products, EsyIT Manage and EsySecure Watch. They are separate: each has its own pages, its own login and its own menu, and a company can use one or both.",
@@ -35,7 +35,7 @@ export type Step = { title: string; text: string };
 
 /** What sets the products apart. Each line is something that is built, not a promise about results. */
 export const WHY: Step[] = [
-  { title: "A person approves risky changes", text: "A password reset or an access change goes to a named approver first. Nobody approves their own request, and a request nobody answers expires." },
+  { title: "A person approves risky changes", text: "A password reset, or an access change made from the dashboard, goes to a named approver first. Nobody approves their own request, and a request nobody answers expires." },
   { title: "No passwords in chat", text: "A reset sends the person to Microsoft's or Google's own page. We never set, send or store a password." },
   { title: "Read-only on your cloud", text: "We look at your AWS account and never change it. Before every scan we check again that the role is still read-only, and if we cannot check, the scan does not run." },
   { title: "Every finding says what to fix", text: "What it is, why it matters, and the steps to change it. No page of raw scanner output." },
@@ -49,7 +49,7 @@ export const ESYIT = {
   name: "EsyIT Manage",
   tagline: "A helpdesk your staff can message",
   summary:
-    "People ask for IT help in Slack or Microsoft Teams, in their own words. EsyIT Manage sorts the request. Simple ones get an answer. Anything that changes an account, such as a password reset, goes to a named person for approval before anything happens.",
+    "People ask for IT help in Slack or Microsoft Teams, in their own words. EsyIT Manage sorts the request and keeps a record of it. A password reset is handled from start to finish once the manager approves. Other requests go to your IT team with the category already filled in. Anything that changes an account goes to a named person for approval before anything happens.",
   forWho: "Companies of about 10 to 200 people on Microsoft 365 or Google Workspace, where IT is handled by one person on the side or by an outside provider.",
   features: [
     { title: "Ask in chat", text: "No portal to learn. Staff write to the assistant in Slack or Teams, the way they would message a colleague." },
@@ -62,7 +62,7 @@ export const ESYIT = {
   flow: [
     { title: "Someone asks", text: "A message in Slack or Teams." },
     { title: "The request is sorted", text: "A password reset, access, hardware, software or something else." },
-    { title: "A person decides", text: "Risky requests go to the named approver. Simple ones are answered straight away." },
+    { title: "A person decides", text: "Password resets go to the named approver. Other requests go to your IT team, already sorted." },
     { title: "It is recorded", text: "Who asked, who approved, and what happened." },
   ] as Step[],
   limits: [
@@ -75,7 +75,7 @@ export const ESYIT = {
     { title: "Connect your chat tool", text: "Add the EsyIT Manage app to Slack or Microsoft Teams so staff can message the assistant." },
     { title: "Connect your identity provider", text: "Connect Microsoft 365 or Google Workspace with the smallest permissions that work, so an approved reset can send the person to the right page." },
     { title: "Add your people and their managers", text: "The manager is the person who approves risky requests for each employee. Without one, the request goes to your IT team instead." },
-    { title: "Staff ask for help", text: "They write what they need in their own words. Simple requests are sorted and answered. Risky ones wait for approval." },
+    { title: "Staff ask for help", text: "They write what they need in their own words. Every request is sorted and logged. A password reset waits for the manager's approval, and the rest go to your IT team." },
     { title: "Managers approve from their phone", text: "The approver gets a message saying what is asked and approves or declines. If nobody answers, the request expires." },
     { title: "Review in the dashboard", text: "Administrators see tickets, the audit trail and the quality report, and can close a ticket with a note." },
   ] as Step[],
