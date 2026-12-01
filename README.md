@@ -101,3 +101,6 @@ STRIDE threat model, the evidence gathered, and a findings table with fixes and 
 Shared findings, alerts, scans, verified assets and an advisory risk score for every Product B module, plan tiers (free, starter, pro, msp), instant and daily-digest
 notifications, a unified API and a Security overview page. How it works and how to add a module: `docs/security-core.md`. Status of every Product B section: `docs/PRODUCT_B_STATUS.md`.
 After upgrading an existing deployment run `python -m app.jobs security-backfill` once.
+
+## Shadow AI Guard (B5)
+A Chrome/Edge extension (`extension/`) that checks messages on a short list of AI sites on the employee's computer and reports only site, kind of data, action and count. Inert until the company confirms the employee notice. Privacy design, install via browser policy, limits: `docs/shadow-ai.md`. Build: `cd extension && npm ci && SHADOW_AI_API_ORIGIN=https://api.example.com npm run build`.

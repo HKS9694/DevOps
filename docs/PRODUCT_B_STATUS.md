@@ -17,7 +17,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | B2 Leaked Password Alert | **DONE** (2 noted deviations) | Built and tested with fakes; free scan covers one verified mailbox, not "that domain" (deliberate); recency is not part of severity |
 | B3 Cloud Watchdog | **PARTIAL** | Built and tested with fixtures; the "root usage" check is missing |
 | B4 DPDP + CERT-In readiness | **PARTIAL** | Built as a global multi-framework engine; per-area readiness %, and auto-evidence for the incident runbook and encryption, are missing |
-| B5 Shadow AI Guard | **MISSING** | No `extension/`, no backend side |
+| B5 Shadow AI Guard | **DONE** (built after audit; not run on the real AI sites) | MV3 extension, policy + notice gate, hashed tokens, aggregate findings and usage, dashboard page. See `docs/shadow-ai.md` |
 | B6 API Key Watch | **MISSING** | |
 | B7 Backup Restore Verifier | **MISSING** | |
 | B8 AI Agent Firewall | **MISSING** | |
@@ -55,7 +55,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | B4 | Auto-evidence: MFA, log retention + encryption, runbook present | PARTIAL | `compliance/auto.py` (MFA, log retention) | Encryption and "incident runbook present" sources |
 | B4 | Readiness % per area + overall, gap list, PDF with disclaimer | PARTIAL | Scores per framework and overall; gaps; `compliance/report.py` | Percent per control area (domain) |
 | B4 | Dashboard page; version-change, isolation and disclaimer tests | DONE | `web/.../compliance`, `test_compliance_engine.py`, `test_compliance_api.py` | n/a |
-| B5 | Everything (extension, detector, policies, usage dashboard, employee notice) | **MISSING** | No `extension/` directory, no `security/shadow_ai` code | All of it |
+| B5 | Extension, detectors, policy, notice gate, tokens, findings, usage page | **DONE** (built after audit) | `extension/`, `backend/app/shadow_ai/`, `web/.../shadow-ai`, `tests/test_shadow_ai_*.py`, `e2e/shadow-ai.spec.ts` | Never run on the real AI sites; notice text is a placeholder pending legal review; Web Store publishing is manual |
 | B6 | Everything (key inventory, flags, owners, disable via approval) | **MISSING** | | All of it |
 | B7 | Everything (backup discovery, checks, optional test-restore, report) | **MISSING** | | All of it |
 | B8 | Everything (policy layer for agents, approvals, action log, injection tests) | **MISSING** | | All of it |
@@ -68,11 +68,11 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | 3 Licensed, legal sources only | Pass | HIBP through an interface; no scraping |
 | 4 Read-only in customer clouds | Pass | Policy-text check + simulation + fail closed; re-checked before every scan |
 | 5 Fixes through approval | Pass | Password reset / session revoke only via `ActionRequest` |
-| 6 Employee privacy (extension) | Not applicable yet | Extension not built; design must follow this rule |
+| 6 Employee privacy (extension) | Pass (by design and tests) | Runs only on listed sites; sends site/rule/action/count only; inert until the notice is confirmed; see `docs/shadow-ai.md` |
 | 7 Honest wording | Pass | No "100% secure / guaranteed / certified" claims found in UI or app text; content tests ban them |
 | 8 Tenant isolation + audit on every new table | Pass with 2 documented exceptions | `free_scans` and `rate_limit_events` are not tied to a tenant and write no audit rows (public, privacy-minimised, purged after 30 / 2 days; see `docs/leaks.md`) |
 
 ## Recommended next 3 tasks (build order)
 1. ~~B0: shared security core~~ **done** (adapters in front of the existing tables, no data migration).
 2. **Small gaps in B1 to B4 (still open):** domain-token expiry, the two named docs, "root usage" check, per-area readiness %, runbook/encryption auto-evidence, schema-level secret guard test.
-3. **B5 Shadow AI Guard** (then B6, B7, B8 in order). B5 needs decisions on block vs warn vs report, privacy, browsers, install method and employee notice before a plan is written.
+3. ~~B5 Shadow AI Guard~~ **done**. Next: B6 API Key Watch, then B7, B8 (each needs a plan and approval first).
