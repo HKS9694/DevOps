@@ -20,7 +20,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | B5 Shadow AI Guard | **DONE** (built after audit; not run on the real AI sites) | MV3 extension, policy + notice gate, hashed tokens, aggregate findings and usage, dashboard page. See `docs/shadow-ai.md` |
 | B6 API Key Watch | **DONE** (built after audit; fixtures only, GitHub deferred) | AWS IAM, Microsoft 365 apps, Google OAuth apps; flags, owners, reminders, disable via approval (no cloud write). See `docs/api-key-watch.md` |
 | B7 Backup Restore Verifier | **DONE** (built after audit; fakes only) | Read-only discovery and checks, readiness %, labelled recovery estimate, PDF; opt-in sandbox test restore (RDS, approved per run, verified cleanup). See `docs/backup-verifier.md` |
-| B8 AI Agent Firewall | **MISSING** | |
+| B8 AI Agent Firewall | **DONE** (built after audit; cooperative enforcement) | Agent tokens, default-deny tool rules, risk and rate limits, approvals (single use), append-only log, findings, Product A's assistant wired in. See `docs/ai-agent-firewall.md` |
 
 ## Detail
 | Section | Item | Status | Evidence | What's missing |
@@ -58,7 +58,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | B5 | Extension, detectors, policy, notice gate, tokens, findings, usage page | **DONE** (built after audit) | `extension/`, `backend/app/shadow_ai/`, `web/.../shadow-ai`, `tests/test_shadow_ai_*.py`, `e2e/shadow-ai.spec.ts` | Never run on the real AI sites; notice text is a placeholder pending legal review; Web Store publishing is manual |
 | B6 | Inventory, flags, owners, reminders, disable via approval | **DONE** (built after audit) | `app/keys/`, `tests/test_keys_*.py`, `web/.../keys`, `e2e/keys.spec.ts` | GitHub source (deferred by decision); never run against real accounts; approval records the decision, the admin applies it by hand |
 | B7 | Discovery, checks, readiness, report, opt-in test restore with cleanup | **DONE** (built after audit) | `app/backups/`, `tests/test_backups_*.py`, `web/.../backups`, `e2e/backups.spec.ts` | Never run against real AWS; restore supports RDS only; existing customers must redeploy the role template for the new read actions |
-| B8 | Everything (policy layer for agents, approvals, action log, injection tests) | **MISSING** | | All of it |
+| B8 | Policy layer, approvals, action log, injection tests, Product A wiring | **DONE** (built after audit) | `app/agents/`, `tests/test_agents_*.py`, `web/.../agents`, `e2e/agents.spec.ts` | Cooperative, not a proxy: agent code must obey the answer; Product A's assistant has no tools yet; PostgreSQL trigger not run locally |
 
 ## Rule violations (the 8 Product B hard rules)
 | Rule | Result | Notes |
@@ -75,4 +75,4 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 ## Recommended next 3 tasks (build order)
 1. ~~B0: shared security core~~ **done** (adapters in front of the existing tables, no data migration).
 2. **Small gaps in B1 to B4 (still open):** domain-token expiry, the two named docs, "root usage" check, per-area readiness %, runbook/encryption auto-evidence, schema-level secret guard test.
-3. ~~B5 Shadow AI Guard~~ **done**. ~~B6 API Key Watch~~ **done**. ~~B7 Backup Restore Verifier~~ **done**. Next: B8 AI Agent Firewall (needs a plan and approval first).
+3. ~~B5 Shadow AI Guard~~ **done**. ~~B6 API Key Watch~~ **done**. ~~B7 Backup Restore Verifier~~ **done**. ~~B8 AI Agent Firewall~~ **done**. All of B0 to B8 are built; remaining work is the small B1 to B4 gaps and real-world verification.

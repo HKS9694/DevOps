@@ -110,3 +110,6 @@ Inventory of AWS access keys, Microsoft 365 app credentials and Google OAuth app
 
 ## Backup Restore Verifier (B7)
 Read-only checks that critical AWS resources are backed up, protected from deletion and copied to another region, with a readiness percentage, a labelled recovery estimate and a PDF report. Optional opt-in test restore in a separate sandbox account (approved per run). Details and limits: `docs/backup-verifier.md`. Job: `python -m app.jobs backups`. Existing customers redeploy the role template once for the new read actions.
+
+## AI Agent Firewall (B8)
+A policy layer between AI agents and their tools: default-deny tool rules with risk levels and rate limits, approvals for risky actions (single use), an append-only action log, findings, and Product A's own assistant as the first customer. Enforcement is cooperative (the agent's code must follow the answer). Client snippet, rules and limits: `docs/ai-agent-firewall.md`.
