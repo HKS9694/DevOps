@@ -60,6 +60,18 @@ _rw = [PolicyDoc("rw", {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Res
 aws = FakeAwsConnector(sessions={
     OK_ARN: FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]})),
     BAD_ARN: FakeAwsSession(_rw)})
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz  # noqa: E402
+
+from app.backups.records import BackupRec, Inventory, ResourceRec  # noqa: E402
+
+_t = _dt.now(_tz.utc)
+aws.sessions[OK_ARN].inventory = Inventory(
+    resources=[ResourceRec("rds", "arn:aws:rds:us-east-1:123456789012:db:orders", "orders-db", "us-east-1", 200),
+               ResourceRec("ebs", "arn:aws:ec2:us-east-1::volume/vol-web", "vol-web", "us-east-1", 50),
+               ResourceRec("s3", "arn:aws:s3:::scratch", "scratch-bucket", "us-east-1", 0)],
+    backups=[BackupRec("arn:aws:rds:us-east-1:123456789012:db:orders", _t - _td(hours=3), True, "us-east-1", "aws_backup", True),
+             BackupRec("arn:aws:rds:us-east-1:123456789012:db:orders", _t - _td(hours=3), True, "eu-west-1", "aws_backup", True)],
+    covered={"arn:aws:rds:us-east-1:123456789012:db:orders"})
 scanner = FakeScanRunner([
     RawFinding("ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22", "sg-e2e-open", "us-east-1", "high", True),
     RawFinding("s3_bucket_default_encryption", "arn:aws:s3:::e2e-bucket", "us-east-1", "low", True)])

@@ -33,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {rights.canSeeCompliance && <NavLink href="/compliance">Readiness</NavLink>}
             {rights.canSeeShadowAi && <NavLink href="/shadow-ai">Shadow AI</NavLink>}
             {rights.canSeeKeys && <NavLink href="/keys">API keys</NavLink>}
+            {rights.canSeeBackups && <NavLink href="/backups">Backups</NavLink>}
             {rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
