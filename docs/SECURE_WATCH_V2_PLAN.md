@@ -28,6 +28,22 @@ AWS, Azure and GCP, and schedules the company controls.
 - Cloud page in the dashboard gets provider tabs/filter.
 - A failed security part or cost part gives a partial scan, as today.
 
+## 1a. Any cloud, any customer (owner requirement)
+- The tool must work for any customer's AWS, Azure or GCP account, each connected by the customer with their own
+  read-only access, isolated per tenant.
+- **Provider plugin contract:** adding another cloud (for example Oracle Cloud, Alibaba, DigitalOcean) means writing
+  one new provider (connect, read-only check, security scan, cost scan, check catalogue). Dashboard, score, alerts,
+  tickets, schedules and reports work on the normalized finding and need no change. A short "how to add a provider"
+  doc and a contract test suite that every provider must pass (run against the fake and against each real one).
+- **Bring your own findings (import):** for a cloud we do not support, a customer or MSP can submit findings from
+  their own scanner in a fixed JSON format (provider label, resource, check id, severity, region). They flow into the
+  same score, alerts and reports, marked "imported, not verified by us". Read-only: we never enter their cloud.
+  Needs size limits, schema validation, per-tenant rate limit, no secrets or resource contents accepted, audit row.
+- Prowler may cover some other clouds (for example Oracle, Alibaba). From memory, **not verified**; check docs and a
+  test account before using it as the engine for a new provider.
+- Honest limit: "any cloud" is not instant. Each new provider needs its own auth model, read-only check and test
+  account. We build AWS, Azure and GCP first and keep the contract small so the fourth is days, not months.
+
 ## 2. Read-only access per provider
 | Provider | Connect | Read-only check |
 |---|---|---|
