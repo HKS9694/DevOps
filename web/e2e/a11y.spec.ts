@@ -200,3 +200,11 @@ test.describe("axe scans: readiness", () => {
     await scan(page, "readiness assessment");
   });
 });
+
+test.describe("axe scans: security overview", () => {
+  test("overview page", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/overview");
+    await expect(page.getByRole("heading", { name: "Security overview" })).toBeVisible();
+    await scan(page, "overview");
+  });
+});

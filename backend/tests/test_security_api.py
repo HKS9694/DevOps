@@ -136,7 +136,7 @@ def test_risk_score_breakdown_formula_and_history(t, client):
     t.add(severity="low", module="cloud", title="l")
     r = t.get("/security/risk").json()
     assert r["score"] == 74 and r["breakdown"]["keys"]["points"] == 25 and "critical 25" in r["formula"] and "not a certification" in r["note"].lower()
-    assert r["modules"] == ["leaks", "cloud", "compliance", "shadow_ai", "keys", "backups", "agent_firewall"]
+    assert r["modules"] == ["leaks", "cloud", "shadow_ai", "keys", "backups", "agent_firewall"]       # modules that produce findings
     with t.Session() as db:
         scoring.record(db, t.tid)
         db.commit()
@@ -178,3 +178,11 @@ def test_tenants_only_ever_see_their_own_findings_score_and_history(client, Sess
     a.add(severity="critical", title="A only")
     assert b.get("/security/findings").json() == [] and b.get("/security/risk").json()["score"] == 100
     assert b.get("/security/risk/history").json() == []
+
+
+def test_every_module_offered_as_a_filter_is_accepted_by_the_findings_endpoint(t):
+    for mod in t.get("/security/risk").json()["modules"]:
+        assert t.get("/security/findings", module=mod).status_code == 200, mod
+    s = T(t.client, t.Session, "S", plan="starter")                          # starter has the readiness module, which has no findings
+    assert s.get("/security/risk").json()["modules"] == ["leaks"]
+    assert s.get("/security/findings", module="compliance").status_code == 422

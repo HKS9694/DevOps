@@ -27,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <NavLink href="/tickets">Tickets</NavLink>
             {rights.canApprove && <NavLink href="/approvals">Approvals</NavLink>}
             {rights.canSeeQa && <NavLink href="/qa">Quality report</NavLink>}
+            {rights.canSeeOverview && <NavLink href="/overview">Overview</NavLink>}
             {rights.canSeeSecurity && <NavLink href="/security">Security</NavLink>}
             {rights.canSeeCloud && <NavLink href="/cloud">Cloud</NavLink>}
             {rights.canSeeCompliance && <NavLink href="/compliance">Readiness</NavLink>}

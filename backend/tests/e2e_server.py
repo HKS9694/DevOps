@@ -46,6 +46,7 @@ class E2eMail:
 
 breaches = FakeBreachSource()
 breaches.by_email["jane@leaky-e2e.com"] = [Breach("Adobe", "2013-10-04", ("Email addresses", "Passwords"))]
+breaches.by_email["sam@overview-e2e.com"] = [Breach("Adobe", "2013-10-04", ("Email addresses", "Passwords"))]
 breaches.by_email["pwned@free.test"] = [Breach("Adobe", "2013-10-04", ("Email addresses", "Passwords"))]
 main.app.dependency_overrides[deps.get_dns] = lambda: E2eDns()
 main.app.dependency_overrides[deps.get_breach_source] = lambda: breaches

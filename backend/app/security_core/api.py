@@ -30,7 +30,8 @@ def security_admin(user: m.User = Depends(current_user), db: Session = Depends(g
 
 
 def _modules(db: Session, user: m.User) -> list[str]:
-    return enabled_modules(db.get(m.Tenant, user.tenant_id))
+    """Enabled modules that produce findings (the readiness module has its own page and no findings)."""
+    return [mod for mod in enabled_modules(db.get(m.Tenant, user.tenant_id)) if mod in F.MODULES]
 
 
 def _out(f: m.SecurityFinding) -> dict:
