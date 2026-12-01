@@ -1,4 +1,4 @@
-# EsySecure Watch v2: Cloud Watchdog on AWS, Azure and GCP (plan, not built)
+# EsySecure Watch v2: Cloud Watchdog on AWS, Azure and GCP, plus later infra (plan, not built)
 
 Status: **saved, on hold.** Start only when the owner says "secure watch v2 go". Per CLAUDE.md, each phase
 gets its own short plan (files, tables, tests) and approval before code.
@@ -6,7 +6,7 @@ gets its own short plan (files, tables, tests) and approval before code.
 Readiness note: advisory checks only. No guarantee of security or compliance, no "you will save X" claims.
 
 ## Goal
-Cloud Watchdog is AWS only today. Make it work on AWS, Azure and GCP only, with security and cost checks on
+Cloud Watchdog is AWS only today. Make it work on AWS, Azure and GCP first, then Microsoft 365 / Google Workspace posture, Kubernetes and an on-prem agent, with security and cost checks on
 AWS, Azure and GCP, and schedules the company controls.
 
 ## Decisions made
@@ -28,13 +28,14 @@ AWS, Azure and GCP, and schedules the company controls.
 - Cloud page in the dashboard gets provider tabs/filter.
 - A failed security part or cost part gives a partial scan, as today.
 
-## 1a. Scope (owner decision, final)
-- **Only AWS, Azure and GCP.** Each customer connects their own account with their own read-only access,
+## 1a. Scope (owner decision)
+- **Clouds: AWS, Azure and GCP only.** Each customer connects their own account with their own read-only access,
   isolated per tenant.
-- Out of scope for v2 (dropped, can be reopened later by the owner): other clouds, "bring your own findings"
-  import, Kubernetes, on-prem agent, Microsoft 365 / Google Workspace posture, multi-account MSP view.
-- The `CloudProvider` interface stays, because three providers need one shared model, schedules and reports.
-  It is not built as a public plugin system and there is no "how to add a provider" deliverable.
+- **Kept, built after the three clouds:** Microsoft 365 / Entra and Google Workspace posture checks, Kubernetes,
+  and an on-prem agent.
+- Dropped (can be reopened by the owner): other clouds, "bring your own findings" import, multi-account MSP view.
+- The `CloudProvider` interface stays, because all of these share one model, schedules and reports. It is not built
+  as a public plugin system and there is no "how to add a provider" deliverable.
 
 ## 2. Read-only access per provider
 | Provider | Connect | Read-only check |
@@ -42,6 +43,10 @@ AWS, Azure and GCP, and schedules the company controls.
 | AWS (done) | AssumeRole + external ID | policy text + IAM simulation |
 | Azure | app registration, Reader + Security Reader (+ Cost Management Reader for cost) | read role assignments, allow only those roles |
 | GCP | service account impersonation / workload identity, Viewer + Security Reviewer (+ billing export read) | read IAM policy |
+| Microsoft 365 / Entra | Graph, read permissions only | permission list check |
+| Google Workspace | domain-wide delegation, read scopes only | scope list check |
+| Kubernetes | read-only kubeconfig / service account | RBAC verbs get/list/watch only |
+| On-prem / servers | small agent or read-only scanner inside customer network | later, own design |
 
 ## 3. Cost checks on all three clouds
 | Check | AWS (done) | Azure | GCP |
@@ -82,8 +87,12 @@ Caveats to state in docs and UI:
 1. Foundation: interface, normalized model, migration, AWS (security + cost) behind it, **schedules**.
 2. Azure: security + cost.
 3. GCP: security + cost (with BigQuery export guide).
+4. Microsoft 365 / Entra and Google Workspace posture checks (read-only; no cost checks).
+5. Kubernetes (read-only RBAC; no cost checks at first).
+6. On-prem agent (biggest, own design: install, update, outbound-only connection, no inbound ports).
 
 Recommendation: do Phase 1 and Azure together, because the interface is only proven by a second provider.
+Cost checks apply to AWS, Azure and GCP only.
 
 ## 6. Tests every phase must include
 Happy path, permission failure, tenant isolation, external API failure (fake providers only; tests never call
