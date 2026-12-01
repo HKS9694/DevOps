@@ -352,3 +352,12 @@ def test_ci_checks_migrations_images_and_terraform():
     for j in ("migrations", "images", "terraform", "trivy", "semgrep"):
         assert j in jobs, j
     assert "check_migrations.py" in str(jobs["migrations"]) and "validate.sh" in str(jobs["terraform"])
+
+
+def test_every_service_that_decrypts_stored_credentials_gets_the_encryption_key():
+    ecs = read("modules/ecs/main.tf")
+    for svc in ("api", "worker", "slack", "teams"):
+        start = ecs.index(f"    {svc} = {{")
+        body = ecs[start:ecs.index("\n    }\n", start)]
+        assert "ENCRYPTION_KEY" in body or "backend_secrets" in body, svc
+    assert "ENCRYPTION_KEY" in dict(blocks(ecs, "resource", "aws_ecs_task_definition"))["jobs"] or "local.backend_secrets" in ecs[ecs.index('resource "aws_ecs_task_definition" "jobs"'):]

@@ -334,3 +334,17 @@ def test_watchdog_alert_is_plain_text_without_buttons(env):
     m = gw.sent[0][1]
     assert m.approve_action_id is None and "Cloud Watchdog" in m.plain() and "Nothing was changed automatically" in m.plain()
     assert "2 new high-severity" in m.plain()
+
+
+def test_bot_decrypts_with_any_key_in_a_rotation_list(monkeypatch):
+    from cryptography.fernet import Fernet
+
+    from it_bot_core import crypto
+    old, new = Fernet.generate_key(), Fernet.generate_key()
+    token = Fernet(old).encrypt(b"xoxb-token").decode()
+    monkeypatch.setenv("ENCRYPTION_KEY", f"{new.decode()},{old.decode()}")
+    assert crypto.decrypt(token) == "xoxb-token"
+    monkeypatch.setenv("ENCRYPTION_KEY", new.decode())
+    import pytest
+    with pytest.raises(crypto.CryptoError):
+        crypto.decrypt(token)

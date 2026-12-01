@@ -42,9 +42,16 @@ Rotating never needs a code change. Update the value, then force a new deploymen
 | `ANTHROPIC_API_KEY`, `HIBP_API_KEY`, `SMTP_PASSWORD` | api, worker | revoke the old key at the provider |
 | database master password | api, worker, jobs | RDS manages it in Secrets Manager; rotate with `aws secretsmanager rotate-secret`, then restart |
 | Redis token | api, worker | change `random_password.redis` (Terraform `-replace`), apply, restart; the queue is briefly unavailable |
-| `ENCRYPTION_KEY` | all backend | **not supported yet** (no re-encryption job). Changing it makes saved customer integration credentials unreadable: they must be re-entered |
+| `ENCRYPTION_KEY` | api, worker, slack, teams, jobs | **two-step rotation, never a plain replace** (see below) |
 | tenant API keys | none | a company admin rotates it in Settings; or the admin API |
 After any rotation, check the alarms and sign in once.
+
+**Rotating `ENCRYPTION_KEY` without losing stored credentials.** The value may list several keys separated by commas, newest first; new data is encrypted with the first and any listed key can decrypt.
+1. Generate a new key and **keep the old one**. Set the secret to `NEWKEY,OLDKEY` (no spaces needed) and restart api, worker, slack, teams (and jobs pick it up on the next run).
+2. Check the services are healthy, then run the re-encryption job: a one-off task with the command `python -m app.jobs reencrypt` (the `jobs` task definition, started like a migration). It prints `rotated`, `already_current` and `unreadable` counts, is safe to run twice, and audits counts only.
+3. `unreadable` must be 0 (a value that no listed key can read is left untouched; find out why before going on).
+4. Set the secret to `NEWKEY` only and restart the same services. Keep the old key in your password vault until you are sure no backup needs it: database backups and snapshots still contain values encrypted with the old key.
+Evidence files in S3 are protected by the KMS key, which AWS rotates yearly on its own.
 
 ## 5. Restore the database
 Automated backups (7 days staging, 35 production) allow point-in-time restore. **Rehearse this in staging before you need it.**

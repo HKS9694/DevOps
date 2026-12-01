@@ -31,11 +31,16 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(watchdog_scan_all(db, connector, get_scan_runner()))
         return 0
+    if argv and argv[0] == "reencrypt":
+        from app import rekey
+        with SessionLocal() as db:
+            print(rekey.reencrypt_all(db))
+        return 0
     if argv and argv[0] == "purge":
         with SessionLocal() as db:
             print(freescan.purge(db))
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt")
     return 2
 
 

@@ -99,7 +99,7 @@ locals {
       command  = null
       port     = 3000
       env      = { BACKEND_URL = local.api_url, HEALTH_PORT = "3001", LOG_LEVEL = "INFO" }
-      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"], SLACK_SIGNING_SECRET = local.secret_refs["SLACK_SIGNING_SECRET"] }
+      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"], SLACK_SIGNING_SECRET = local.secret_refs["SLACK_SIGNING_SECRET"], ENCRYPTION_KEY = local.secret_refs["ENCRYPTION_KEY"] }
       writable = ["/tmp"]
       health   = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/healthz', timeout=3)\""]
       lb       = { target_group_arn = var.target_group_arns["slack"], port = 3000 }
@@ -110,7 +110,7 @@ locals {
       command  = null
       port     = 3978
       env      = { BACKEND_URL = local.api_url, LOG_LEVEL = "INFO" }
-      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"] }
+      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"], ENCRYPTION_KEY = local.secret_refs["ENCRYPTION_KEY"] }
       writable = ["/tmp"]
       health   = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3978/healthz', timeout=3)\""]
       lb       = { target_group_arn = var.target_group_arns["teams"], port = 3978 }

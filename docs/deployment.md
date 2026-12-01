@@ -64,7 +64,7 @@ Set `monthly_budget_usd` so the first bill is not a surprise.
 - **Traffic inside the VPC is plain HTTP** (web to API, bots to API). It stays on private subnets with security groups; add TLS (service mesh or sidecar) if your risk assessment requires it.
 - **One security group for all tasks**, with only ports 8000 and 3310 open between them. Per-service groups are a hardening step.
 - **Single region.** `ap-south-1` keeps data and logs in India (CERT-In log location). A US environment is a copy of the stack with US-region variables; cross-region disaster recovery is not built.
-- **No `ENCRYPTION_KEY` rotation tool yet.** Stored credentials are encrypted with one key; rotating it needs a re-encryption job that has not been written.
+- **`ENCRYPTION_KEY` rotation** is a two-step procedure with a re-encryption job (`docs/runbook.md`); backups taken before the rotation still hold values under the old key.
 - **No alarm on the job queue length** (RQ keeps it in Redis, not CloudWatch). Watch the worker and scheduled-task logs.
 - **Organisation-level audit logging** (CloudTrail with 180-day retention in India, GuardDuty, Config) is account setup outside this repository; do it before launch.
 - **Trivy's policy scan was written without being run** (it could not be installed where this was authored). If the first CI run reports other findings, review each on its merits before adding to `.trivyignore`.
