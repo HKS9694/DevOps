@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { allCopy, ESYIT, SECURE, SECURE_MODULES, SERVICES } from "./site";
+
+describe("website copy", () => {
+  it("makes no guarantee, certification or compliance promise", () => {
+    const banned = /(100\s?%|guarantee[sd]?\b|\bcertified\b|\bcertification\b|\bcompliant\b|fully secure|unhackable|bulletproof)/gi;
+    for (const text of allCopy()) {
+      for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+        for (const m of sentence.matchAll(banned)) {
+          // such a word may appear only to deny a promise: "not a guarantee", "does not guarantee", "not legal advice and not a certification"
+          const before = sentence.slice(0, m.index);
+          expect(before, sentence).toMatch(/\b(not|no|never|cannot|nor)\b/i);
+        }
+      }
+    }
+  });
+  it("catches a real promise (the check itself works)", () => {
+    const promise = "Your data is fully secure and we guarantee it.";
+    const hit = [...promise.matchAll(/(guarantee[sd]?\b|fully secure)/gi)];
+    expect(hit.length).toBe(2);
+    expect(promise.slice(0, hit[0]!.index)).not.toMatch(/\b(not|no|never|cannot|nor)\b/i);
+  });
+  it("says what each product cannot do", () => {
+    expect(ESYIT.limits.length).toBeGreaterThan(1);
+    expect(SECURE.limits.join(" ")).toMatch(/advisory/i);
+    for (const m of SECURE_MODULES) expect(m.limits.length, m.id).toBeGreaterThan(20);
+  });
+  it("has the seven modules, each with a how-to", () => {
+    expect(SECURE_MODULES.map((m) => m.id)).toEqual(["leaks", "cloud", "readiness", "shadow-ai", "keys", "backups", "agents"]);
+    for (const m of SECURE_MODULES) expect(m.how.length, m.id).toBe(3);
+  });
+  it("keeps support and projects as the two services", () => {
+    expect(SERVICES.map((s) => s.id)).toEqual(["support", "projects"]);
+  });
+});

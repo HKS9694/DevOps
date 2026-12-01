@@ -25,6 +25,11 @@ export async function createTicket(tenant: "acme" | "globex", email: string, tex
 export async function signIn(page: Page, email: string, returnTo = "/") {
   await page.goto(`/login?returnTo=${encodeURIComponent(returnTo)}`);
   await page.getByRole("link", { name: "Sign in" }).click();
+  await finishIdpLogin(page, email);
+}
+
+/** The IdP's own pages, after the "Sign in" link of one of our login pages was clicked. */
+export async function finishIdpLogin(page: Page, email: string) {
   await page.locator('input[name="login"]').fill(email);
   await page.locator('input[name="password"]').fill("any-password");
   await page.getByRole("button", { name: /sign-?in/i }).click();

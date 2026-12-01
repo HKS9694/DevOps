@@ -5,9 +5,8 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { default: "EsyIT Manage", template: "%s · EsyIT Manage" },
-  description: "EsyIT Manage: tickets, approvals and reports for your IT team. EsySecure Watch: security checks for the same company.",
-  robots: { index: false, follow: false },
+  title: { default: "Esy Shapes", template: "%s · Esy Shapes" },
+  description: "Esy Shapes builds EsyIT Manage, an IT helpdesk for small and mid-sized companies, and EsySecure Watch, security checks that explain themselves.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

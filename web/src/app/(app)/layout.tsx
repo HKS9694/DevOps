@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { ApiError } from "@/lib/backend";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { NavLink } from "@/components/nav-link";
 import { selectTenant } from "./actions";
+
+// The signed-in dashboard is not for search engines. EsySecure Watch pages set their own absolute titles.
+export const metadata: Metadata = { title: { default: "EsyIT Manage", template: "%s · EsyIT Manage" }, robots: { index: false, follow: false } };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let ctx: Awaited<ReturnType<typeof getContext>>;

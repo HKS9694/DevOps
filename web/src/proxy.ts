@@ -7,7 +7,11 @@ import { unseal } from "@/lib/seal";
  * optimistic sign-in check (cookie present, decryptable, not expired) so anonymous visitors are
  * sent to /login. This is only a convenience: the backend verifies the token on every API call.
  */
-const PUBLIC = [/^\/login$/, /^\/auth\//, /^\/free-scan(\/verify)?$/, /^\/api\/free-scan(\/verify)?$/];
+const PUBLIC = [
+  /^\/login(\/[a-z-]+)?$/, /^\/auth\//, /^\/free-scan(\/verify)?$/, /^\/api\/free-scan(\/verify)?$/,
+  // the company website
+  /^\/$/, /^\/products(\/[a-z-]+){1,2}$/, /^\/services$/, /^\/contact$/, /^\/privacy$/, /^\/terms$/, /^\/api\/enquiry$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/,
+];
 
 export async function proxy(req: NextRequest) {
   const appUrl = (process.env.APP_URL ?? req.nextUrl.origin).replace(/\/$/, "");
@@ -36,6 +40,7 @@ export async function proxy(req: NextRequest) {
   } else {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-nonce", nonce);
+    requestHeaders.set("x-pathname", pathname);                 // lets the dashboard layout show one product's menu
     requestHeaders.set("Content-Security-Policy", csp);
     response = NextResponse.next({ request: { headers: requestHeaders } });
   }

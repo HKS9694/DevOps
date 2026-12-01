@@ -1,15 +1,23 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-test("anonymous visitors are sent to sign in, then back to where they were going", async ({ page }) => {
+test("the company website is public; a deep link sends you to that product's sign-in and then back", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login\?returnTo=%2F/);
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("IT help and security checks");
+  await page.goto("/tickets");
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Ftickets/);
   await expect(page.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();
-  await signIn(page, "emma@acme.test");
-  await expect(page).toHaveURL("/tickets");                      // "/" lands on the tickets list
+  await signIn(page, "emma@acme.test", "/tickets");
+  await expect(page).toHaveURL("/tickets");
   await expect(page.getByRole("heading", { name: "My tickets" })).toBeVisible();
   await expect(page.getByText("Acme Ltd").first()).toBeVisible();
   await expect(page.getByText("Emma Employee").first()).toBeVisible();
+});
+
+test("signing in from the default address lands on the product's own home", async ({ page }) => {
+  await signIn(page, "emma@acme.test");
+  await expect(page).toHaveURL("/tickets");
 });
 
 test("the session cookie is httpOnly, SameSite=Lax, encrypted and invisible to page scripts", async ({ page, context }) => {
@@ -63,7 +71,7 @@ test("a forged or replayed callback is refused with a generic message", async ({
   await expect(page).toHaveURL(/\/login\?error=failed/);
   await expect(page.locator("main").getByRole("alert")).toHaveText(/could not be completed/);
   await expect(page.locator("main").getByRole("alert")).not.toContainText(/state|nonce|pkce|forged|token/i);
-  await page.goto("/");
+  await page.goto("/tickets");
   await expect(page).toHaveURL(/\/login/);                    // and no session was created
 });
 
@@ -71,7 +79,7 @@ test("a tampered session cookie is treated as signed out", async ({ page, contex
   await signIn(page, "emma@acme.test");
   const c = (await context.cookies()).find((x) => x.name === "it_session")!;
   await context.addCookies([{ ...c, value: c.value.slice(0, -3) + "AAA" }]);
-  await page.goto("/");
+  await page.goto("/tickets");
   await expect(page).toHaveURL(/\/login/);
 });
 
@@ -90,7 +98,7 @@ test("sign out ends the session", async ({ page, context }) => {
   if (await confirm.isVisible({ timeout: 5_000 }).catch(() => false)) await confirm.click();
   await page.waitForURL(/localhost:3100/);
   expect((await context.cookies()).some((c) => c.name === "it_session" && c.value)).toBe(false);
-  await page.goto("/");
+  await page.goto("/tickets");
   await expect(page).toHaveURL(/\/login/);
 });
 
