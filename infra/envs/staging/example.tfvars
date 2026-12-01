@@ -14,6 +14,7 @@ services_enabled = false
 app_env = {
   SMTP_HOST            = ""
   SMTP_FROM            = ""
+  SITE_CONTACT_EMAIL   = "" # shown on the public website
   ENQUIRY_NOTIFY_EMAIL = "" # where website enquiries are emailed (empty = stored only)
 }
 
