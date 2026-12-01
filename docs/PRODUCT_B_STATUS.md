@@ -1,18 +1,18 @@
 # Product B: status against `docs/PRODUCT_B_PLAN.md`
 
-Audit date 2026-12-01 (commit after `959dc76`). Read-only audit: no product code was changed for it.
+Audit date 2026-12-01; B0 updated the same day after it was built (rows marked *built after audit*). The first audit was read-only.
 Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but checklist items or acceptance tests are missing; **MISSING** = not started.
 
 ## Test and lint results
-- Backend: 1093 passed, 4 skipped (Postgres-only tests; they pass on PostgreSQL 16), `ruff` clean. Bots: 56 + 32 + 206 passed, `ruff` clean.
-- Web: `eslint` + `tsc` clean, 99 unit tests, 82 browser tests passed.
+- Backend: 1184 passed, 4 skipped (Postgres-only tests; they pass on PostgreSQL 16, and the whole suite runs on PostgreSQL in CI), `ruff` clean. Bots: 56 + 32 + 206 passed, `ruff` clean.
+- Web: `eslint` + `tsc` clean, 102 unit tests, 87 browser tests passed.
 - Terraform `fmt` + `validate` pass; migration-safety check passes.
 - Nothing has run against real AWS, real Prowler, real HIBP, real Slack/Teams or a real SMTP server (all fakes/stubs).
 
 ## Summary
 | Section | Status | In one line |
 |---|---|---|
-| B0 Security core | **PARTIAL** | Per-module building blocks exist; the shared Finding/Alert/Scan/VerifiedAsset/RiskScore layer, email/digest notifications, unified endpoints and plan flags do not |
+| B0 Security core | **DONE** (built after audit) | Shared Finding/Alert/Scan/VerifiedAsset/RiskScore layer, adapters for leaks and cloud, instant + digest notifications, unified API and Security overview page, plan tiers. See `docs/security-core.md` |
 | B1 Asset verification | **PARTIAL** | Domain TXT and AWS external-ID role verification work and block scans; token expiry and the two named docs are missing |
 | B2 Leaked Password Alert | **DONE** (2 noted deviations) | Built and tested with fakes; free scan covers one verified mailbox, not "that domain" (deliberate); recency is not part of severity |
 | B3 Cloud Watchdog | **PARTIAL** | Built and tested with fixtures; the "root usage" check is missing |
@@ -25,14 +25,14 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 ## Detail
 | Section | Item | Status | Evidence | What's missing |
 |---|---|---|---|---|
-| B0 | Models + migration: Finding, Alert, Scan, VerifiedAsset, RiskScore | **MISSING** | Module-specific tables instead: `Exposure`, `WatchdogFinding`, `WatchdogScan`, `VerifiedDomain`, `AwsConnection`, `Assessment` (`models.py`, migrations 0007 to 0014) | The shared tables (no `Alert`, no `RiskScore`, no `VerifiedAsset`) |
-| B0 | Finding dedupe | PARTIAL | `UNIQUE(tenant, email, breach)` for exposures; `UNIQUE(tenant, check, resource, region)` + reconcile for Watchdog (`watchdog/service.py`) | A common dedupe key across modules |
-| B0 | Risk score + history | PARTIAL | `GET /security/aws/summary` advisory score (count-based, Watchdog only) | Weighted by severity and module, documented formula, stored history |
-| B0 | Notification service: email + Slack, digest vs instant | PARTIAL | Alerts become tickets + Slack/Teams notifications through Product A (`leaks.raise_alert`, `watchdog.alert_new_findings`); `EmailSender` exists for the free scan | Email for alerts, daily digest mode, severity-based routing |
-| B0 | Scheduler + RQ workers + per-tenant isolation | DONE | EventBridge schedules (`infra/modules/scheduler`), `app/worker.py`, `app/queue.py`; one tenant's failure does not stop others (`scan_all`, tests) | n/a |
-| B0 | Endpoints: findings list/filter, status change (audited), risk score + history, scans list | PARTIAL | `/security/exposures`, `/security/aws/findings`, `/security/aws/scans`; acknowledge is audited | One unified findings API; statuses fixed/ignored; score history |
-| B0 | "Fix" button → Product A `ActionRequest` | PARTIAL | Leak alert → optional password reset (+ session revoke) via `ActionRequest` | No "Fix" button in the UI; no other module has an automated fix yet |
-| B0 | Feature flags per plan | MISSING | Per-module switches only (`leak_alerts_enabled`, `watchdog_enabled`, `compliance_enabled`, set with the admin token) | Plan tiers (Free/Starter/Pro/MSP) mapping to modules |
+| B0 | Models + migration: Finding, Alert, Scan, VerifiedAsset, RiskScore | **DONE** (built after audit) | `models.py`, migrations 0016 and 0017, `app/security_core/`; migration tested on PostgreSQL 16 | n/a |
+| B0 | Finding dedupe | **DONE** | `security_core/findings.upsert_finding`, `tests/test_security_core.py` (dedupe, reopen, acknowledged/ignored stay) | n/a |
+| B0 | Risk score + history | **DONE** | `security_core/scoring.py` (documented formula), `risk_scores` history, `tests/test_security_core.py` | n/a |
+| B0 | Notification service: email + Slack, digest vs instant | **DONE** | `security_core/notify.py`, `daily.py`, `tests/test_security_notify.py` | Email needs `SMTP_HOST`; tested with a fake sender only |
+| B0 | Scheduler + RQ workers + per-tenant isolation | **DONE** | `jobs security-daily`, EventBridge entry, `app/worker.py`; a failing tenant does not block others (tests) | n/a |
+| B0 | Endpoints: findings list/filter, status change (audited), risk + history, scans | **DONE** | `security_core/api.py`, `tests/test_security_api.py` (isolation and permissions on every endpoint) | n/a |
+| B0 | "Fix" button → Product A `ActionRequest` | **DONE** | `POST /security/findings/{id}/fix`, Overview page button, `tests/test_security_api.py`, `e2e/overview.spec.ts` | Only leaked-credential resets have an automatic fix so far; later modules add their own |
+| B0 | Feature flags per plan | **DONE** | `security_core/plans.py`, `PUT /admin/tenants/{id}/plan`, `tests/test_plans.py` | Prices/billing not built; per-module switches kept as overrides |
 | B1 | Domain TXT verification (expires, re-check, revoke) | PARTIAL | `app/domains.py`, `tests/test_domains.py` (re-checked each scan; DNS gone → unverified, audited) | The token does not expire |
 | B1 | AWS external ID + read-only role + write check by simulation | DONE | `watchdog/roles.py`, `docs/aws-readonly-role.yaml/.tf`, `tests/test_watchdog_roles.py`, `test_watchdog_connect.py` | n/a |
 | B1 | Docs `connect-aws.md`, `verify-domain.md` | PARTIAL | Content exists in `docs/cloud-watchdog.md` and `docs/leaks.md` | The two named stand-alone docs |
@@ -73,6 +73,6 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | 8 Tenant isolation + audit on every new table | Pass with 2 documented exceptions | `free_scans` and `rate_limit_events` are not tied to a tenant and write no audit rows (public, privacy-minimised, purged after 30 / 2 days; see `docs/leaks.md`) |
 
 ## Recommended next 3 tasks (build order)
-1. **B0: shared security core.** Build the common `Finding`, `Alert`, `Scan`, `VerifiedAsset` and `RiskScore` layer with email + digest notifications, one findings API and plan-tier flags. Decide first whether to migrate the existing Exposure/Watchdog tables onto it or put adapters in front of them (migrating touches shipped code and data).
-2. **Small gaps in B1 to B4:** domain-token expiry, the two named docs, "root usage" check, per-area readiness %, runbook/encryption auto-evidence, schema-level secret guard test.
-3. **B5 Shadow AI Guard** (then B6, B7, B8 in order). B5 needs decisions on block vs warn vs report, privacy, browsers and employee notice before a plan is written.
+1. ~~B0: shared security core~~ **done** (adapters in front of the existing tables, no data migration).
+2. **Small gaps in B1 to B4 (still open):** domain-token expiry, the two named docs, "root usage" check, per-area readiness %, runbook/encryption auto-evidence, schema-level secret guard test.
+3. **B5 Shadow AI Guard** (then B6, B7, B8 in order). B5 needs decisions on block vs warn vs report, privacy, browsers, install method and employee notice before a plan is written.

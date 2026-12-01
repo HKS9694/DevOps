@@ -96,3 +96,8 @@ python infra/scripts/check_migrations.py   # backward-compatibility check for mi
 ## Security review (Phase 11)
 STRIDE threat model, the evidence gathered, and a findings table with fixes and status: `docs/threat-model.md`. Regression guards are in
 `backend/tests/test_security_guards.py`. This was reviewed by the developer's AI assistant, not an independent auditor: arrange a penetration test before real customer data.
+
+## Product B core (B0)
+Shared findings, alerts, scans, verified assets and an advisory risk score for every Product B module, plan tiers (free, starter, pro, msp), instant and daily-digest
+notifications, a unified API and a Security overview page. How it works and how to add a module: `docs/security-core.md`. Status of every Product B section: `docs/PRODUCT_B_STATUS.md`.
+After upgrading an existing deployment run `python -m app.jobs security-backfill` once.
