@@ -26,6 +26,8 @@ test.describe("company website", () => {
     const products = page.getByRole("region", { name: "Two products, kept separate" });
     await expect(products.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();
     await expect(products.getByRole("heading", { name: "EsySecure Watch" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How our products behave" })).toBeVisible();
+    await expect(page.getByRole("term").filter({ hasText: "No passwords in chat" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "If you want a hand" })).toBeVisible();
     await expect(page.getByRole("img", { name: "EsyShapes" }).first()).toBeVisible();
     await scan(page, "home");

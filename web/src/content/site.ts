@@ -32,6 +32,16 @@ export const COMPANY = {
 };
 
 export type Step = { title: string; text: string };
+
+/** What sets the products apart. Each line is something that is built, not a promise about results. */
+export const WHY: Step[] = [
+  { title: "A person approves risky changes", text: "A password reset or an access change goes to a named approver first. Nobody approves their own request, and a request nobody answers expires." },
+  { title: "No passwords in chat", text: "A reset sends the person to Microsoft's or Google's own page. We never set, send or store a password." },
+  { title: "Read-only on your cloud", text: "We look at your AWS account and never change it. Before every scan we check again that the role is still read-only, and if we cannot check, the scan does not run." },
+  { title: "Every finding says what to fix", text: "What it is, why it matters, and the steps to change it. No page of raw scanner output." },
+  { title: "We say what it does not do", text: "Each product page lists its limits. Results are advisory, and a recovery time is called an estimate until a test restore measures it." },
+  { title: "Staff are told first", text: "The browser extension does nothing until your administrator confirms employees have seen the notice. It reports the site, the kind of data and what happened, never what was typed." },
+];
 export type Module = { id: string; name: string; summary: string; how: Step[]; limits: string };
 
 export const ESYIT = {
@@ -186,7 +196,7 @@ export const CONTACT_KINDS = [
 
 /** Every sentence a visitor can read, flattened, so a test can check the wording rules. */
 export function allCopy(): string[] {
-  const out: string[] = [COMPANY.heroTitle, COMPANY.heroText, COMPANY.intro, COMPANY.example, ...COMPANY.about, ...COMPANY.does.flatMap((d) => [d.title, d.text]), ...COMPANY.glance.flatMap((g) => [g.k, g.v])];
+  const out: string[] = [...WHY.flatMap((w) => [w.title, w.text]), COMPANY.heroTitle, COMPANY.heroText, COMPANY.intro, COMPANY.example, ...COMPANY.about, ...COMPANY.does.flatMap((d) => [d.title, d.text]), ...COMPANY.glance.flatMap((g) => [g.k, g.v])];
   const steps = (xs: Step[]) => xs.flatMap((s) => [s.title, s.text]);
   out.push(ESYIT.tagline, ESYIT.summary, ESYIT.forWho, ...steps(ESYIT.features), ...steps(ESYIT.flow), ...ESYIT.limits, ...steps(ESYIT.howToUse));
   for (const m of SECURE_MODULES) out.push(m.name, m.summary, m.limits, ...steps(m.how));

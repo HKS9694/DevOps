@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BrowserFrame } from "@/components/browser-frame";
 import { Eyebrow } from "@/components/brand";
 import { Hero, btnGhostOnDark, btnOnDark, btnOutline, btnPrimary } from "@/components/site-ui";
-import { COMPANY, ESYIT, SECURE, SERVICES } from "@/content/site";
+import { COMPANY, ESYIT, SECURE, SERVICES, WHY } from "@/content/site";
 import { PRODUCTS } from "@/lib/product";
 import approvals from "@/assets/screens/approvals.png";
 import overview from "@/assets/screens/overview.png";
@@ -105,6 +105,20 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section className="border-t border-mist-200 py-16" aria-labelledby="why-h">
+          <Eyebrow>Why EsyShapes</Eyebrow>
+          <h2 id="why-h" className="mt-2 text-3xl font-bold">How our products behave</h2>
+          <p className="mt-3 max-w-2xl text-lg text-slate-800">These are things the products do today, not promises about results.</p>
+          <dl className="mt-8 divide-y divide-mist-200 border-y border-mist-200">
+            {WHY.map((w) => (
+              <div key={w.title} className="grid gap-1 py-5 md:grid-cols-[1fr_2fr] md:gap-8">
+                <dt className="font-display text-lg font-bold">{w.title}</dt>
+                <dd className="max-w-prose leading-relaxed text-slate-800">{w.text}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section className="border-t border-mist-200 py-16" aria-labelledby="services-h">
