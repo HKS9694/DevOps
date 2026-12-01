@@ -52,6 +52,12 @@ def framework_scores(pack: Pack, frameworks: set[str], answers: dict[str, str]) 
             for f in pack.frameworks if f.id in frameworks}
 
 
+def domain_scores(pack: Pack, frameworks: set[str], answers: dict[str, str]) -> dict[str, Score]:
+    """Readiness per control area (governance, access, devices, ...), counting each control once, for the controls in scope only."""
+    scoped = pack.controls_for(frameworks)
+    return {d.id: _score([c for c in scoped if c.domain == d.id], answers) for d in pack.domains if any(c.domain == d.id for c in scoped)}
+
+
 def overall_score(pack: Pack, frameworks: set[str], answers: dict[str, str]) -> Score:
     return _score(pack.controls_for(frameworks), answers)
 

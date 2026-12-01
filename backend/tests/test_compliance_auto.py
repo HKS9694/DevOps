@@ -10,6 +10,7 @@ from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
 PACK = load_pack()
 MFA_CTL = "acc-mfa"
 LOG_CTLS = ("log-retain", "in-certin-logs")
+ENC_CTL, RUNBOOK_CTL = "dat-encrypt", "inc-plan"
 
 
 class Env:
@@ -60,7 +61,7 @@ def by_control(r):
 def test_only_controls_with_an_auto_source_in_the_chosen_frameworks_get_suggestions(env, provider):
     provider.mfa = MfaSummary(5, 5)
     s = by_control(env.suggest())
-    assert set(s) == {MFA_CTL, *LOG_CTLS}
+    assert set(s) == {MFA_CTL, *LOG_CTLS, ENC_CTL, RUNBOOK_CTL}
     only_baseline = Env(env.client, env.Session, "B", frameworks=("us_privacy",))
     assert by_control(only_baseline.suggest()) == {}
 
@@ -187,3 +188,81 @@ def test_the_suggestion_endpoints_use_only_read_calls(env, provider):
     provider.mfa = MfaSummary(5, 5)
     env.suggest()
     assert provider.sent == [] and provider.revoked == [] and provider.disabled == set()
+
+
+# ---- encryption: from Cloud Watchdog's encryption checks, never a plain yes
+def test_encryption_needs_a_ready_cloud_watchdog_and_is_never_a_yes(env, provider):
+    s = by_control(env.suggest())[ENC_CTL]
+    assert (s["suggested"], s["reason"]) == (None, "cloud_watchdog_not_ready")
+    env.watchdog()
+    s = by_control(env.suggest())[ENC_CTL]
+    assert s["suggested"] == "partly" and "laptops" in s["detail"] and "confirm" in s["detail"].lower() and s["source"] == "encryption"
+
+
+@pytest.mark.parametrize("findings,value", [
+    ([("s3_bucket_default_encryption", "new")], "no"),
+    ([("ec2_ebs_volume_encryption", "acknowledged")], "no"),
+    ([("elbv2_ssl_listeners", "new")], "partly"),
+    ([("elbv2_ssl_listeners", "new"), ("rds_instance_storage_encrypted", "new")], "no"),
+    ([("s3_bucket_default_encryption", "resolved")], "partly"),
+    ([("cloudtrail_multi_region_enabled", "new")], "partly"),
+])
+def test_encryption_follows_open_findings(env, provider, findings, value):
+    env.watchdog(findings=findings)
+    assert by_control(env.suggest())[ENC_CTL]["suggested"] == value
+
+
+def test_other_tenants_encryption_findings_do_not_leak(env, client, Session, provider):
+    other = Env(client, Session, "B")
+    other.watchdog(findings=[("s3_bucket_default_encryption", "new")])
+    env.watchdog()
+    assert by_control(env.suggest())[ENC_CTL]["suggested"] == "partly"
+
+
+# ---- incident runbook: only that a document is attached, never judged
+def attach(env, control="inc-plan", status="clean", tid=None, aid=None):
+    with env.Session() as db:
+        db.add(m.EvidenceFile(tenant_id=tid or env.tid, assessment_id=aid or env.aid, control_id=control, object_key=f"k{control}{status}{tid}{aid}", display_name="plan.pdf",
+                              detected_type="pdf", size_bytes=10, sha256="0" * 64, status=status, uploaded_by="a@x.com"))
+        db.commit()
+
+
+def test_runbook_needs_an_attached_document_and_is_never_better_than_partly(env, provider):
+    s = by_control(env.suggest())[RUNBOOK_CTL]
+    assert (s["suggested"], s["reason"]) == (None, "no_evidence_uploaded")
+    attach(env)
+    s = by_control(env.suggest())[RUNBOOK_CTL]
+    assert s["suggested"] == "partly" and "cannot read" in s["detail"] and "plan.pdf" not in s["detail"] and s["source"] == "runbook"
+
+
+def test_a_document_for_another_control_or_a_rejected_one_does_not_count(env, provider):
+    attach(env, control="log-retain")
+    attach(env, status="infected")
+    assert by_control(env.suggest())[RUNBOOK_CTL]["suggested"] is None
+
+
+def test_another_tenants_document_does_not_count(env, client, Session, provider):
+    other = Env(client, Session, "B")
+    attach(other)
+    assert by_control(env.suggest())[RUNBOOK_CTL]["suggested"] is None
+
+
+def test_the_new_suggestions_can_be_applied_and_overridden_like_the_others(env, provider):
+    env.watchdog()
+    env.apply([ENC_CTL])
+    a = env.answers()[ENC_CTL]
+    assert a["value"] == "partly" and a["source"] == "auto"
+    env.answer(ENC_CTL, "yes", "also checked laptops")
+    assert env.answers()[ENC_CTL]["source"] == "manual"
+
+
+# ---- per-area scores in the API and the PDF
+def test_each_area_shows_its_own_percentage_and_the_report_lists_them(env, provider):
+    env.answer("acc-mfa", "yes")
+    env.answer("acc-admin", "no")
+    d = env.client.get(f"/compliance/assessments/{env.aid}", headers=env.admin).json()
+    access = next(x for x in d["domains"] if x["id"] == "access")
+    assert 0 < access["score"]["percent"] < 100 and access["score"]["answered"] == 2
+    assert all(set(x["score"]) == {"percent", "answered", "unanswered", "applicable", "not_applicable"} for x in d["domains"])
+    pdf = env.client.get(f"/compliance/assessments/{env.aid}/report", headers=env.admin)
+    assert pdf.status_code == 200 and b"Readiness by area" in pdf.content

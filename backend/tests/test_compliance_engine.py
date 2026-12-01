@@ -13,7 +13,7 @@ from app.compliance.questionnaire import (
     load_pack,
     load_pack_from,
 )
-from app.compliance.scoring import framework_scores, gap_list, overall_score
+from app.compliance.scoring import domain_scores, framework_scores, gap_list, overall_score
 
 PACK = load_pack()
 BANNED = ("guarantee", "100%", "fully compliant", "certified", "bulletproof", "unhackable")
@@ -242,3 +242,21 @@ def test_a_new_control_has_no_answer_after_carry_over(content):
     newer = load_pack_from(content)
     kept = carry_over(PACK, newer, {c.id: "no" for c in PACK.controls})
     assert "us-new-thing" not in kept and len(newer.controls) == len(PACK.controls) + 1
+
+
+# ---- readiness per control area
+def test_area_scores_split_the_same_controls_and_only_cover_areas_in_scope():
+    a = {c.id: "yes" for c in PACK.controls if c.domain == "access"} | {c.id: "no" for c in PACK.controls if c.domain == "devices"}
+    d = domain_scores(PACK, ALL, a)
+    assert d["access"].percent == 100 and d["devices"].percent == 0 and d["governance"].answered == 0 and d["governance"].percent == 0
+    assert sum(s.applicable for s in d.values()) == overall_score(PACK, ALL, a).applicable                    # every control sits in exactly one area
+    only_india = domain_scores(PACK, {"india"}, {})
+    assert set(only_india) == {c.domain for c in PACK.controls_for({"india"})} and set(only_india) <= {x.id for x in PACK.domains}
+
+
+def test_area_weights_and_not_applicable_work_like_the_overall_score():
+    ctrls = [c for c in PACK.controls if c.domain == "access"]
+    heavy = next(c for c in ctrls if c.weight == max(x.weight for x in ctrls))
+    a = {c.id: "na" for c in PACK.controls} | {heavy.id: "partly"}
+    d = domain_scores(PACK, ALL, a)["access"]
+    assert d.percent == 50 and d.applicable == 1 and d.not_applicable == len(ctrls) - 1

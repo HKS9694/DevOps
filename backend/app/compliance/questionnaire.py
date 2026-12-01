@@ -16,7 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 CONTENT_DIR = Path(__file__).parent / "content"
-AUTO_SOURCES = {"mfa", "log_retention"}
+AUTO_SOURCES = {"mfa", "log_retention", "encryption", "runbook"}
 ID_RE = r"^[a-z][a-z0-9_-]{1,40}$"
 Answer = Literal["yes", "partly", "no", "na"]
 

@@ -39,6 +39,8 @@ test.describe("readiness (company admin)", () => {
     await owner.getByRole("button", { name: /Save answer/ }).click();
     await expect(page.getByText("Answer saved.")).toBeVisible();
     await expect(page.getByText(/Overall readiness \(advisory\): [1-9]/)).toBeVisible();
+    await expect(page.getByTestId("area-scores").getByRole("listitem").filter({ hasText: "Governance" })).toContainText(/[1-9][0-9]*%/);   // the same answer shows in its own area
+    await expect(page.getByTestId("area-scores").getByRole("listitem").filter({ hasText: "Devices" })).toContainText("0%");
 
     const na = card(page, "Written security policy");
     await na.getByLabel("Not applicable for Written security policy").check();

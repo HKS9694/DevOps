@@ -17,7 +17,7 @@ from app.compliance import auto
 from app.compliance import evidence as ev
 from app.compliance.questionnaire import Pack, control_hash, load_pack
 from app.compliance.report import build_pdf
-from app.compliance.scoring import framework_scores, gap_list, overall_score
+from app.compliance.scoring import domain_scores, framework_scores, gap_list, overall_score
 from app.deps import (
     get_db,
     get_evidence_store,
@@ -207,12 +207,13 @@ def get_assessment(assessment_id: int, user: m.User = Depends(compliance_admin),
                                                          "updated_at": r.updated_at.isoformat()},
             "needs_review": stale, "evidence": files.get(c.id, [])})
     scores = framework_scores(pack, fws, valid)
+    dscores = domain_scores(pack, fws, valid)
     return {
         **_summary(pack, a, rows), "disclaimer": pack.disclaimer,
         "outdated": a.pack_version != pack.version,
         "frameworks_info": [{**f.model_dump(), "score": vars(scores[f.id])} for f in pack.frameworks if f.id in fws],
         "overall": vars(overall_score(pack, fws, valid)),
-        "domains": [{"id": d.id, "title": d.title, "controls": by_domain[d.id]} for d in pack.domains if by_domain[d.id]],
+        "domains": [{"id": d.id, "title": d.title, "score": vars(dscores[d.id]), "controls": by_domain[d.id]} for d in pack.domains if by_domain[d.id]],
         "gaps": [{"control_id": g.control_id, "title": g.title, "weight": g.weight, "state": g.state,
                   "frameworks": list(g.frameworks), "how": pack.control(g.control_id).how} for g in gap_list(pack, fws, valid)],
     }

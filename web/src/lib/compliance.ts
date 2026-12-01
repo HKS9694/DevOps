@@ -19,7 +19,7 @@ export type AssessmentDetail = AssessmentSummary & {
   disclaimer: string; outdated: boolean;
   frameworks_info: (FrameworkInfo & { score: NonNullable<FrameworkInfo["score"]> })[];
   overall: NonNullable<FrameworkInfo["score"]>;
-  domains: { id: string; title: string; controls: Control[] }[];
+  domains: { id: string; title: string; score: NonNullable<FrameworkInfo["score"]>; controls: Control[] }[];
   gaps: Gap[];
 };
 export type Suggestion = { control_id: string; source: string; suggested: "yes" | "partly" | "no" | null; detail: string; available: boolean; reason: string | null };

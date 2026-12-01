@@ -72,7 +72,17 @@ export default async function AssessmentPage({ params, searchParams }: { params:
 
       <h2 className="mt-6 text-lg font-semibold">Score</h2>
       <p className="mt-1">Overall readiness (advisory): <strong>{a.overall.percent}%</strong> <span className="text-sm text-slate-700">· {a.overall.answered} answered, {a.overall.unanswered} not answered, {a.overall.not_applicable} not applicable</span></p>
-      <ul className="mt-2 grid max-w-3xl gap-3 sm:grid-cols-2">
+      <h3 className="mt-4 font-semibold">By area</h3>
+      <ul className="mt-2 grid max-w-3xl gap-2 sm:grid-cols-2" data-testid="area-scores">
+        {a.domains.map((d) => (
+          <li key={d.id} className="rounded border border-slate-300 bg-white p-3">
+            <p className="font-medium">{d.title}</p>
+            <p className="mt-1"><meter min={0} max={100} value={d.score.percent} aria-label={`${d.title} readiness`} className="h-3 w-full" /> <strong>{d.score.percent}%</strong>
+              <span className="ml-1 text-sm text-slate-700">· {d.score.answered} of {d.score.applicable} answered</span></p>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-4 grid max-w-3xl gap-3 sm:grid-cols-2">
         {a.frameworks_info.map((f) => (
           <li key={f.id} className="rounded border border-slate-300 bg-white p-3">
             <p className="font-medium">{f.name}</p>

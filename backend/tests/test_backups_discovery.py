@@ -106,3 +106,12 @@ def test_every_action_in_the_customer_role_template_passes_the_read_only_check()
     actions = re.findall(r"^\s+- ([a-z0-9-]+:[A-Za-z*]+)\s*(?:#.*)?$", doc, re.M)
     assert "backup:List*" in actions and "s3:GetBucketVersioning" in actions
     assert [a for a in actions if not _action_ok(a)] == []
+
+
+def test_the_terraform_and_cloudformation_templates_grant_the_same_extra_actions():
+    import re
+    from pathlib import Path
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    yaml_actions = set(re.findall(r"^\s+- ([a-z0-9-]+:[A-Za-z*]+)\s*(?:#.*)?$", (docs / "aws-readonly-role.yaml").read_text(), re.M))
+    tf_actions = set(re.findall(r'"([a-z0-9-]+:[A-Za-z*]+)"', (docs / "aws-readonly-role.tf").read_text()))
+    assert yaml_actions - {"sts:ExternalId"} <= tf_actions, sorted(yaml_actions - tf_actions)

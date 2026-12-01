@@ -251,7 +251,7 @@
    "why": "Encryption limits harm if storage or traffic is accessed improperly.",
    "how": "Turn on default encryption in cloud storage and databases; require TLS.",
    "evidence_hint": "Settings screenshots or configuration notes",
-   "auto_source": null,
+   "auto_source": "encryption",
    "review_needed": false,
    "maps": [
     {
@@ -367,7 +367,7 @@
    "why": "In an incident, minutes matter and nobody should be guessing.",
    "how": "Write a one-page plan: who leads, who to call, how to contain, how to record.",
    "evidence_hint": "The plan",
-   "auto_source": null,
+   "auto_source": "runbook",
    "review_needed": false,
    "maps": [
     {

@@ -113,3 +113,5 @@ Read-only checks that critical AWS resources are backed up, protected from delet
 
 ## AI Agent Firewall (B8)
 A policy layer between AI agents and their tools: default-deny tool rules with risk levels and rate limits, approvals for risky actions (single use), an append-only action log, findings, and Product A's own assistant as the first customer. Enforcement is cooperative (the agent's code must follow the answer). Client snippet, rules and limits: `docs/ai-agent-firewall.md`.
+
+Guides for customers: `docs/verify-domain.md` (prove you own an email domain) and `docs/connect-aws.md` (create the read-only role).

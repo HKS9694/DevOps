@@ -13,10 +13,10 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | Section | Status | In one line |
 |---|---|---|
 | B0 Security core | **DONE** (built after audit) | Shared Finding/Alert/Scan/VerifiedAsset/RiskScore layer, adapters for leaks and cloud, instant + digest notifications, unified API and Security overview page, plan tiers. See `docs/security-core.md` |
-| B1 Asset verification | **PARTIAL** | Domain TXT and AWS external-ID role verification work and block scans; token expiry and the two named docs are missing |
-| B2 Leaked Password Alert | **DONE** (2 noted deviations) | Built and tested with fakes; free scan covers one verified mailbox, not "that domain" (deliberate); recency is not part of severity |
-| B3 Cloud Watchdog | **PARTIAL** | Built and tested with fixtures; the "root usage" check is missing |
-| B4 DPDP + CERT-In readiness | **PARTIAL** | Built as a global multi-framework engine; per-area readiness %, and auto-evidence for the incident runbook and encryption, are missing |
+| B1 Asset verification | **DONE** | Domain TXT (token expires after 7 days, renewable) and AWS external-ID role verification block scans; guides `docs/verify-domain.md`, `docs/connect-aws.md` |
+| B2 Leaked Password Alert | **DONE** (1 noted deviation) | Built and tested with fakes; severity uses data type and recency; free scan covers one verified mailbox, not "that domain" (deliberate) |
+| B3 Cloud Watchdog | **DONE** (fixtures only) | Built and tested with fixtures, including the root-usage check |
+| B4 DPDP + CERT-In readiness | **DONE** | Global multi-framework engine with per-area readiness %, and auto-evidence for MFA, log retention, encryption and the incident plan document |
 | B5 Shadow AI Guard | **DONE** (built after audit; not run on the real AI sites) | MV3 extension, policy + notice gate, hashed tokens, aggregate findings and usage, dashboard page. See `docs/shadow-ai.md` |
 | B6 API Key Watch | **DONE** (built after audit; fixtures only, GitHub deferred) | AWS IAM, Microsoft 365 apps, Google OAuth apps; flags, owners, reminders, disable via approval (no cloud write). See `docs/api-key-watch.md` |
 | B7 Backup Restore Verifier | **DONE** (built after audit; fakes only) | Read-only discovery and checks, readiness %, labelled recovery estimate, PDF; opt-in sandbox test restore (RDS, approved per run, verified cleanup). See `docs/backup-verifier.md` |
@@ -33,27 +33,27 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | B0 | Endpoints: findings list/filter, status change (audited), risk + history, scans | **DONE** | `security_core/api.py`, `tests/test_security_api.py` (isolation and permissions on every endpoint) | n/a |
 | B0 | "Fix" button → Product A `ActionRequest` | **DONE** | `POST /security/findings/{id}/fix`, Overview page button, `tests/test_security_api.py`, `e2e/overview.spec.ts` | Only leaked-credential resets have an automatic fix so far; later modules add their own |
 | B0 | Feature flags per plan | **DONE** | `security_core/plans.py`, `PUT /admin/tenants/{id}/plan`, `tests/test_plans.py` | Prices/billing not built; per-module switches kept as overrides |
-| B1 | Domain TXT verification (expires, re-check, revoke) | PARTIAL | `app/domains.py`, `tests/test_domains.py` (re-checked each scan; DNS gone → unverified, audited) | The token does not expire |
+| B1 | Domain TXT verification (expires, re-check, revoke) | DONE | `app/domains.py`, `tests/test_domains.py` (re-checked each scan; DNS gone → unverified, audited; token expires after 7 days, renewable) | n/a |
 | B1 | AWS external ID + read-only role + write check by simulation | DONE | `watchdog/roles.py`, `docs/aws-readonly-role.yaml/.tf`, `tests/test_watchdog_roles.py`, `test_watchdog_connect.py` | n/a |
-| B1 | Docs `connect-aws.md`, `verify-domain.md` | PARTIAL | Content exists in `docs/cloud-watchdog.md` and `docs/leaks.md` | The two named stand-alone docs |
+| B1 | Docs `connect-aws.md`, `verify-domain.md` | DONE | `docs/connect-aws.md`, `docs/verify-domain.md` | n/a |
 | B1 | Acceptance: unverified asset refused; write role rejected | DONE | `test_leaks_scan.py` (unverified/lost domains), `test_watchdog_connect.py` | n/a |
 | B2 | `BreachSource` + fake + one real adapter | DONE | `app/breach.py` (HIBP), `tests/fake_breach.py` | Adapter never run against the live API |
-| B2 | Daily scan per verified domain; severity by recency + data type | PARTIAL | `app/leaks.py`, `exposures.severity_for` | Recency is not used in severity |
-| B2 | Store only allowed fields + test that fails if a password-like field is saved | PARTIAL | `breach.clean_breach` whitelist (test with fake secrets in `test_breach_source.py`); no column can hold a secret | A schema-level guard test over the `Exposure` model |
+| B2 | Daily scan per verified domain; severity by recency + data type | DONE | `app/leaks.py`, `exposures.severity_for` (recent breaches one step higher; old takeover-helper data one step lower; a leaked password is never downgraded), `tests/test_exposures.py` | n/a |
+| B2 | Store only allowed fields + test that fails if a password-like field is saved | DONE | `breach.clean_breach` whitelist; `tests/test_security_guards.py::test_no_column_can_hold_a_secret_in_the_clear` fails for any new secret-like column that is not hashed or encrypted | n/a |
 | B2 | Fix flow: reset + revoke sessions via ActionRequest | DONE | `leaks.raise_alert`, `services._execute`, `tests/test_leaks_scan.py` | Opt-in per tenant (by design) |
 | B2 | Public free scan: link, count + severity, rate limits, consent | DONE (deviation) | `freescan.py`, `public_api.py`, `tests/test_freescan.py`, `/free-scan` | Plan says "for that domain"; we check only the single mailbox-verified address (an unverified domain must never be scanned) |
 | B2 | Dashboard page | DONE | `web/src/app/(app)/security`, `e2e/leaks.spec.ts` | n/a |
 | B3 | Assume read-only role, short-lived credentials | DONE | `watchdog/aws.py`, tests with botocore stubs | n/a |
 | B3 | Prowler in an isolated container, parse to findings | DONE (unverified) | `scanner.py` (`EcsScanRunner`, `ProwlerRunner`), `infra/docker/scanner` | Never run against a real Prowler: flags, output shape and check ids are from documentation |
-| B3 | Priority checks | PARTIAL | `watchdog/catalogue.py` (public S3, MFA, old keys, open SGs, CloudTrail, encryption) | "Root usage" check (`iam_avoid_root_usage`) |
+| B3 | Priority checks | DONE | `watchdog/catalogue.py` (public S3, MFA, old keys, open SGs, CloudTrail, encryption, root usage) | The check id is from Prowler's documentation, not a live run |
 | B3 | Cost checks with estimated savings | DONE | `watchdog/cost.py`, `tests/test_watchdog_cost.py` | n/a |
 | B3 | Plain-language cards, no auto-fix | DONE | `catalogue.py`, Cloud page | n/a |
 | B3 | Dashboard page; fixtures-only tests; timeout/partial failure | DONE | `web/.../cloud`, `e2e/cloud.spec.ts`, `test_watchdog_scan.py` | Fixtures are hand-built, not recorded from a real account |
 | B4 | Versioned questionnaire engine, lawyer-review flags | DONE | `app/compliance/questionnaire.py`, `content/*.json` | Content is unreviewed placeholder text |
 | B4 | Control areas (consent, rights, safeguards, breach, 6-hour, 180-day logs, NTP, contact) | DONE | `content/30-india.json` plus EU/UK, US and baseline packs (global, wider than the plan) | n/a |
 | B4 | Evidence upload (encrypted, limits, virus scan, tenant-only) | DONE | `compliance/evidence.py`, `tests/test_compliance_evidence.py` | n/a |
-| B4 | Auto-evidence: MFA, log retention + encryption, runbook present | PARTIAL | `compliance/auto.py` (MFA, log retention) | Encryption and "incident runbook present" sources |
-| B4 | Readiness % per area + overall, gap list, PDF with disclaimer | PARTIAL | Scores per framework and overall; gaps; `compliance/report.py` | Percent per control area (domain) |
+| B4 | Auto-evidence: MFA, log retention + encryption, runbook present | DONE | `compliance/auto.py` (MFA, log retention, encryption from Watchdog findings, incident plan = a document attached as evidence); never better than "partly" except MFA | Suggestions only; an admin accepts or overrides |
+| B4 | Readiness % per area + overall, gap list, PDF with disclaimer | DONE | Scores per framework, per area and overall; gaps; `compliance/report.py` | n/a |
 | B4 | Dashboard page; version-change, isolation and disclaimer tests | DONE | `web/.../compliance`, `test_compliance_engine.py`, `test_compliance_api.py` | n/a |
 | B5 | Extension, detectors, policy, notice gate, tokens, findings, usage page | **DONE** (built after audit) | `extension/`, `backend/app/shadow_ai/`, `web/.../shadow-ai`, `tests/test_shadow_ai_*.py`, `e2e/shadow-ai.spec.ts` | Never run on the real AI sites; notice text is a placeholder pending legal review; Web Store publishing is manual |
 | B6 | Inventory, flags, owners, reminders, disable via approval | **DONE** (built after audit) | `app/keys/`, `tests/test_keys_*.py`, `web/.../keys`, `e2e/keys.spec.ts` | GitHub source (deferred by decision); never run against real accounts; approval records the decision, the admin applies it by hand |
@@ -64,7 +64,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | Rule | Result | Notes |
 |---|---|---|
 | 1 Verify before you scan | Pass | Leak scans touch only verified domains; Watchdog scans refuse an unverified or too-permissive role (tests) |
-| 2 Never store secrets from leaks | Pass (see B2 gap) | Whitelist copy only; add the schema-level guard test |
+| 2 Never store secrets from leaks | Pass | Whitelist copy only, plus the schema-level guard test |
 | 3 Licensed, legal sources only | Pass | HIBP through an interface; no scraping |
 | 4 Read-only in customer clouds | Pass | Policy-text check + simulation + fail closed; re-checked before every scan |
 | 5 Fixes through approval | Pass | Password reset / session revoke only via `ActionRequest` |
@@ -74,5 +74,5 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 
 ## Recommended next 3 tasks (build order)
 1. ~~B0: shared security core~~ **done** (adapters in front of the existing tables, no data migration).
-2. **Small gaps in B1 to B4 (still open):** domain-token expiry, the two named docs, "root usage" check, per-area readiness %, runbook/encryption auto-evidence, schema-level secret guard test.
-3. ~~B5 Shadow AI Guard~~ **done**. ~~B6 API Key Watch~~ **done**. ~~B7 Backup Restore Verifier~~ **done**. ~~B8 AI Agent Firewall~~ **done**. All of B0 to B8 are built; remaining work is the small B1 to B4 gaps and real-world verification.
+2. ~~Small gaps in B1 to B4~~ **done**.
+3. ~~B5 Shadow AI Guard~~ **done**. ~~B6 API Key Watch~~ **done**. ~~B7 Backup Restore Verifier~~ **done**. ~~B8 AI Agent Firewall~~ **done**. All of B0 to B8 are built and the audit gaps are closed; remaining work is real-world verification (nothing has run against real AWS, Microsoft, Google, HIBP, Slack/Teams or SMTP), legal review of the placeholder texts, the external penetration test and first CI runs.

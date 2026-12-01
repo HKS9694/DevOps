@@ -58,6 +58,12 @@ def build_pdf(view: dict, company: str, generated: str) -> bytes:
     tbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")), ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
                              ("FONTSIZE", (0, 0), (-1, -1), 8), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     s += [Spacer(1, 4), tbl]
+    s.append(Paragraph("Readiness by area", h2))
+    area = [["Area", "Score", "Answered", "Not answered"]] + [[Paragraph(t(d["title"]), small), f"{d['score']['percent']}%", str(d["score"]["answered"]), str(d["score"]["unanswered"])] for d in view["domains"]]
+    at = Table(area, colWidths=[75 * mm, 25 * mm, 30 * mm, 30 * mm], repeatRows=1)
+    at.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")), ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+                            ("FONTSIZE", (0, 0), (-1, -1), 8), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    s.append(at)
     unreviewed = [f for f in view["frameworks_info"] if f["review_needed"]]
     if unreviewed:
         s.append(Paragraph("<b>Legal review:</b> the content for " + ", ".join(t(f["name"]) for f in unreviewed) +
