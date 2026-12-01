@@ -156,6 +156,10 @@ def render_notification(n: dict) -> Message:
         if kind == "enable_account":
             return msg(asker, " asks to re-enable the account of ", B(who), f" (ticket #{tid}).",
                        approve=a)
+        if kind == "disable_key":
+            return msg(asker, " asks to DISABLE the key ", B(n.get("key_label") or "a key"),
+                       f" ({n.get('key_name') or 'no name'}), which belongs to ", B(who), f" (ticket #{tid}). "
+                       "Approving does not change anything by itself: your IT admin gets the steps to do it.", approve=a)
         return msg(asker, f" requests an IT change (ticket #{tid}).", approve=a)
     if n["event"] == "resolved":
         if kind == "add_to_group":
@@ -167,6 +171,8 @@ def render_notification(n: dict) -> Message:
             return msg(f"Ticket #{tid}: approved and done. The account of ", T(who), " is disabled.")
         if kind == "enable_account":
             return msg(f"Ticket #{tid}: approved and done. The account of ", T(who), " is enabled.")
+        if kind == "disable_key":
+            return msg(f"Ticket #{tid}: the request to disable the key was approved. Please do this now: ", T(n.get("detail") or "open the key in your cloud console and disable it."))
         url = n.get("detail") or ""
         head = f"Ticket #{tid}: your password reset was approved."
         if url.startswith("https://"):
@@ -180,6 +186,8 @@ def render_notification(n: dict) -> Message:
     if n["event"] == "watchdog_alert":
         return msg(f"Security alert, ticket #{tid}: ", T(n.get("detail") or "new issues were found in your AWS account."),
                    " Review them on the Cloud Watchdog page. Nothing was changed automatically. Advisory only.")
+    if n["event"] == "key_reminder":
+        return msg(f"Ticket #{tid}: ", T(n.get("detail") or "a key you own needs attention."))
     if n["event"] == "security_alert":
         return msg(f"Security alert, ticket #{tid}: ", T(n.get("detail") or "new high-severity findings."),
                    " Review them on the Security page. Advisory only.")

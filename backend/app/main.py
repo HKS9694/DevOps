@@ -19,6 +19,7 @@ from app.dashboard_api import router as dashboard_router
 from app.deps import get_ai, get_db, get_provider_factory, require_admin_token
 from app.integrations import ProviderFactory
 from app.integrations_api import router as integrations_router
+from app.keys.api import router as keys_router
 from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
 from app.oidc import AuthError
@@ -50,6 +51,7 @@ app.include_router(dashboard_router)
 app.include_router(staff_router)
 app.include_router(security_router)
 app.include_router(security_core_router)
+app.include_router(keys_router)
 app.include_router(shadow_router)
 app.include_router(shadow_ext_router)
 app.include_router(security_admin_router)

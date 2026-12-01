@@ -10,6 +10,7 @@ from app.deps import (
     get_breach_source,
     get_dns,
     get_email_sender,
+    get_provider_factory,
     get_scan_runner,
 )
 from app.leaks import scan_all
@@ -40,6 +41,27 @@ def main(argv: list[str]) -> int:
             return 1
         with SessionLocal() as db:
             print(watchdog_scan_all(db, connector, get_scan_runner()))
+            print(security_notify.deliver_queued(db, get_email_sender()))
+        return 0
+    if argv and argv[0] == "keys":
+        from sqlalchemy import select
+
+        from app import models as m
+        from app.keys import service as keys_service
+        from app.security_core.plans import module_enabled
+        with SessionLocal() as db:
+            out = {}
+            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+                if not module_enabled(db.get(m.Tenant, tid), "keys"):
+                    continue
+                try:
+                    out[tid] = keys_service.sync(db, tid, get_aws_connector(), get_provider_factory())
+                    out[tid]["reminders"] = keys_service.send_reminders(db, tid)
+                    db.commit()
+                except Exception:  # noqa: BLE001 - one tenant never blocks the others
+                    db.rollback()
+                    out[tid] = "failed"
+            print(out)
             print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
     if argv and argv[0] == "security-daily":
@@ -74,7 +96,7 @@ def main(argv: list[str]) -> int:
             out["shadow_ai_events_deleted"] = shadow_findings.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 

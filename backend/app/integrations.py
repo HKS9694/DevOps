@@ -59,6 +59,16 @@ class FakeIdentityProvider:
         self.disabled: set[str] = set()
         self.revoked: list[str] = []
         self.mfa = MfaSummary(0, 0)
+        self.app_keys: list = []                   # API Key Watch: KeyRecord lists returned to the inventory
+        self.oauth_apps: list = []
+
+    def list_app_credentials(self):
+        self._check()
+        return list(self.app_keys)
+
+    def list_oauth_apps(self):
+        self._check()
+        return list(self.oauth_apps)
 
     def _check(self) -> None:
         if self.fail:

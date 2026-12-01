@@ -164,8 +164,12 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     audit(db, a.tenant_id, user.email, "action.approved", "action", a.id)
     target = db.get(m.User, a.target_user_id)
     try:
-        provider = provider_for(db, a.tenant_id)
-        detail = _execute(provider, a, target)
+        if a.action_type == "disable_key":       # API Key Watch: records the decision and returns steps; calls no provider
+            from app.keys.service import approve_disable
+            detail = approve_disable(db, a)
+        else:
+            provider = provider_for(db, a.tenant_id)
+            detail = _execute(provider, a, target)
         a.status, ticket.status = "done", "resolved"
         ticket.resolved_at = m.now()
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, a.action_type)

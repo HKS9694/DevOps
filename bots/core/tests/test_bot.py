@@ -356,3 +356,17 @@ def test_security_alert_is_plain_text_without_buttons(env):
     assert bot.deliver_notifications() == 1
     m = gw.sent[0][1]
     assert m.approve_action_id is None and "Security alert" in m.plain() and "Advisory only" in m.plain()
+
+
+def test_disable_key_wording_and_reminder(env):
+    bot, be, gw = env
+    be.pending = [note(action_type="disable_key", target_name="Priya", requester_name="Admin", key_label="AKIA...K9LM", key_name="backup-svc")]
+    bot.deliver_notifications()
+    text = gw.sent[0][1].plain()
+    assert "DISABLE the key AKIA...K9LM" in text and "Priya" in text and gw.sent[0][1].approve_action_id == 3
+    be.pending = [note(event="resolved", recipient_email="emp@x.com", action_type="disable_key", detail="In the AWS console open IAM.")]
+    bot.deliver_notifications()
+    assert "approved" in gw.sent[1][1].plain() and "AWS console" in gw.sent[1][1].plain() and "password" not in gw.sent[1][1].plain()
+    be.pending = [note(event="key_reminder", recipient_email="emp@x.com", detail="Reminder: the key AKIA...K9LM is due for rotation.")]
+    bot.deliver_notifications()
+    assert "due for rotation" in gw.sent[2][1].plain() and gw.sent[2][1].approve_action_id is None
