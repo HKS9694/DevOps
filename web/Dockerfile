@@ -1,13 +1,13 @@
 # Dashboard (Next.js). Secrets and URLs (AUTH_SECRET, BACKEND_URL, OIDC_*, APP_URL) are runtime
 # environment variables, never build arguments, so nothing sensitive is baked into the image.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM node:22-alpine
+FROM node:25-alpine
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 # The full dependency set is kept on purpose: next.config.ts needs TypeScript at start-up.
