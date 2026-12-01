@@ -1,0 +1,49 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { NavLink } from "@/components/nav-link";
+import { PRODUCTS, productOf } from "@/lib/product";
+
+export type NavRights = {
+  canApprove: boolean; canSeeQa: boolean; canSeeSettings: boolean; canSeeOverview: boolean; canSeeSecurity: boolean; canSeeCloud: boolean;
+  canSeeCompliance: boolean; canSeeShadowAi: boolean; canSeeKeys: boolean; canSeeBackups: boolean; canSeeAgents: boolean; hasSecurity: boolean;
+};
+
+/** Client side, so the menu follows the page when the person moves between the two products without a full reload. */
+export function AppNav({ rights }: { rights: NavRights }) {
+  const path = usePathname();
+  const product = productOf(path) ?? "esyit";
+  return (
+    <>
+      <Link href="/" className="inline-flex min-h-11 items-center text-sm text-slate-700 underline">Esy Shapes</Link>
+      <span className="border-l border-slate-300 pl-4 text-lg font-semibold">{PRODUCTS[product].name}</span>
+      {product === "esyit" ? (
+        <nav aria-label="Main" className="flex flex-wrap gap-1">
+          <NavLink href="/tickets">Tickets</NavLink>
+          {rights.canApprove && <NavLink href="/approvals">Approvals</NavLink>}
+          {rights.canSeeQa && <NavLink href="/qa">Quality report</NavLink>}
+          {rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
+        </nav>
+      ) : (
+        <nav aria-label="Main" className="flex flex-wrap gap-1">
+          {rights.canSeeOverview && <NavLink href="/overview">Overview</NavLink>}
+          {rights.canSeeSecurity && <NavLink href="/security">Leaked passwords</NavLink>}
+          {rights.canSeeCloud && <NavLink href="/cloud">Cloud</NavLink>}
+          {rights.canSeeCompliance && <NavLink href="/compliance">Readiness</NavLink>}
+          {rights.canSeeShadowAi && <NavLink href="/shadow-ai">Shadow AI</NavLink>}
+          {rights.canSeeKeys && <NavLink href="/keys">API keys</NavLink>}
+          {rights.canSeeBackups && <NavLink href="/backups">Backups</NavLink>}
+          {rights.canSeeAgents && <NavLink href="/agents">AI agents</NavLink>}
+        </nav>
+      )}
+      {product === "esyit" && rights.hasSecurity && <Link href={PRODUCTS.secure.home} className="inline-flex min-h-11 items-center text-sm font-medium underline">Open {PRODUCTS.secure.name}</Link>}
+      {product === "secure" && <Link href={PRODUCTS.esyit.home} className="inline-flex min-h-11 items-center text-sm font-medium underline">Open {PRODUCTS.esyit.name}</Link>}
+    </>
+  );
+}
+
+/** The page the customer switcher should return to (kept current as the person navigates). */
+export function CurrentPath() {
+  const path = usePathname();
+  return <input type="hidden" name="returnTo" value={path || "/tickets"} />;
+}

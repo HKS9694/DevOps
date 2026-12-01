@@ -40,7 +40,6 @@ export async function proxy(req: NextRequest) {
   } else {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-nonce", nonce);
-    requestHeaders.set("x-pathname", pathname);                 // lets the dashboard layout show one product's menu
     requestHeaders.set("Content-Security-Policy", csp);
     response = NextResponse.next({ request: { headers: requestHeaders } });
   }

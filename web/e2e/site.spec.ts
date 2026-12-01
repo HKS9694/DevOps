@@ -161,4 +161,27 @@ test.describe("company website", () => {
     const bad = await request.post("/api/enquiry", { data: { kind: "demo" } });
     expect(bad.status()).toBe(422);
   });
+
+  test("after login each product shows only its own menu, with a link to the other", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/tickets");
+    const main = page.getByRole("navigation", { name: "Main" });
+    await expect(page.getByText("EsyIT Manage", { exact: true }).first()).toBeVisible();
+    for (const n of ["Tickets", "Approvals", "Quality report", "Settings"]) await expect(main.getByRole("link", { name: n })).toBeVisible();
+    for (const n of ["Overview", "Cloud", "Backups", "AI agents"]) await expect(main.getByRole("link", { name: n })).toHaveCount(0);
+    await page.getByRole("link", { name: "Open EsySecure Watch" }).click();
+    await expect(page).toHaveURL("/overview");
+    for (const n of ["Overview", "Leaked passwords", "Cloud", "Readiness", "Shadow AI", "API keys", "Backups", "AI agents"]) await expect(main.getByRole("link", { name: n })).toBeVisible();
+    for (const n of ["Tickets", "Approvals", "Settings"]) await expect(main.getByRole("link", { name: n })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Esy Shapes" })).toHaveAttribute("href", "/");
+    await page.getByRole("link", { name: "Open EsyIT Manage" }).click();
+    await expect(page).toHaveURL("/tickets");
+  });
+
+  test("an employee sees no link to the security product", async ({ page }) => {
+    await signIn(page, "emma@acme.test", "/tickets");
+    await expect(page.getByRole("link", { name: "Open EsySecure Watch" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tickets" })).toBeVisible();
+  });
 });
+
