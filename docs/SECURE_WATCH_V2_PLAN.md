@@ -1,7 +1,8 @@
 # EsySecure Watch v2: Cloud Watchdog on AWS, Azure and GCP, plus later infra (plan, not built)
 
-Status: **saved, on hold.** Start only when the owner says "secure watch v2 go". Per CLAUDE.md, each phase
-gets its own short plan (files, tables, tests) and approval before code.
+Status: **Phase 1 built (provider boundary for scans + schedules, AWS only); Phases 2 to 6 not started.** Each phase
+gets its own short plan (files, tables, tests) and approval before code; the owner says "go" for each. Phase 1 details are in
+`docs/cloud-watchdog.md` (Scan schedules). Real-account checks (Prowler ids, schedules against live AWS) are still not done.
 
 Readiness note: advisory checks only. No guarantee of security or compliance, no "you will save X" claims.
 

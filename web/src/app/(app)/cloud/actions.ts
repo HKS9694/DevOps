@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/backend";
 import { intId } from "@/lib/api-path";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
+import { scheduleBody, scheduleNotice, type Kind, type ScheduleList } from "@/lib/schedule";
 import { parseRegions } from "@/lib/watchdog";
 
 /** Same pattern as the Security page: re-check the role, call the backend (the authority), and go
@@ -56,4 +57,52 @@ export async function acknowledgeFinding(formData: FormData) {
   const id = intId(String(formData.get("id") ?? ""));
   if (!id) redirect("/cloud");
   await run(() => api(`/security/aws/findings/${id}/acknowledge`, { method: "POST", returnTo: "/cloud" }), "acknowledged");
+}
+
+// ---- scan schedules (when our read-only scan runs; the backend checks every rule again)
+const KINDS: Kind[] = ["security", "cost"];
+const kindOf = (formData: FormData): Kind | null => {
+  const k = String(formData.get("kind") ?? "");
+  return KINDS.find((x) => x === k) ?? null;
+};
+
+async function runSchedule(fn: () => Promise<unknown>, ok: string) {
+  let notice = ok;
+  try {
+    await fn();
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    notice = scheduleNotice(e.status);
+  }
+  redirect(`/cloud?notice=${notice}#schedule`);
+}
+
+export async function saveSchedule(formData: FormData) {
+  await guard();
+  const kind = kindOf(formData);
+  if (!kind) redirect("/cloud#schedule");
+  const { data } = await api<ScheduleList>("/security/cloud/schedules", { returnTo: "/cloud" });
+  const parsed = scheduleBody(formData, data.min_gap_hours);
+  if ("error" in parsed) redirect(`/cloud?notice=${parsed.error}#schedule`);
+  await runSchedule(() => api(`/security/cloud/schedules/${kind}`, { method: "PUT", body: parsed.body, returnTo: "/cloud" }), "schedule_saved");
+}
+
+export async function pauseSchedule(formData: FormData) {
+  await guard();
+  const kind = kindOf(formData);
+  if (!kind) redirect("/cloud#schedule");
+  await runSchedule(() => api(`/security/cloud/schedules/${kind}/pause`, { method: "POST", returnTo: "/cloud" }), "schedule_paused");
+}
+
+export async function resumeSchedule(formData: FormData) {
+  await guard();
+  const kind = kindOf(formData);
+  if (!kind) redirect("/cloud#schedule");
+  await runSchedule(() => api(`/security/cloud/schedules/${kind}/resume`, { method: "POST", returnTo: "/cloud" }), "schedule_resumed");
+}
+
+export async function saveTimezone(formData: FormData) {
+  await guard();
+  const timezone = String(formData.get("timezone") ?? "").slice(0, 64);
+  await runSchedule(() => api("/security/cloud/timezone", { method: "PUT", body: { timezone }, returnTo: "/cloud" }), "timezone_saved");
 }

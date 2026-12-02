@@ -133,7 +133,8 @@ test.describe("company website", () => {
     await expect(page.getByLabel("Which product?")).toHaveValue("esysecure_watch");
     await expect(page.getByText(/PLACEHOLDER - pending legal review/)).toBeVisible();
     await scan(page, "contact");
-    const marker = `e2e-${Date.now()}`;
+    // letters only: a run of digits can look like a card number and is then masked by the secret filter, which made this test fail about 1 run in 10
+    const marker = `marker${[...String(Date.now())].map((d) => "abcdefghij"[Number(d)]).join("")}`;
     await page.getByLabel("Your name", { exact: true }).fill("Asha Rao");
     await page.getByLabel("Your email address").fill("asha@example.com");
     await page.getByLabel("Company (optional)").fill("Rao Traders");

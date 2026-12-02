@@ -78,8 +78,10 @@ Read-only AWS checks (Prowler subset + cost checks) turned into plain-language c
 read-only role from `docs/aws-readonly-role.yaml` / `.tf`; we verify it is read-only before every scan. Never
 auto-fixes. Inert until `WATCHDOG_AWS_ACCOUNT_ID` is set and the module is enabled per company.
 ```
-cd backend && python -m app.jobs watchdog    # scan every enabled tenant (daily)
+cd backend && python -m app.jobs schedule-tick   # every 5 minutes: start the scans that are due
+cd backend && python -m app.jobs watchdog         # scan every enabled tenant once, by hand
 ```
+Each company chooses its own scan times (daily, weekly, monthly, in its own time zone) on the Cloud page.
 How it works, what is stored, and what is **not verified against real Prowler/AWS yet**: `docs/cloud-watchdog.md`.
 
 ## Readiness (Phase 9)

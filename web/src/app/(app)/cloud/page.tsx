@@ -5,9 +5,10 @@ import { api, ApiError } from "@/lib/backend";
 import { formatDate } from "@/lib/labels";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
+import { KIND_LABEL, RUN_TEXT, WEEKDAYS, describeSchedule, formatInZone, runReason, zoneChoices, type Kind, type Schedule, type ScheduleList, type ScheduleRun } from "@/lib/schedule";
 import { SEVERITY_LABEL } from "@/lib/security";
 import { CONN_LABEL, cleanCloudFilters, dollars, reasonText, type Connection, type Finding, type Scan, type Summary } from "@/lib/watchdog";
-import { acknowledgeFinding, disconnect, saveConnection, scanNow, verifyRole } from "./actions";
+import { acknowledgeFinding, disconnect, pauseSchedule, resumeSchedule, saveConnection, saveSchedule, saveTimezone, scanNow, verifyRole } from "./actions";
 
 export const metadata: Metadata = { title: { absolute: "Cloud Watchdog · EsySecure Watch" } };
 const PAGE = 20;
@@ -18,6 +19,15 @@ const NOTICES: Record<string, { text: string; error: boolean }> = {
   scan_queued: { text: "Scan started. It can take a few minutes; refresh this page to see the result.", error: false },
   disconnected: { text: "Disconnected. Remember to delete the role in your AWS account too.", error: false },
   acknowledged: { text: "Marked as acknowledged.", error: false },
+  schedule_saved: { text: "Schedule saved. The next run time is shown below.", error: false },
+  schedule_paused: { text: "Schedule paused. Scans of that kind will not run on a schedule until you resume it.", error: false },
+  schedule_resumed: { text: "Schedule resumed.", error: false },
+  timezone_saved: { text: "Time zone saved. Your schedules keep the same clock times in the new zone.", error: false },
+  bad_times: { text: "Enter between one and six times such as 03:00 or 15:30, on the 24-hour clock.", error: true },
+  bad_weekdays: { text: "Choose at least one day of the week.", error: true },
+  bad_interval: { text: "Enter a whole number of hours, up to 744.", error: true },
+  too_frequent: { text: "Scans of one kind must be further apart than the minimum gap shown in the schedule section.", error: true },
+  bad_schedule: { text: "That schedule could not be saved. Check the values and try again.", error: true },
   bad_input: { text: "Enter your 12-digit AWS account number and the role ARN from the template output.", error: true },
   bad_regions: { text: "Enter up to six AWS regions such as ap-south-1, separated by commas.", error: true },
   wait: { text: "Please wait a moment before checking again.", error: true },
@@ -65,6 +75,13 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
     return s ? `/cloud?${s}` : "/cloud";
   };
   const lastPage = Math.max(1, Math.ceil(total / PAGE));
+  let sched: ScheduleList | null = null, runs: ScheduleRun[] = [];
+  try {
+    sched = (await api<ScheduleList>("/security/cloud/schedules", { returnTo: "/cloud" })).data;
+    runs = (await api<ScheduleRun[]>("/security/cloud/schedules-runs", { returnTo: "/cloud", query: { limit: 10 } })).data;
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+  }
   const c = conn.status ? conn : null;
 
   return (
@@ -127,6 +144,8 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+
+      {sched && <ScheduleSection data={sched} runs={runs} connected={c?.status === "connected"} />}
 
       {summary && (
         <>
@@ -194,6 +213,126 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
             </nav>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+const field = "mt-1 min-h-11 w-full rounded border border-slate-500 bg-white px-3";
+
+function ScheduleForm({ kind, s, gap }: { kind: Kind; s: Schedule | undefined; gap: number }) {
+  const rule = (s?.month_rule ?? "").split(":");
+  const id = (n: string) => `${kind}-${n}`;
+  return (
+    <form action={saveSchedule} className="mt-3 grid gap-3 sm:grid-cols-2">
+      <input type="hidden" name="kind" value={kind} />
+      <div>
+        <label htmlFor={id("frequency")} className="block text-sm font-medium">How often</label>
+        <select id={id("frequency")} name="frequency" defaultValue={s?.frequency ?? "daily"} className={field}>
+          <option value="daily">Every day</option><option value="weekly">On chosen days of the week</option>
+          <option value="monthly">Once a month</option><option value="interval">Every few hours</option>
+        </select>
+      </div>
+      <div>
+        <label htmlFor={id("times")} className="block text-sm font-medium">At these times (up to six)</label>
+        <input id={id("times")} name="times" defaultValue={s?.times.join(", ") ?? "03:00"} placeholder="03:00, 15:00" aria-describedby={id("times-help")} className={field} />
+        <p id={id("times-help")} className="mt-1 text-xs text-slate-700">24-hour clock, in your company’s time zone. Not used for “every few hours”.</p>
+      </div>
+      <fieldset className="sm:col-span-2">
+        <legend className="text-sm font-medium">Days of the week (for “on chosen days”)</legend>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {WEEKDAYS.map((d, i) => (
+            <label key={d} className="flex min-h-11 items-center gap-2"><input type="checkbox" name="weekdays" value={i} defaultChecked={s?.weekdays.includes(i) ?? false} /> {d}</label>
+          ))}
+        </div>
+      </fieldset>
+      <div>
+        <label htmlFor={id("month_type")} className="block text-sm font-medium">Which day (for “once a month”)</label>
+        <select id={id("month_type")} name="month_type" defaultValue={rule[0] || "last"} className={field}>
+          <option value="date">A day of the month</option><option value="first">The first weekday of the month</option><option value="last">The last day of the month</option>
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor={id("month_day")} className="block text-sm font-medium">Day number</label>
+          <input id={id("month_day")} name="month_day" type="number" min={1} max={31} defaultValue={rule[0] === "date" ? rule[1] : 1} className={field} />
+        </div>
+        <div>
+          <label htmlFor={id("month_weekday")} className="block text-sm font-medium">Weekday</label>
+          <select id={id("month_weekday")} name="month_weekday" defaultValue={rule[0] === "first" ? rule[1] : "0"} className={field}>
+            {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label htmlFor={id("interval_hours")} className="block text-sm font-medium">Hours between scans (for “every few hours”)</label>
+        <input id={id("interval_hours")} name="interval_hours" type="number" min={Math.ceil(gap)} max={744} defaultValue={s?.interval_hours ?? 12} className={field} />
+      </div>
+      <div className="flex items-end">
+        <button type="submit" className="min-h-11 rounded bg-slate-900 px-5 font-medium text-white hover:bg-slate-700">{s ? "Save changes" : "Create schedule"}<span className="sr-only"> for {KIND_LABEL[kind].toLowerCase()}</span></button>
+      </div>
+    </form>
+  );
+}
+
+function ScheduleSection({ data, runs, connected }: { data: ScheduleList; runs: ScheduleRun[]; connected: boolean }) {
+  const by = Object.fromEntries(data.schedules.map((s) => [s.kind, s])) as Partial<Record<Kind, Schedule>>;
+  return (
+    <section id="schedule" aria-labelledby="schedule-h" className="mt-8 scroll-mt-4">
+      <h2 id="schedule-h" className="text-lg font-semibold">Schedule</h2>
+      <p className="mt-1 max-w-3xl text-sm text-slate-800">
+        Choose when scans run. Security checks and cost checks have their own schedules. A scan only looks at your account; it never changes anything.{" "}
+        {data.min_gap_hours > 0 && <>Two scans of one kind must be at least {data.min_gap_hours} hours apart. </>}If a scan is already running, the next one waits or is skipped, and you can see that below.
+      </p>
+      {!connected && <p className="mt-2 max-w-3xl rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">Scheduled scans only run once the read-only role above is connected and confirmed. You can set the schedule now.</p>}
+      <form action={saveTimezone} className="mt-3 flex max-w-3xl flex-wrap items-end gap-3 rounded border border-slate-300 bg-white p-4">
+        <div>
+          <label htmlFor="timezone" className="block text-sm font-medium">Your company’s time zone</label>
+          <select id="timezone" name="timezone" defaultValue={data.timezone} className="mt-1 min-h-11 rounded border border-slate-500 bg-white px-2">
+            {zoneChoices(data.timezone).map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+        </div>
+        <button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">Save time zone</button>
+        <p className="w-full text-xs text-slate-700">Schedule times are read in this zone, and summer-time changes keep the clock time you chose.</p>
+      </form>
+      {(["security", "cost"] as Kind[]).map((kind) => {
+        const s = by[kind];
+        return (
+          <div key={kind} className="mt-4 max-w-3xl rounded border border-slate-300 bg-white p-4">
+            <h3 className="font-semibold">{KIND_LABEL[kind]}</h3>
+            {s ? (
+              <>
+                <p className="mt-1 text-sm">{describeSchedule(s)}. About {s.runs_per_month} scan{s.runs_per_month === 1 ? "" : "s"} a month.</p>
+                <p className="text-sm text-slate-800">
+                  {s.enabled ? <>Next run: {formatInZone(s.next_run_at, data.timezone)} ({data.timezone})</> : <>Paused</>}
+                  {s.last_run_at && <> · last started {formatInZone(s.last_run_at, data.timezone)}</>}
+                </p>
+                {s.cost_note && <p className="text-sm text-slate-800">{s.cost_note}</p>}
+                <form action={s.enabled ? pauseSchedule : resumeSchedule} className="mt-2">
+                  <input type="hidden" name="kind" value={kind} />
+                  <button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">{s.enabled ? "Pause" : "Resume"}<span className="sr-only"> {KIND_LABEL[kind].toLowerCase()} schedule</span></button>
+                </form>
+              </>
+            ) : <p className="mt-1 text-sm">No schedule yet. Scans of this kind only run when you choose “Scan now”.</p>}
+            <ScheduleForm kind={kind} s={s} gap={data.min_gap_hours} />
+          </div>
+        );
+      })}
+      <h3 className="mt-4 font-semibold">Recent scheduled runs</h3>
+      {runs.length === 0 ? <p role="status" className="mt-1 text-sm">No scheduled runs yet.</p> : (
+        <table className="mt-1 w-full max-w-3xl text-left text-sm">
+          <caption className="sr-only">Recent scheduled runs</caption>
+          <thead><tr><th scope="col" className="py-1 pr-3">When ({data.timezone})</th><th scope="col" className="pr-3">Scan</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            {runs.map((r, i) => (
+              <tr key={`${r.at}-${i}`} className="border-t border-slate-200">
+                <td className="py-1 pr-3">{formatInZone(r.at, data.timezone)}</td>
+                <td className="pr-3">{KIND_LABEL[r.kind]}</td>
+                <td>{RUN_TEXT[r.status] ?? r.status}{r.reason ? `: ${runReason(r.reason)}` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

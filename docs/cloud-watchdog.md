@@ -49,8 +49,26 @@ environment only; they are never stored or logged. Our own AWS identity needs `s
   complete month (`WATCHDOG_BILL_JUMP_PCT`, `WATCHDOG_BILL_JUMP_MIN_USD`). Savings are rough estimates from US
   list prices. **AWS bills about $0.01 per Cost Explorer API request;** we make one per scan.
 - A scan is queued (`POST /security/aws/scan`; RQ when `REDIS_URL` is set, inline in local development) and
-  limited to one per tenant per `WATCHDOG_MIN_SCAN_HOURS` (default 6). `python -m app.jobs watchdog` scans every
-  enabled tenant (schedule it daily).
+  limited to one scan of each kind per tenant per `WATCHDOG_MIN_SCAN_HOURS` (default 6). `python -m app.jobs watchdog` scans every
+  enabled tenant once, by hand; scheduled scans use the schedules below.
+
+## Scan schedules
+A company admin chooses when scans run (Cloud page, "Schedule"). Security checks and cost checks have separate schedules:
+every day at one or more times (up to six), on chosen days of the week, once a month (a day number, the first
+weekday, or the last day), or every N hours. Times are read in the company's own time zone (`tenants.timezone`, default
+UTC until set); summer-time changes keep the chosen clock time. A skipped clock time runs right after the gap, a repeated
+one runs once, and "day 31" runs on the last day of shorter months.
+- **Tick:** `python -m app.jobs schedule-tick` runs every 5 minutes (EventBridge `rate(5 minutes)`, replacing the old fixed
+  daily `watchdog` job). It queues one scan per company whose schedule is due, then moves to the next slot after now:
+  after an outage there is one catch-up scan, not one per missed slot. A scan that is still running is retried for 30
+  minutes, then recorded as skipped; two scans never run at once. A company with no confirmed role is skipped.
+- **Limits:** scans of one kind must be at least `WATCHDOG_MIN_SCAN_HOURS` apart. Each schedule gets a fixed 0 to
+  `WATCHDOG_SCHEDULE_JITTER_MINUTES` offset so companies do not all scan at once. AWS Cost Explorer costs about $0.01 per
+  request and each cost scan makes one; the page shows the cost note and the rough number of scans per month.
+- **Records:** each run is `ran`, `skipped` or `failed` with a reason code (`scan_schedule_runs`, kept 90 days); every change
+  and run is also in the audit log. A security-only scan never marks cost findings resolved, and the reverse.
+- **Existing companies:** migration 0024 gave every company with an AWS connection the old schedule (daily 03:00, security and
+  cost, UTC), so nobody lost their daily scan. Applying the Terraform change is the owner's job.
 
 ## Findings and alerts
 - A finding is a failing check on one resource, deduplicated per company; it moves new, acknowledged, resolved.

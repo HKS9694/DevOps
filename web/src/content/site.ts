@@ -88,8 +88,7 @@ const NOT_YET = "Planned, not available yet.";
 export const ROADMAP: RoadmapItem[] = [
   { product: "esyit", title: "Inside your ticketing tool", text: `${NOT_YET} EsyIT Manage would work inside the ticketing tool you already use, starting with Jira Service Management, then Zendesk, Freshdesk and Zoho Desk, and later a connector you can customise. The first step only adds an internal note with a category and a suggested next step. It changes nothing in the ticket.` },
   { product: "esyit", title: "More everyday requests", text: `${NOT_YET} Answers drawn from your own guides, and fixes for a locked account, a lost second factor and group membership, each going to a named approver first.` },
-  { product: "secure", title: "Azure and Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS, for Azure and Google Cloud accounts.` },
-  { product: "secure", title: "Scan schedules", text: `${NOT_YET} Choose how often scans run: once or several times a day, weekly or monthly, at a time in your own company's time zone.` },
+  { product: "secure", title: "Azure and Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS, for Azure and Google Cloud accounts, with schedules for those too.` },
   { product: "secure", title: "More places to check", text: `${NOT_YET} Microsoft 365 and Google Workspace settings, Kubernetes clusters, and a small agent for servers inside your own network.` },
 ];
 
@@ -109,7 +108,7 @@ export const SECURE_MODULES: Module[] = [
     summary: "Reads your AWS account's settings and costs through a read-only role and explains what it finds, for example a security group open to the whole internet.",
     how: [
       { title: "Create a read-only role", text: "Deploy our template in your AWS account. The role can look and cannot change anything." },
-      { title: "Check and scan", text: "We verify the role is still read-only before every scan. Scans run on demand and daily." },
+      { title: "Check and scan", text: "We verify the role is still read-only before every scan. Scans run on demand or on a schedule you choose: once or several times a day, weekly or monthly, at a time in your own company's time zone. Security checks and cost checks have separate schedules." },
       { title: "Read the cards", text: "Each finding says what it is, why it matters and the steps to fix it. We change nothing for you." },
     ],
     limits: "Results are advisory output from automated checks. They are not an audit or a certification.",
