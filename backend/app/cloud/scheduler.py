@@ -101,8 +101,8 @@ def tick(db: Session, enqueue: Callable, now=None, limit: int | None = None) -> 
     out = {"due": 0, "queued": 0, "skipped": 0, "retry": 0, "initialised": 0, "failed": 0}
     rows = db.scalars(
         select(m.ScanSchedule).join(m.Tenant, m.Tenant.id == m.ScanSchedule.tenant_id)
-        .join(m.AwsConnection, m.AwsConnection.tenant_id == m.ScanSchedule.tenant_id)
-        .where(m.ScanSchedule.enabled.is_(True), enabled_clause("cloud"))
+        .where(m.ScanSchedule.enabled.is_(True), enabled_clause("cloud"),
+               m.ScanSchedule.tenant_id.in_(select(m.AwsConnection.tenant_id).union(select(m.CloudConnection.tenant_id))))
         .where((m.ScanSchedule.next_run_at.is_(None)) | (m.ScanSchedule.next_run_at <= now))
         .order_by(m.ScanSchedule.next_run_at, m.ScanSchedule.id).limit(limit)).all()
     by_tenant: dict[int, list[m.ScanSchedule]] = {}

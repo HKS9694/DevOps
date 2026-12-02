@@ -105,6 +105,12 @@ def get_aws_connector():
     return BotoConnector()
 
 
+def get_cloud_providers():
+    """Every cloud this deployment can scan, by name. AWS needs WATCHDOG_AWS_ACCOUNT_ID; others are added per provider."""
+    from app.cloud.provider import build_registry
+    return build_registry(get_aws_connector(), get_scan_runner())
+
+
 def get_sandbox_connector():
     """Assumes the customer's SANDBOX role for test restores, or None unless WATCHDOG_AWS_ACCOUNT_ID is configured."""
     if not os.environ.get("WATCHDOG_AWS_ACCOUNT_ID"):

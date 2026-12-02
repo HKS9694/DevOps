@@ -21,18 +21,24 @@ class ProviderError(Exception):
         self.reason = reason
 
 
+PROVIDER_LABEL = {"aws": "AWS", "azure": "Azure", "gcp": "Google Cloud", "fake": "test cloud"}
+
+
 class CloudProvider(Protocol):
     name: str
 
-    def verify(self, db: Session, conn: m.AwsConnection, actor: str) -> object | None:
+    def account_ref(self, conn: object) -> str:
+        """The account / subscription / project this connection scans. Part of every finding's identity."""
+
+    def verify(self, db: Session, conn: object, actor: str) -> object | None:
         """Checks the access is still acceptable (read-only); updates and audits the connection status.
         Returns an opaque session only when it is acceptable."""
 
-    def regions(self, conn: m.AwsConnection) -> list[str]: ...
+    def regions(self, conn: object) -> list[str]: ...
 
-    def scan_security(self, session: object, conn: m.AwsConnection, regions: list[str]) -> list[RawFinding]: ...
+    def scan_security(self, session: object, conn: object, regions: list[str]) -> list[RawFinding]: ...
 
-    def scan_cost(self, session: object, conn: m.AwsConnection, regions: list[str]) -> tuple[list[RawFinding], set[str]]:
+    def scan_cost(self, session: object, conn: object, regions: list[str]) -> tuple[list[RawFinding], set[str]]:
         """Returns the findings and the ids of the cost checks that actually ran."""
 
 
@@ -41,6 +47,9 @@ class AwsProvider:
 
     def __init__(self, aws: AwsConnector, runner: ScanRunner):
         self._aws, self._runner = aws, runner
+
+    def account_ref(self, conn: m.AwsConnection) -> str:
+        return conn.account_id
 
     def verify(self, db: Session, conn: m.AwsConnection, actor: str) -> AwsSession | None:
         from app.watchdog.service import (
@@ -76,6 +85,9 @@ class FakeProvider:
         self.security, self.cost, self.cost_ran, self.ok, self.fail = security or [], cost or [], cost_ran or set(), ok, fail or {}
         self.calls: list[str] = []
 
+    def account_ref(self, conn):
+        return "fake-1"
+
     def verify(self, db, conn, actor):
         self.calls.append("verify")
         conn.status, conn.reason = ("connected", None) if self.ok else ("rejected", "fake")
@@ -95,3 +107,8 @@ class FakeProvider:
         if "cost" in self.fail:
             raise ProviderError(self.fail["cost"])
         return list(self.cost), set(self.cost_ran)
+
+
+def build_registry(aws: AwsConnector | None, runner: ScanRunner | None) -> dict[str, CloudProvider]:
+    """The providers this deployment can scan. AWS needs our AWS identity (WATCHDOG_AWS_ACCOUNT_ID); more are added per cloud."""
+    return {"aws": AwsProvider(aws, runner)} if aws is not None else {}  # type: ignore[arg-type]

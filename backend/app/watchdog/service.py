@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
-from app.cloud.provider import AwsProvider, CloudProvider, ProviderError
+from app.cloud.provider import PROVIDER_LABEL, CloudProvider, ProviderError, build_registry
 from app.security_core import adapters
 from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
@@ -78,56 +78,108 @@ def _kinds_of(kinds) -> tuple[str, ...]:
     return chosen
 
 
-def _busy(db: Session, tenant_id: int, kinds: tuple[str, ...], enforce_interval: bool, now=None) -> None:
-    """Raises ScanRefused when a scan is running, or when one of the same kind finished too recently.
-    Only one scan runs per company at a time; a security scan does not make a cost scan 'too soon'."""
+def _busy(db: Session, tenant_id: int, provider: str, kinds: tuple[str, ...], enforce_interval: bool, now=None) -> None:
+    """Raises ScanRefused when a scan is running (one at a time per company, whatever the cloud), or when a scan
+    of the same cloud and kind finished too recently. A security scan does not make a cost scan 'too soon'."""
     now = now or m.now()
     for prev in db.scalars(select(m.WatchdogScan).where(m.WatchdogScan.tenant_id == tenant_id)
-                           .order_by(m.WatchdogScan.id.desc()).limit(5)):
+                           .order_by(m.WatchdogScan.id.desc()).limit(10)):
         if prev.status == "running" and now - _aware(prev.started_at) < RUNNING_STALE:
             raise ScanRefused("already_running")
         prev_kinds = {"security", "cost"} if prev.kind == "all" else {prev.kind}
-        if enforce_interval and prev.status == "done" and prev_kinds & set(kinds) and now - _aware(prev.started_at) < min_interval():
+        if (enforce_interval and prev.status == "done" and prev.provider == provider and prev_kinds & set(kinds)
+                and now - _aware(prev.started_at) < min_interval()):
             raise ScanRefused("too_soon")
 
 
-def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: ScanRunner | None, actor: str = "system",
-             enforce_interval: bool = True, kinds=("security", "cost"),
-             provider: CloudProvider | None = None) -> tuple[m.WatchdogScan, list[m.WatchdogFinding]]:
-    """Returns the scan and the findings that are new in it. Raises ScanRefused before doing anything.
-    `kinds` limits the scan to security checks, cost checks or both; findings of a check that did not run
-    are never marked resolved. `provider` replaces the AWS one built from `aws` and `runner` (tests)."""
-    kinds = _kinds_of(kinds)
-    prov = provider or AwsProvider(aws, runner)  # type: ignore[arg-type]
+def connected_providers(db: Session, tenant_id: int) -> list[str]:
+    """Names of the clouds this company has a connection row for (connected or not), AWS first."""
+    names = ["aws"] if db.scalar(select(m.AwsConnection.id).where(m.AwsConnection.tenant_id == tenant_id)) else []
+    names += list(db.scalars(select(m.CloudConnection.provider).where(m.CloudConnection.tenant_id == tenant_id)
+                             .order_by(m.CloudConnection.id)))
+    return names
+
+
+def targets(db: Session, tenant_id: int, registry: dict[str, CloudProvider]) -> list[tuple[CloudProvider, object]]:
+    """(provider, connection row) for every cloud the company has connected and this deployment can scan."""
+    out: list[tuple[CloudProvider, object]] = []
     c = db.scalar(select(m.AwsConnection).where(m.AwsConnection.tenant_id == tenant_id))
-    if c is None:
+    if c is not None and "aws" in registry:
+        out.append((registry["aws"], c))
+    for cc in db.scalars(select(m.CloudConnection).where(m.CloudConnection.tenant_id == tenant_id).order_by(m.CloudConnection.id)):
+        if cc.provider in registry:
+            out.append((registry[cc.provider], cc))
+    return out
+
+
+def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: ScanRunner | None, actor: str = "system",
+             enforce_interval: bool = True, kinds=("security", "cost"), provider: CloudProvider | None = None,
+             providers: dict[str, CloudProvider] | None = None) -> tuple[m.WatchdogScan, list[m.WatchdogFinding]]:
+    """Scans every cloud the company has connected, one scan record per cloud. Returns a scan (a failed one only
+    if every cloud failed) and the findings that are new in all of them. Raises ScanRefused before doing anything
+    when nothing can run. `kinds` limits the scan to security checks, cost checks or both; findings of a check that
+    did not run are never marked resolved. `provider` replaces the AWS one (tests); `providers` is the registry."""
+    kinds = _kinds_of(kinds)
+    registry = {"aws": provider} if provider else (providers if providers is not None else build_registry(aws, runner))
+    found = targets(db, tenant_id, registry)
+    if not found:
         raise ScanRefused("no_connection")
+    refusal: ScanRefused | None = None
+    runnable: list[tuple[CloudProvider, object]] = []
+    for prov, conn in found:
+        try:
+            _busy(db, tenant_id, prov.name, kinds, enforce_interval)
+        except ScanRefused as e:
+            if e.reason == "already_running":
+                raise
+            refusal = refusal or e
+            continue
+        runnable.append((prov, conn))
+    if not runnable:
+        raise refusal or ScanRefused("no_connection")
+    scans: list[m.WatchdogScan] = []
+    new_all: list[m.WatchdogFinding] = []
+    for prov, conn in runnable:
+        done = _scan_one(db, tenant_id, prov, conn, kinds, actor)
+        if done is None:
+            refusal = refusal or ScanRefused("role_not_ok")
+            continue
+        scans.append(done[0])
+        new_all += done[1]
+    if not scans:
+        raise refusal or ScanRefused("role_not_ok")
+    return next((s for s in scans if s.status != "failed"), scans[0]), new_all
+
+
+def _scan_one(db: Session, tenant_id: int, prov: CloudProvider, conn: object, kinds: tuple[str, ...],
+              actor: str) -> tuple[m.WatchdogScan, list[m.WatchdogFinding]] | None:
+    """One cloud. None when the access is not acceptable (nothing was scanned)."""
     now = m.now()
-    _busy(db, tenant_id, kinds, enforce_interval)
-    session = prov.verify(db, c, actor)
+    session = prov.verify(db, conn, actor)
     db.flush()
     adapters.sync_assets(db, tenant_id)
     if session is None:
         db.commit()
-        raise ScanRefused("role_not_ok")
-    scan = m.WatchdogScan(tenant_id=tenant_id, started_at=now, provider=prov.name if provider else "aws",
+        return None
+    ref = prov.account_ref(conn)
+    scan = m.WatchdogScan(tenant_id=tenant_id, started_at=now, provider=prov.name,
                           kind="all" if len(kinds) == 2 else kinds[0])
     db.add(scan)
     db.flush()
-    audit(db, tenant_id, actor, "watchdog.scan_started", "watchdog_scan", scan.id)
+    audit(db, tenant_id, actor, "watchdog.scan_started", "watchdog_scan", scan.id, prov.name)
     db.commit()
     errors: list[str] = []
     raw: list[RawFinding] = []
-    regions = prov.regions(c)
+    regions = prov.regions(conn)
     if "security" in kinds:
         try:
-            raw = prov.scan_security(session, c, regions)
+            raw = prov.scan_security(session, conn, regions)
         except ProviderError as e:
             errors.append(f"security:{e.reason}")
     cost_ran: set[str] = set()
     if "cost" in kinds:
         try:
-            cost_raw, cost_ran = prov.scan_cost(session, c, regions)
+            cost_raw, cost_ran = prov.scan_cost(session, conn, regions)
             raw = raw + cost_raw
         except ProviderError as e:
             errors.append(f"cost:{e.reason}")
@@ -137,12 +189,14 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: Scan
         adapters.record_scan(db, tenant_id, "cloud", "failed", scan.started_at, scan.reason)
         db.commit()
         return scan, []
-    ran = ({r.check_id for r in raw if r.category == "security"} if "security" in kinds and not any(e.startswith("security:") for e in errors) else set()) | cost_ran
-    new = reconcile(db, tenant_id, raw, m.now(), ran)
+    security_ok = "security" in kinds and not any(e.startswith("security:") for e in errors)
+    ran = ({r.check_id for r in raw if r.category == "security"} if security_ok else set()) | cost_ran
+    new = reconcile(db, tenant_id, raw, m.now(), ran, provider=prov.name, account_ref=ref)
     scan.status, scan.finished_at, scan.findings_new = "done", m.now(), len(new)
     scan.reason = ",".join(errors)[:80] or None                  # set on a done scan = partial result
     scan.findings_open = len(db.scalars(select(m.WatchdogFinding.id).where(
-        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.status != "resolved")).all())
+        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.provider == prov.name,
+        m.WatchdogFinding.status != "resolved")).all())
     for f in new:
         audit(db, tenant_id, actor, "watchdog.finding_recorded", "watchdog_finding", f.id, f"{f.check_id} {f.severity}")
     alert_new_findings(db, tenant_id, new)
@@ -159,9 +213,20 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: Scan
 
 def precheck(db: Session, tenant_id: int, enforce_interval: bool = True, kinds=("security", "cost"), now=None) -> None:
     """The refusals run_scan would make, without doing anything (so an endpoint can answer at once)."""
-    if db.scalar(select(m.AwsConnection.id).where(m.AwsConnection.tenant_id == tenant_id)) is None:
+    names = connected_providers(db, tenant_id)
+    if not names:
         raise ScanRefused("no_connection")
-    _busy(db, tenant_id, _kinds_of(kinds), enforce_interval, now)
+    kinds = _kinds_of(kinds)
+    refusal: ScanRefused | None = None
+    for name in names:
+        try:
+            _busy(db, tenant_id, name, kinds, enforce_interval, now)
+            return                                           # at least one cloud can be scanned now
+        except ScanRefused as e:
+            if e.reason == "already_running":
+                raise
+            refusal = refusal or e
+    raise refusal or ScanRefused("no_connection")
 
 
 def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]) -> m.Ticket | None:
@@ -179,8 +244,9 @@ def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]
     listing = "; ".join(f"{t} ({n})" if n > 1 else t for t, n in list(titles.items())[:5])
     if len(titles) > 5:
         listing += f"; and {len(titles) - 5} more kinds"
+    where = " and ".join(PROVIDER_LABEL.get(p, p) for p in sorted({f.provider for f in high}))
     text = (f"Security alert: Cloud Watchdog found {len(high)} new high-severity issue{'s' if len(high) != 1 else ''} "
-            f"in your AWS account: {listing}. Review them on the Cloud Watchdog page; fix steps are shown for each. "
+            f"in your {where} account: {listing}. Review them on the Cloud Watchdog page; fix steps are shown for each. "
             "Nothing was changed automatically.")
     ticket = m.Ticket(tenant_id=tenant_id, requester_id=admins[0].id, text=text, category="security_alert",
                       status="escalated", classifier="rules")
@@ -189,18 +255,21 @@ def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]
     audit(db, tenant_id, "system", "ticket.created", "ticket", ticket.id, "security_alert")
     for f in high:
         f.alerted_at = m.now()
-    summary = f"{len(high)} new high-severity AWS issue(s): {listing}"[:500]
+    summary = f"{len(high)} new high-severity {where} issue(s): {listing}"[:500]
     for a in admins:
         notify(db, tenant_id, a.id, ticket.id, "watchdog_alert", detail=summary)
     return ticket
 
 
-def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[str] | None = None) -> list[m.WatchdogFinding]:
+def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[str] | None = None,
+              provider: str = "aws", account_ref: str = "") -> list[m.WatchdogFinding]:
     """Failing results become findings (new, or reopened); a finding whose check ran and now passes
     is marked resolved. Findings of checks that did not report are left alone, so a scanner that
-    silently skipped a check cannot make problems look fixed."""
+    silently skipped a check cannot make problems look fixed. Only findings of THIS provider and
+    account are looked at, so a scan of one cloud can never resolve another cloud's findings."""
     existing = {(f.check_id, f.resource, f.region): f for f in db.scalars(select(m.WatchdogFinding).where(
-        m.WatchdogFinding.tenant_id == tenant_id))}
+        m.WatchdogFinding.tenant_id == tenant_id, m.WatchdogFinding.provider == provider,
+        m.WatchdogFinding.account_ref == account_ref))}
     seen_fail: set[tuple[str, str, str]] = set()
     ran = set(ran) if ran is not None else {r.check_id for r in raw}
     new: list[m.WatchdogFinding] = []
@@ -213,12 +282,13 @@ def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[
         if f is None:
             f = m.WatchdogFinding(tenant_id=tenant_id, category=r.category, check_id=r.check_id, resource=r.resource,
                                   region=r.region, severity=r.severity, first_seen_at=now, last_seen_at=now,
-                                  est_monthly_saving_cents=r.saving_cents)
+                                  est_monthly_saving_cents=r.saving_cents, provider=provider, account_ref=account_ref,
+                                  currency=r.currency)
             db.add(f)
             existing[key] = f
             new.append(f)
         else:
-            f.severity, f.last_seen_at, f.est_monthly_saving_cents = r.severity, now, r.saving_cents
+            f.severity, f.last_seen_at, f.est_monthly_saving_cents, f.currency = r.severity, now, r.saving_cents, r.currency
             if f.status == "resolved":
                 f.status, f.alerted_at = "new", None
                 new.append(f)
@@ -229,16 +299,18 @@ def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[
     return new
 
 
-def scan_all(db: Session, aws: AwsConnector, runner: ScanRunner) -> dict:
+def scan_all(db: Session, aws: AwsConnector | None, runner: ScanRunner | None, providers: dict[str, CloudProvider] | None = None) -> dict:
     """The scheduled job: every tenant with the module on and a connection. One tenant's failure
     never stops the others."""
     out = {"tenants": 0, "scanned": 0, "skipped": 0, "failed": 0, "new_findings": 0}
-    tids = db.scalars(select(m.Tenant.id).join(m.AwsConnection, m.AwsConnection.tenant_id == m.Tenant.id)
-                      .where(enabled_clause("cloud")).order_by(m.Tenant.id)).all()
+    aws_ids = select(m.AwsConnection.tenant_id)
+    other_ids = select(m.CloudConnection.tenant_id)
+    tids = db.scalars(select(m.Tenant.id).where(enabled_clause("cloud"), m.Tenant.id.in_(aws_ids.union(other_ids)))
+                      .order_by(m.Tenant.id)).all()
     for tid in tids:
         out["tenants"] += 1
         try:
-            scan, new = run_scan(db, tid, aws, runner)
+            scan, new = run_scan(db, tid, aws, runner, providers=providers)
         except ScanRefused:
             out["skipped"] += 1
             continue

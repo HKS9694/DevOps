@@ -12,7 +12,6 @@ from app.deps import (
     get_dns,
     get_email_sender,
     get_provider_factory,
-    get_scan_runner,
 )
 from app.leaks import scan_all
 from app.security_core import notify as security_notify
@@ -36,12 +35,13 @@ def main(argv: list[str]) -> int:
             print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
     if argv and argv[0] == "watchdog":
-        connector = get_aws_connector()
-        if connector is None:
+        from app.deps import get_cloud_providers
+        providers = get_cloud_providers()
+        if not providers:
             print("Cloud Watchdog not configured (WATCHDOG_AWS_ACCOUNT_ID)")
             return 1
         with SessionLocal() as db:
-            print(watchdog_scan_all(db, connector, get_scan_runner()))
+            print(watchdog_scan_all(db, None, None, providers=providers))
             print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
     if argv and argv[0] == "schedule-tick":

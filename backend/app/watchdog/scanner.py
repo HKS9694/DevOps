@@ -37,6 +37,8 @@ class RawFinding:
     failed: bool
     category: str = "security"          # security | cost
     saving_cents: int | None = None     # cost findings: rough monthly estimate
+    currency: str = "USD"               # currency of saving_cents
+    account_ref: str = ""               # which account / subscription / project the finding is in
 
 
 @dataclass(frozen=True)

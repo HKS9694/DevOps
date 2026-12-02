@@ -328,7 +328,7 @@ class WatchdogFinding(Base):
     """One failing check on one resource. Identifiers and severity only: no resource contents, tags
     or raw scanner output are stored."""
     __tablename__ = "watchdog_findings"
-    __table_args__ = (UniqueConstraint("tenant_id", "check_id", "resource", "region"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "provider", "account_ref", "check_id", "resource", "region"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     category: Mapped[str] = mapped_column(String(10), default="security")  # security | cost
@@ -344,6 +344,24 @@ class WatchdogFinding(Base):
     provider: Mapped[str] = mapped_column(String(10), default="aws", server_default="aws")
     account_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")    # account / subscription / project id
     currency: Mapped[str] = mapped_column(String(3), default="USD", server_default="USD")  # of est_monthly_saving_cents
+
+
+class CloudConnection(Base):
+    """A tenant's read-only access to a cloud other than AWS (AWS stays in aws_connections). For Azure: the customer's
+    own Entra app registration. The client secret is stored encrypted, never returned, never logged, never audited."""
+    __tablename__ = "cloud_connections"
+    __table_args__ = (UniqueConstraint("tenant_id", "provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(10))                      # azure | gcp
+    tenant_ref: Mapped[str] = mapped_column(String(64))                    # Azure: Entra directory (tenant) id
+    client_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    secret_enc: Mapped[str] = mapped_column(Text)
+    account_refs: Mapped[str] = mapped_column(String(400), default="", server_default="")   # Azure: subscription ids, comma separated
+    status: Mapped[str] = mapped_column(String(12), default="pending")     # pending|connected|rejected|error
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)        # reason codes only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ScanSchedule(Base):

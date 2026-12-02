@@ -242,7 +242,8 @@ def test_a_cost_only_scan_does_not_resolve_security_findings_and_the_reverse(Ses
     sec, cost = put(Session, tid, "security"), put(Session, tid, "cost")
     with Session() as db:
         for check, cat in ((SG, "security"), (EBS, "cost")):
-            db.add(m.WatchdogFinding(tenant_id=tid, category=cat, check_id=check, resource="r", region="us-east-1", severity="low"))
+            db.add(m.WatchdogFinding(tenant_id=tid, category=cat, check_id=check, resource="r", region="us-east-1", severity="low",
+                                     provider="fake", account_ref="fake-1"))
         db.commit()
     nothing_found = FakeProvider(security=[], cost=[], cost_ran={EBS})
     with Session() as db:

@@ -161,3 +161,36 @@ def test_migration_gives_existing_aws_companies_the_old_daily_schedule(tmp_path,
     assert [(r[0], r[1], r[2], r[3], bool(r[4]), r[5]) for r in rows] == [(1, "cost", "daily", "03:00", True, None), (1, "security", "daily", "03:00", True, None)]
     assert tz == ["UTC", "UTC"]                                       # company B has no connection and gets no schedule
     command.downgrade(cfg, "0023")
+
+
+def test_migration_0025_fills_the_account_of_existing_findings_and_widens_the_key(tmp_path, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    url = f"sqlite:///{tmp_path}/m25.db"
+    monkeypatch.setenv("DATABASE_URL", url)
+    cfg = Config("alembic.ini")
+    cfg.attributes["configure_logger"] = False
+    command.upgrade(cfg, "0024")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO tenants (id, name, api_key_hash) VALUES (1, 'A', 'ha'), (2, 'B', 'hb')"))
+        c.execute(text("INSERT INTO aws_connections (tenant_id, account_id, role_arn, external_id_enc, status, created_at) "
+                       "VALUES (1, '123456789012', 'arn:aws:iam::123456789012:role/r', 'x', 'connected', CURRENT_TIMESTAMP)"))
+        for t in (1, 2):
+            c.execute(text("INSERT INTO watchdog_findings (tenant_id, category, check_id, resource, region, severity, status, first_seen_at, last_seen_at) "
+                           f"VALUES ({t}, 'security', 'c', 'r', 'us-east-1', 'high', 'new', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+    command.upgrade(cfg, "head")
+    with eng.connect() as c:
+        refs = c.execute(text("SELECT tenant_id, provider, account_ref FROM watchdog_findings ORDER BY tenant_id")).all()
+    assert [tuple(r) for r in refs] == [(1, "aws", "123456789012"), (2, "aws", "")]       # no connection: left empty
+    ins = ("INSERT INTO watchdog_findings (tenant_id, provider, account_ref, category, check_id, resource, region, severity, status, first_seen_at, last_seen_at, currency) "
+           "VALUES (1, :p, :a, 'security', 'c', 'r', 'us-east-1', 'high', 'new', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'USD')")
+    with eng.begin() as c:
+        c.execute(text(ins), {"p": "azure", "a": "sub-1"})                                # another cloud, same resource id: allowed
+        c.execute(text(ins), {"p": "aws", "a": "999999999999"})                           # another account: allowed
+    with pytest.raises(IntegrityError), eng.begin() as c:
+        c.execute(text(ins), {"p": "azure", "a": "sub-1"})                                # the same finding twice: refused
+    command.downgrade(cfg, "0024")                                                         # the old key cannot hold them
+    with eng.connect() as c:
+        left = c.execute(text("SELECT tenant_id, account_ref FROM watchdog_findings ORDER BY id")).all()
+    assert len(left) == 2 and {r[0] for r in left} == {1, 2}                             # azure row and the duplicate are gone
+    command.upgrade(cfg, "head")

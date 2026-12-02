@@ -18,6 +18,7 @@ TARGETS = [
     (m.IdentityIntegration, "config_enc", True),
     (m.TeamsBot, "app_secret_enc", True),
     (m.AwsConnection, "external_id_enc", True),
+    (m.CloudConnection, "secret_enc", True),
     (m.FreeScan, "email_enc", False),          # short-lived; not tied to a company
 ]
 

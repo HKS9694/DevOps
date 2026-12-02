@@ -57,16 +57,15 @@ def run_scheduled_scan(tenant_id: int, kinds: list, schedule_ids: list) -> dict:
     """Job body for a scan the schedule tick queued (importable by RQ workers; arguments are plain JSON)."""
     from app.cloud import scheduler
     from app.db import SessionLocal
-    from app.deps import get_aws_connector, get_email_sender, get_scan_runner
+    from app.deps import get_cloud_providers, get_email_sender
     from app.security_core import notify
     from app.watchdog.service import run_scan
-    aws = get_aws_connector()
-    if aws is None:
+    providers = get_cloud_providers()
+    if not providers:
         return {"skipped": "not configured"}
-    runner = get_scan_runner()
     with SessionLocal() as db:
         status = scheduler.run_due(db, tenant_id, list(kinds), list(schedule_ids),
-                                   lambda d, tid, ks: run_scan(d, tid, aws, runner, actor="schedule", kinds=ks)[0])
+                                   lambda d, tid, ks: run_scan(d, tid, None, None, actor="schedule", kinds=ks, providers=providers)[0])
         notify.deliver_queued(db, get_email_sender())
     return {"status": status}
 
@@ -74,16 +73,16 @@ def run_scheduled_scan(tenant_id: int, kinds: list, schedule_ids: list) -> dict:
 def run_watchdog_scan(tenant_id: int) -> dict:
     """Job body for one tenant's Cloud Watchdog scan (importable by RQ workers)."""
     from app.db import SessionLocal
-    from app.deps import get_aws_connector, get_scan_runner
+    from app.deps import get_cloud_providers
     from app.watchdog.service import ScanRefused, run_scan
-    aws = get_aws_connector()
-    if aws is None:
+    providers = get_cloud_providers()
+    if not providers:
         return {"skipped": "not configured"}
     from app.deps import get_email_sender
     from app.security_core import notify
     with SessionLocal() as db:
         try:
-            scan, new = run_scan(db, tenant_id, aws, get_scan_runner(), actor="system")
+            scan, new = run_scan(db, tenant_id, None, None, actor="system", providers=providers)
         except ScanRefused as e:
             return {"skipped": e.reason}
         notify.deliver_queued(db, get_email_sender())
