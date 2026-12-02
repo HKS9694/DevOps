@@ -258,7 +258,7 @@ def known_settings() -> str:
 def test_every_setting_the_guides_name_exists_in_the_code_or_the_env_example():
     haystack = known_settings()
     standard = {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_USER",
-                "CHANGE_ME", "APP_HOST", "BOTS_HOST", "WEB_PORT", "WEB_BIND", "REGISTRY", "TAG", "PUSH", "PROWLER_VERSION", "BACKEND_IMAGE", "REDIS_URL"}
+                "CHANGE_ME", "COMPOSE_FILE", "APP_HOST", "BOTS_HOST", "WEB_PORT", "WEB_BIND", "REGISTRY", "TAG", "PUSH", "PROWLER_VERSION", "BACKEND_IMAGE", "REDIS_URL"}
     for md in [DEPLOY / "README.md", DEPLOY / "CONFIG.md", DEPLOY / "docker-compose" / "README.md", K8S / "README.md",
                DEPLOY / "aws" / "README.md", DEPLOY / "other-platforms" / "README.md"]:
         for name in setting_names_in(md) - standard:
@@ -383,3 +383,64 @@ def test_preflight_rejects_the_untouched_env_example_and_level_one_ignores_dashb
 def test_the_settings_file_the_guides_tell_people_to_create_is_ignored_by_git():
     r = subprocess.run(["git", "check-ignore", "-q", "deploy/docker-compose/.env"], cwd=ROOT)
     assert r.returncode == 0, "deploy/docker-compose/.env must be git-ignored: it holds secrets"
+
+
+def test_the_compose_guide_names_the_snap_cause_the_check_script_and_the_first_run_errors():
+    text = (DEPLOY / "docker-compose" / "README.md").read_text()
+    assert "snap" in text and "/var/lib/snapd/void" in text and "check-docker.sh" in text
+    assert "v2.20" in text
+    for error in ("no configuration file provided: not found", "required variable", "Cannot connect to the Docker daemon"):
+        assert error in text, error
+    assert "COMPOSE_FILE" in text and "WSL" in text
+    assert "old Compose" not in text and "too old to know" not in text       # the real cause was snap, not an old plugin
+    assert "docker compose up -d --build" in text
+
+
+def fake_docker(tmp_path, name, compose_version="2.29.1", daemon_ok=True, folder="bin"):
+    """A stand-in `docker` on a temporary PATH. `folder` decides the path the script resolves (a /snap/ path means snap)."""
+    d = tmp_path / folder
+    d.mkdir(parents=True, exist_ok=True)
+    exe = d / "docker"
+    exe.write_text(f"""#!/usr/bin/env bash
+if [ "$1" = "compose" ] && [ "$2" = "version" ]; then echo "{compose_version}"; exit 0; fi
+if [ "$1" = "info" ]; then exit {0 if daemon_ok else 1}; fi
+exit 0
+""")
+    exe.chmod(0o755)
+    return d
+
+
+def run_check(path_dir, **env):
+    full = {**os.environ, "PATH": f"{path_dir}:/usr/bin:/bin", **env}
+    full.pop("COMPOSE_FILE", None) if "COMPOSE_FILE" not in env else None
+    return subprocess.run(["bash", str(DEPLOY / "scripts" / "check-docker.sh")], capture_output=True, text=True, env=full)
+
+
+def test_check_docker_passes_a_healthy_setup(tmp_path):
+    r = run_check(fake_docker(tmp_path, "ok"))
+    assert r.returncode == 0 and "OK" in r.stdout, r.stdout
+
+
+def test_check_docker_flags_snap_docker_as_the_cause_of_the_missing_compose_file(tmp_path):
+    r = run_check(fake_docker(tmp_path, "snap", folder="snap/bin"))
+    assert r.returncode == 1 and "installed from snap" in r.stdout and "/var/lib/snapd/void" in r.stdout and "snap remove docker" in r.stdout
+
+
+@pytest.mark.parametrize("kwargs,fragment", [
+    ({"compose_version": "2.5.0"}, "older than"),
+    ({"compose_version": "1.29.2"}, "older than"),
+    ({"compose_version": ""}, "'docker compose' does not work"),
+    ({"daemon_ok": False}, "Docker daemon"),
+])
+def test_check_docker_names_each_other_problem(tmp_path, kwargs, fragment):
+    r = run_check(fake_docker(tmp_path, "x", **kwargs))
+    assert r.returncode == 1 and fragment in r.stdout, r.stdout
+
+
+def test_check_docker_flags_a_stray_compose_file_variable_and_a_missing_docker(tmp_path):
+    r = run_check(fake_docker(tmp_path, "x"), COMPOSE_FILE="/nowhere/compose.yaml")
+    assert r.returncode == 1 and "COMPOSE_FILE is set" in r.stdout
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    r = subprocess.run([shutil.which("bash"), str(DEPLOY / "scripts" / "check-docker.sh")], capture_output=True, text=True, env={"PATH": str(empty)})
+    assert r.returncode == 1 and "not installed" in r.stdout

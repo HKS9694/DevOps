@@ -80,7 +80,7 @@ Generate the random values with `scripts/gen-secrets.sh` and check a settings fi
 ## First run, on any platform (do these in order)
 1. **Build the images** (`scripts/build-images.sh`) and push them to a registry your platform can pull from. Or let the compose guide build them on the server.
 2. **Create the database** (PostgreSQL 16, TLS on if it is not on a private network) and a user that owns it.
-3. **Create the settings** (`scripts/gen-secrets.sh` prints values; put them in your secret store). Run `scripts/preflight.sh` on the file if you use one.
+3. **Create the settings** (`scripts/gen-secrets.sh` prints values; put them in your secret store). Run `scripts/preflight.sh` on the file if you use one. On one server, run `scripts/check-docker.sh` first: it catches Docker installed from snap (which cannot read `/opt` and `/root`), an old Compose and a stopped daemon. If the first start fails, the Docker Compose guide has an "If something goes wrong" table.
 4. **Run `migrate`** once (`alembic upgrade head`). It must finish with exit code 0.
 5. **Start the api**, then **web**. Check `/healthz` and `/readyz` on the api and `/login` on the dashboard.
 6. **Put HTTPS and your domain in front of the dashboard** and set `APP_URL` to that address. In your identity provider add the redirect URL `https://<APP_URL host>/auth/callback`.

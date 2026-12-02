@@ -8,7 +8,9 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
 > where this was written. Try it on a throwaway server first.
 
 ## What you need
-- A Linux server with **Docker Engine 24+ and the Compose plugin** (`docker compose version` works), 2 vCPU and 4 GB RAM or more (the Prowler worker is the heaviest part), and 20 GB disk.
+- A Linux server (or Windows with WSL) with **Docker Engine 24+ and Docker Compose v2.20 or newer**, 2 vCPU and 4 GB RAM or more (the Prowler worker is the heaviest part), and 20 GB disk.
+  **Do not use Docker installed from snap.** Snap confines it: it cannot read files under `/opt`, `/srv` or `/root`, so Compose cannot find `compose.yaml` (the error even names `/var/lib/snapd/void`). Install Docker Engine from Docker's own repository, or on Windows use Docker Desktop with **WSL integration** switched on.
+  Run `../scripts/check-docker.sh` first: it checks all of this and tells you what to fix. (The v2.20 floor is a safe recommendation, not a measured minimum.)
 - A **domain name** pointing at the server (for HTTPS). Not needed to just look around on `localhost`.
 - An **OpenID Connect identity provider** for signing in (Keycloak: [`docs/keycloak.md`](../../docs/keycloak.md)). Without one the dashboard cannot sign anyone in.
 - Ports **80 and 443** open to the internet if you use the built-in HTTPS (Caddy). Nothing else should be open: the api, the database and Redis stay private.
@@ -34,6 +36,7 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    docker compose up -d --build
    docker compose ps          # postgres, redis, api, web, worker, scheduler should be "running"; migrate "exited (0)"
    ```
+   Run these from this folder.
    `migrate` runs `alembic upgrade head` first and the api only starts after it finishes with exit code 0. If the api does not start, read `docker compose logs migrate`.
 5. **Check it is alive**
    ```
@@ -59,6 +62,15 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
 9. **Chat bots (optional).** Set `SLACK_SIGNING_SECRET`, then `docker compose --profile slack up -d` (and/or `--profile teams`). Continue with [`docs/slack-setup.md`](../../docs/slack-setup.md) or [`docs/teams-setup.md`](../../docs/teams-setup.md); the request URLs are `https://<BOTS_HOST>/slack/events` and `https://<BOTS_HOST>/teams/<bot_key>/messages`.
 10. **Daily jobs.** Install the lines you need from [`cron.example`](cron.example) (`crontab -e`). Scheduled scans are already started every 5 minutes by the `scheduler` service.
 11. **Backups.** Daily: `docker compose exec -T postgres pg_dump -U helpdesk helpdesk | gzip > /backups/helpdesk-$(date +%F).sql.gz`, copied off the server. Keep `ENCRYPTION_KEY` in your password vault. Test a restore once.
+
+## If something goes wrong
+| You see | Cause and fix |
+|---|---|
+| `no configuration file provided: not found`, or an error naming `/var/lib/snapd/void/...` | **Docker is installed from snap** and cannot see this folder (it only sees your home directory). Check with `../scripts/check-docker.sh` or `readlink -f $(which docker)`: a path under `/snap/` confirms it. Fix: `sudo snap remove docker` (this also removes the containers, images and volumes snap's Docker held), then install Docker Engine from Docker's repository, or use Docker Desktop with WSL integration. Other causes: you are not in this folder (`cd deploy/docker-compose`), or `COMPOSE_FILE` is set (`unset COMPOSE_FILE`) |
+| `required variable ... is missing a value` | There is no `.env` yet, or a required line is empty: `cp env.example .env`, fill it with `../scripts/gen-secrets.sh`, then `../scripts/preflight.sh .env` names what is wrong (never the values) |
+| `Cannot connect to the Docker daemon` | Docker is not running. WSL: switch on Docker Desktop's WSL integration for your distribution, or `sudo service docker start`. Linux: `sudo systemctl start docker` |
+| `migrate` exits with a number other than 0 | Read `docker compose logs migrate`. The usual causes are a wrong database password or an old volume from a previous password: `docker compose down -v` (deletes the database) and start again on a new installation |
+| The `api` never starts | It waits for `migrate` to finish with exit code 0 and for Redis: `docker compose ps -a` shows which one is stuck |
 
 ## Day to day
 | Task | Command |
