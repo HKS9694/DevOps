@@ -36,6 +36,7 @@ class OidcConfig:
     jwks_url: str
     roles_claim: str = "realm_access.roles"
     staff_role: str = "it-staff"
+    owner_role: str = "platform-owner"
 
     @staticmethod
     def from_env() -> "OidcConfig | None":
@@ -45,7 +46,8 @@ class OidcConfig:
         jwks = os.environ.get("OIDC_JWKS_URL") or issuer.rstrip("/") + "/protocol/openid-connect/certs"
         return OidcConfig(issuer, audience, jwks,
                           os.environ.get("OIDC_ROLES_CLAIM", "realm_access.roles"),
-                          os.environ.get("OIDC_STAFF_ROLE", "it-staff"))
+                          os.environ.get("OIDC_STAFF_ROLE", "it-staff"),
+                          os.environ.get("OIDC_OWNER_ROLE", "platform-owner"))
 
 
 @dataclass(frozen=True)
@@ -136,3 +138,7 @@ class Verifier:
 
     def is_staff(self, claims: Claims) -> bool:
         return self.config.staff_role in claims.roles
+
+    def is_owner(self, claims: Claims) -> bool:
+        """Has the platform-owner role. Not enough on its own: the email must also be in OWNER_EMAILS (see auth.py)."""
+        return bool(self.config.owner_role) and self.config.owner_role in claims.roles

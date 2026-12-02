@@ -44,6 +44,7 @@ from app.shadow_ai.api import router as shadow_router
 from app.staff_api import router as staff_router
 from app.teams_api import admin_router as teams_admin_router
 from app.teams_api import router as teams_router
+from app.tenant_status import REFUSAL, is_active
 from app.watchdog_api import admin_router as watchdog_admin_router
 from app.watchdog_api import router as watchdog_router
 
@@ -127,6 +128,8 @@ def current_tenant(x_api_key: str = Header(), db: Session = Depends(get_db)) -> 
     t = db.scalar(select(m.Tenant).where(m.Tenant.api_key_hash == hash_key(x_api_key)))
     if not t:
         raise HTTPException(401, "invalid api key")
+    if not is_active(t):
+        raise HTTPException(403, REFUSAL)
     return t
 
 
@@ -208,6 +211,8 @@ def me(authn: Authn = Depends(get_authn), db: Session = Depends(get_db)):
         t = db.get(m.Tenant, u.tenant_id)
         return {"kind": "user", "email": u.email, "name": u.name, "is_admin": u.is_admin,
                 "tenant": {"id": t.id, "name": t.name}}
+    if authn.kind == "owner":
+        return {"kind": "owner", "email": authn.staff_email, "name": authn.name}
     rows = db.execute(select(m.Tenant.id, m.Tenant.name).join(
         m.StaffAssignment, m.StaffAssignment.tenant_id == m.Tenant.id).where(
         m.StaffAssignment.email == authn.staff_email).order_by(m.Tenant.name)).all()

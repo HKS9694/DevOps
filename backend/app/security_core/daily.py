@@ -9,11 +9,12 @@ from app.emailer import EmailSender
 from app.security_core import notify, scoring
 from app.security_core.plans import enabled_modules
 from app.shadow_ai import findings as shadow
+from app.tenant_status import active_clause
 
 
 def run_daily(db: Session, sender: EmailSender | None) -> dict:
     out = {"tenants": 0, "scored": 0, "digests": 0, "failed": 0}
-    for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+    for tid in db.scalars(select(m.Tenant.id).where(active_clause()).order_by(m.Tenant.id)).all():
         t = db.get(m.Tenant, tid)
         if not enabled_modules(t):
             continue

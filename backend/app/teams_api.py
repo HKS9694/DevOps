@@ -20,6 +20,7 @@ from app.deps import get_ai, get_db, get_provider_factory, require_admin_token, 
 from app.integrations import ProviderFactory
 from app.services import audit
 from app.teams_urls import clean_service_url
+from app.tenant_status import REFUSAL, active_clause, is_active
 
 _GUID = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 _CONV = re.compile(r"^[A-Za-z0-9:._@\-+=]{1,256}$")
@@ -96,6 +97,8 @@ def _bot(db: Session, bot_key: str) -> m.TeamsBot:
     bot = db.scalar(select(m.TeamsBot).where(m.TeamsBot.bot_key == bot_key))
     if not bot:
         raise HTTPException(404, "bot not registered")
+    if not is_active(db.get(m.Tenant, bot.tenant_id)):
+        raise HTTPException(403, REFUSAL)
     return bot
 
 
@@ -195,7 +198,8 @@ def teams_notifications(limit: int = 50, db: Session = Depends(get_db)):
         .join(m.TeamsBot, m.TeamsBot.tenant_id == m.Notification.tenant_id)
         .join(m.User, m.User.id == m.Notification.user_id)
         .join(m.Ticket, m.Ticket.id == m.Notification.ticket_id)
-        .where(m.Notification.status == "pending")
+        .join(m.Tenant, m.Tenant.id == m.Notification.tenant_id)
+        .where(m.Notification.status == "pending", active_clause())
         .order_by(m.Notification.id).limit(limit)).all()
     return notification_items(db, rows, "bot_key")
 

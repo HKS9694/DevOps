@@ -7,6 +7,7 @@ from app import models as m
 from app.agents import service as S
 from app.deps import get_db
 from app.security_core.plans import module_enabled
+from app.tenant_status import REFUSAL, is_active
 
 router = APIRouter(prefix="/agent/v1")
 
@@ -15,6 +16,8 @@ def current_agent(x_agent_token: str = Header(default=""), db: Session = Depends
     agent = S.agent_by_token(db, x_agent_token)
     if agent is None:
         raise HTTPException(401, "invalid agent token")
+    if not is_active(db.get(m.Tenant, agent.tenant_id)):
+        raise HTTPException(403, REFUSAL)
     if not module_enabled(db.get(m.Tenant, agent.tenant_id), "agent_firewall"):
         raise HTTPException(403, "the AI Agent Firewall is not included in this company's plan")
     return agent

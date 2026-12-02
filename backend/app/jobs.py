@@ -16,6 +16,7 @@ from app.deps import (
 from app.leaks import scan_all
 from app.security_core import notify as security_notify
 from app.shadow_ai import findings as shadow_findings
+from app.tenant_status import active_clause
 from app.watchdog.service import scan_all as watchdog_scan_all
 
 
@@ -60,7 +61,7 @@ def main(argv: list[str]) -> int:
         from app.security_core.plans import module_enabled
         with SessionLocal() as db:
             out = {}
-            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+            for tid in db.scalars(select(m.Tenant.id).where(active_clause()).order_by(m.Tenant.id)).all():
                 if not module_enabled(db.get(m.Tenant, tid), "keys"):
                     continue
                 try:
@@ -85,7 +86,7 @@ def main(argv: list[str]) -> int:
             return 1
         with SessionLocal() as db:
             out = {}
-            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+            for tid in db.scalars(select(m.Tenant.id).where(active_clause()).order_by(m.Tenant.id)).all():
                 if not module_enabled(db.get(m.Tenant, tid), "backups"):
                     continue
                 try:
@@ -109,7 +110,7 @@ def main(argv: list[str]) -> int:
         from app.security_core import adapters
         with SessionLocal() as db:
             out = {}
-            for tid in db.scalars(select(m.Tenant.id).order_by(m.Tenant.id)).all():
+            for tid in db.scalars(select(m.Tenant.id).where(active_clause()).order_by(m.Tenant.id)).all():
                 try:
                     out[tid] = adapters.backfill(db, tid)
                     db.commit()

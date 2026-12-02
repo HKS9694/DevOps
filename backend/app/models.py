@@ -27,6 +27,12 @@ class Tenant(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     api_key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # active | suspended. A suspended company cannot sign in, use the API, bots, extension or agents, and its scheduled jobs are skipped.
+    # Only the platform owner changes it (owner console), always with a reason, and every change is audited.
+    status: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now, nullable=True)   # existing rows: the migration date
     # Tenant consent to send (redacted) ticket text to an LLM provider. Off unless set by us.
     ai_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Leaked-password module: switched on by us only (the "paying customer" gate).

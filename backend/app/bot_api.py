@@ -17,6 +17,7 @@ from app.ai import TicketAI
 from app.deps import get_ai, get_db, get_provider_factory, require_bot_token
 from app.integrations import ProviderFactory
 from app.services import ServiceError, audit
+from app.tenant_status import REFUSAL, active_clause, is_active
 
 router = APIRouter(prefix="/bot", dependencies=[Depends(require_bot_token)])
 
@@ -46,10 +47,14 @@ def _workspace(db: Session, team_id: str) -> m.SlackWorkspace:
     ws = db.scalar(select(m.SlackWorkspace).where(m.SlackWorkspace.team_id == team_id))
     if not ws:
         raise HTTPException(404, "workspace not registered")
+    if not is_active(db.get(m.Tenant, ws.tenant_id)):
+        raise HTTPException(403, REFUSAL)
     return ws
 
 
 def resolve_tenant_user(db: Session, tenant_id: int, email: str, chat_user_id: str) -> m.User:
+    if not is_active(db.get(m.Tenant, tenant_id)):
+        raise HTTPException(403, REFUSAL)
     """The user a chat identity maps to inside one tenant. Unknown users are refused and audited
     (with the chat user id only, never message text)."""
     user = db.scalar(select(m.User).where(m.User.tenant_id == tenant_id,
@@ -147,7 +152,8 @@ def pending_notifications(limit: int = 50, db: Session = Depends(get_db)):
         .join(m.SlackWorkspace, m.SlackWorkspace.tenant_id == m.Notification.tenant_id)
         .join(m.User, m.User.id == m.Notification.user_id)
         .join(m.Ticket, m.Ticket.id == m.Notification.ticket_id)
-        .where(m.Notification.status == "pending")
+        .join(m.Tenant, m.Tenant.id == m.Notification.tenant_id)
+        .where(m.Notification.status == "pending", active_clause())
         .order_by(m.Notification.id).limit(limit)).all()
     return notification_items(db, rows, "team_id")
 

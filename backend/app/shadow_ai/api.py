@@ -11,6 +11,7 @@ from app.deps import get_db
 from app.security_core.plans import module_enabled
 from app.shadow_ai import findings
 from app.shadow_ai import service as S
+from app.tenant_status import REFUSAL, is_active
 
 ext_router = APIRouter(prefix="/extension")
 router = APIRouter(prefix="/security/shadow-ai")
@@ -27,6 +28,8 @@ def current_token(x_extension_token: str = Header(default=""), db: Session = Dep
     row = S.token_by_secret(db, x_extension_token)
     if row is None:
         raise HTTPException(401, "invalid extension token")
+    if not is_active(db.get(m.Tenant, row.tenant_id)):
+        raise HTTPException(403, REFUSAL)
     return row
 
 
