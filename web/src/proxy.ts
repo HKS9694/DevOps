@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, securityHeaders } from "@/lib/csp";
 import { unseal } from "@/lib/seal";
+import { consoleSlug, routeFor } from "@/lib/owner";
 
 /**
  * Runs before every page request: sets a per-request CSP nonce and security headers, and does an
@@ -33,15 +34,31 @@ export async function proxy(req: NextRequest) {
   const cookieName = https ? "__Host-it_session" : "it_session";
   const signedIn = secret.length >= 32 && (await unseal(req.cookies.get(cookieName)?.value, secret, "session")) !== null;
 
-  if (!isPublic && !signedIn) {
+  const route = routeFor(pathname, consoleSlug(process.env.OWNER_CONSOLE_PATH));
+  const withNonce = () => {
+    const h = new Headers(req.headers);
+    h.set("x-nonce", nonce);
+    h.set("Content-Security-Policy", csp);
+    return h;
+  };
+
+  if (route.kind === "hidden" && signedIn) {
+    // The internal path is never reachable directly: answer like any page that does not exist (anonymous visitors get the usual sign-in redirect every unknown path gets).
+    response = NextResponse.rewrite(new URL("/page-that-does-not-exist", req.url), { request: { headers: withNonce() } });
+  } else if (route.kind === "console") {
+    if (!signedIn) {
+      response = NextResponse.redirect(new URL(`/auth/login?returnTo=${encodeURIComponent(pathname + search)}`, appUrl), 303);
+    } else {
+      response = NextResponse.rewrite(new URL(route.rewriteTo + search, req.url), { request: { headers: withNonce() } });
+    }
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "no-store");
+  } else if (!isPublic && !signedIn) {
     const to = new URL(`/login?returnTo=${encodeURIComponent(pathname + search)}`, appUrl);
     response = NextResponse.redirect(to, 303);
     response.cookies.set(cookieName, "", { path: "/", maxAge: 0 });
   } else {
-    const requestHeaders = new Headers(req.headers);
-    requestHeaders.set("x-nonce", nonce);
-    requestHeaders.set("Content-Security-Policy", csp);
-    response = NextResponse.next({ request: { headers: requestHeaders } });
+    response = NextResponse.next({ request: { headers: withNonce() } });
   }
   response.headers.set("Content-Security-Policy", csp);
   for (const [k, v] of Object.entries(securityHeaders(https))) response.headers.set(k, v);

@@ -30,6 +30,9 @@ spec:
             - name: OIDC_CLIENT_ID
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: OIDC_CLIENT_ID}
+            - name: OWNER_CONSOLE_PATH
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OWNER_CONSOLE_PATH}
             - name: SITE_CONTACT_EMAIL
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: SITE_CONTACT_EMAIL}

@@ -52,7 +52,7 @@ cd web && npm ci && npm run lint && npm test && npm run build
 npm run e2e    # Playwright against a real OIDC provider + the real backend (needs Chromium)
 ```
 How sign-in, sessions and permissions work, what the tests cover and what they do not: `docs/web.md`.
-Keycloak setup: `docs/keycloak.md`. Staff are granted customers with `PUT /admin/staff/{email}/tenants`.
+Keycloak setup: `docs/keycloak.md`. Platform owner console (hidden page, onboarding and suspending companies without seeing their data): `docs/owner-console.md`. Staff are granted customers with `PUT /admin/staff/{email}/tenants`.
 
 ## Teams bot (Phase 6)
 Shared bot behaviour lives in `bots/core`; `bots/slack` and `bots/teams` are thin adapters.

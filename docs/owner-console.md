@@ -1,8 +1,20 @@
 # Owner console (platform owner)
 
 You operate the platform; companies are your customers. The owner console API lets you onboard companies and manage both products
-for them **without seeing their data**. This page covers the backend that exists today. The hidden web page on top of it is the next step
-and is not built yet; until then, `deploy/scripts/onboard-company.sh` and the `/admin/*` calls with `ADMIN_TOKEN` still work.
+for them **without seeing their data**. It has a backend API and a hidden page on the website. `deploy/scripts/onboard-company.sh` and the
+`/admin/*` calls with `ADMIN_TOKEN` still work as the command-line fallback.
+
+## The hidden page
+Set `OWNER_CONSOLE_PATH` on the dashboard (16-64 lowercase letters and digits; `deploy/scripts/gen-secrets.sh` prints one) and open
+`https://<your site>/<that value>`. Unset or too weak: the console is off.
+- It is in no link, no `sitemap.xml`, no `robots.txt` (listing it there would reveal it), and the pages send `noindex`.
+- The internal route (`/owner-console`) cannot be opened directly; a wrong path is an ordinary page that does not exist.
+- Right path, signed out: straight to the identity provider. Signed in as anyone but the owner (employee, company admin, IT staff): a plain 404, the
+  same page as any missing page, so nothing confirms it exists.
+- Pages: Overview, Companies (search, status and plan filters), Company (health, plan, pilot switches, suspend with a reason and the typed company name,
+  resume), Onboard a company (then a checklist of what the administrator does next), Enquiries (with "create company from this"), Audit.
+- Changes ask you to sign in again when your last sign-in is older than `OWNER_REAUTH_SECONDS`.
+- Keep the path private like a password. A secret path is a convenience, not the protection: the role, the email allowlist and the fresh sign-in are.
 
 ## Who is the owner
 Both must be true, or the call is refused (403, no fallback to a normal user):
@@ -39,4 +51,4 @@ Hard rule 4 says every query filters by `tenant_id`. The owner console reads acr
 explicit whitelist above, no secrets, fresh sign-in for changes, audit on every change, and tests for each.
 
 ## Not done yet
-The hidden website console (Phase 2), the company's own Users and Connections pages (Phase 3), and consent-based support access (Phase 4, only if wanted).
+The company's own Users and Connections pages (Phase 3), and consent-based support access (Phase 4, only if wanted).

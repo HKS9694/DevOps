@@ -23,6 +23,8 @@ x-backend-env: &backend-env
   OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
   OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
   OIDC_STAFF_ROLE: ${OIDC_STAFF_ROLE:-it-staff}
+  OIDC_OWNER_ROLE: ${OIDC_OWNER_ROLE:-platform-owner}
+  OWNER_EMAILS: ${OWNER_EMAILS:-}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   PUBLIC_WEB_URL: ${APP_URL:?set APP_URL in .env}
   SMTP_HOST: ${SMTP_HOST:-}
@@ -142,6 +144,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_INSECURE_HTTP: ${OIDC_INSECURE_HTTP:-false}
       SITE_CONTACT_EMAIL: ${SITE_CONTACT_EMAIL:-}
+      OWNER_CONSOLE_PATH: ${OWNER_CONSOLE_PATH:-}
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     depends_on:

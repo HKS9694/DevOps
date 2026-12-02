@@ -19,6 +19,8 @@ data:
   OIDC_ISSUER: "https://CHANGE_ME-login.example.com/realms/helpdesk"
   OIDC_CLIENT_ID: "it-web"
   OIDC_AUDIENCE: "it-api"
+  OWNER_CONSOLE_PATH: ""                     # the secret path of the owner console (lowercase letters and digits, 16-64); empty = console off
+  OWNER_EMAILS: ""                           # your own email(s), comma separated; with the platform-owner role they make you the owner
   OIDC_JWKS_URL: ""                          # empty = <issuer>/protocol/openid-connect/certs (Keycloak)
   # --- Optional features (empty = off)
   SMTP_HOST: ""

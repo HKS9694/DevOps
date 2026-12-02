@@ -310,7 +310,7 @@ def generated():
 
 def test_gen_secrets_prints_fresh_distinct_values_the_application_accepts():
     a, b = generated(), generated()
-    assert set(a) == {"ADMIN_TOKEN", "ENCRYPTION_KEY", "BOT_SERVICE_TOKEN", "AUTH_SECRET", "FREE_SCAN_PEPPER", "POSTGRES_PASSWORD"}
+    assert set(a) == {"ADMIN_TOKEN", "ENCRYPTION_KEY", "BOT_SERVICE_TOKEN", "AUTH_SECRET", "FREE_SCAN_PEPPER", "OWNER_CONSOLE_PATH", "POSTGRES_PASSWORD"}
     assert len(set(a.values())) == len(a) and not (set(a.values()) & set(b.values()))        # distinct, and different every run
     assert all(len(a[k]) >= 32 for k in a if k != "POSTGRES_PASSWORD") and re.fullmatch(r"[0-9a-f]{40}", a["POSTGRES_PASSWORD"])
     from cryptography.fernet import Fernet

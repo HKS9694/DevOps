@@ -78,6 +78,9 @@ spec:
             - name: OIDC_AUDIENCE
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: OIDC_AUDIENCE}
+            - name: OWNER_EMAILS
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OWNER_EMAILS}
             - name: OIDC_JWKS_URL
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: OIDC_JWKS_URL}
