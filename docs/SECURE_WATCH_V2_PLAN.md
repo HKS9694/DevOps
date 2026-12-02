@@ -1,6 +1,6 @@
 # EsySecure Watch v2: Cloud Watchdog on AWS, Azure and GCP, plus later infra (plan, not built)
 
-Status: **Phase 1 (provider boundary and schedules) and Phase 2 (Azure security + cost) built; Phases 3 to 6 not started.** Each phase
+Status: **Phase 1 (provider boundary and schedules) and Phase 2 (Azure security + cost) built. Phase 3 (GCP) is deferred by the owner, not cancelled; Phases 4 to 6 are not started.** Each phase
 gets its own short plan (files, tables, tests) and approval before code; the owner says "go" for each. Phase 1 details are in
 `docs/cloud-watchdog.md` (Scan schedules), Phase 2 in `docs/connect-azure.md`. Real-account checks (Prowler ids, schedules against live AWS) are still not done.
 
@@ -87,7 +87,7 @@ Caveats to state in docs and UI:
 ## 5. Phases (each needs its own plan + approval)
 1. Foundation: interface, normalized model, migration, AWS (security + cost) behind it, **schedules**.
 2. Azure: security + cost.
-3. GCP: security + cost (with BigQuery export guide).
+3. GCP: security + cost (with BigQuery export guide). **Deferred by the owner (decided later, not cancelled).** The design above stays for when it is picked up; the provider boundary from Phases 1 and 2 already fits a third cloud.
 4. Microsoft 365 / Entra and Google Workspace posture checks (read-only; no cost checks).
 5. Kubernetes (read-only RBAC; no cost checks at first).
 6. On-prem agent (biggest, own design: install, update, outbound-only connection, no inbound ports).
