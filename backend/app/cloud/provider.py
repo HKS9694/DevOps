@@ -27,8 +27,9 @@ PROVIDER_LABEL = {"aws": "AWS", "azure": "Azure", "gcp": "Google Cloud", "fake":
 class CloudProvider(Protocol):
     name: str
 
-    def account_ref(self, conn: object) -> str:
-        """The account / subscription / project this connection scans. Part of every finding's identity."""
+    def account_refs(self, conn: object) -> list[str]:
+        """The accounts / subscriptions / projects this connection scans. Part of every finding's identity.
+        With one, every finding belongs to it; with several, each finding must name its own (RawFinding.account_ref)."""
 
     def verify(self, db: Session, conn: object, actor: str) -> object | None:
         """Checks the access is still acceptable (read-only); updates and audits the connection status.
@@ -48,8 +49,8 @@ class AwsProvider:
     def __init__(self, aws: AwsConnector, runner: ScanRunner):
         self._aws, self._runner = aws, runner
 
-    def account_ref(self, conn: m.AwsConnection) -> str:
-        return conn.account_id
+    def account_refs(self, conn: m.AwsConnection) -> list[str]:
+        return [conn.account_id]
 
     def verify(self, db: Session, conn: m.AwsConnection, actor: str) -> AwsSession | None:
         from app.watchdog.service import (
@@ -85,8 +86,8 @@ class FakeProvider:
         self.security, self.cost, self.cost_ran, self.ok, self.fail = security or [], cost or [], cost_ran or set(), ok, fail or {}
         self.calls: list[str] = []
 
-    def account_ref(self, conn):
-        return "fake-1"
+    def account_refs(self, conn):
+        return ["fake-1"]
 
     def verify(self, db, conn, actor):
         self.calls.append("verify")
@@ -109,6 +110,13 @@ class FakeProvider:
         return list(self.cost), set(self.cost_ran)
 
 
-def build_registry(aws: AwsConnector | None, runner: ScanRunner | None) -> dict[str, CloudProvider]:
-    """The providers this deployment can scan. AWS needs our AWS identity (WATCHDOG_AWS_ACCOUNT_ID); more are added per cloud."""
-    return {"aws": AwsProvider(aws, runner)} if aws is not None else {}  # type: ignore[arg-type]
+def build_registry(aws: AwsConnector | None, runner: ScanRunner | None, azure_factory=None) -> dict[str, CloudProvider]:
+    """The providers this deployment can scan. AWS needs our AWS identity (WATCHDOG_AWS_ACCOUNT_ID). Azure needs only the
+    scan runner, because the customer's own app registration is what we sign in with."""
+    reg: dict[str, CloudProvider] = {}
+    if aws is not None:
+        reg["aws"] = AwsProvider(aws, runner)  # type: ignore[arg-type]
+    if azure_factory is not None and runner is not None and hasattr(runner, "run_azure"):
+        from app.cloud.azure_provider import AzureProvider
+        reg["azure"] = AzureProvider(azure_factory, runner)
+    return reg

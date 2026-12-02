@@ -52,6 +52,28 @@ class ScanTarget:
         return f"ScanTarget(role_arn={self.role_arn!r})"
 
 
+_GUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_DOMAIN = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$")
+CHECK_RE = re.compile(r"^[a-z0-9_]{1,120}$")
+
+
+@dataclass(frozen=True)
+class AzureTarget:
+    """Which customer app registration to scan with. The client secret is shown nowhere: not in the repr, not in a log."""
+    directory_id: str
+    client_id: str
+    client_secret: str
+    subscription_ids: tuple[str, ...]
+
+    def __repr__(self) -> str:
+        return f"AzureTarget(directory_id={self.directory_id!r}, subscriptions={len(self.subscription_ids)})"
+
+    def valid(self) -> bool:
+        return bool((_GUID.match(self.directory_id) or _DOMAIN.match(self.directory_id)) and _GUID.match(self.client_id)
+                    and 1 <= len(self.client_secret) <= 400 and 1 <= len(self.subscription_ids) <= 5
+                    and all(_GUID.match(s) for s in self.subscription_ids))
+
+
 class ScanRunner(Protocol):
     def run(self, env: dict[str, str], regions: list[str], checks: list[str],
             target: ScanTarget | None = None) -> list[RawFinding]: ...
@@ -92,9 +114,11 @@ def parse_prowler(text: str) -> list[RawFinding]:
         cloud = r.get("cloud")
         cloud = cloud if isinstance(cloud, dict) else {}
         region = _clip(res.get("region") or cloud.get("region") or r.get("Region") or r.get("region"), 30)
+        account = cloud.get("account") if isinstance(cloud.get("account"), dict) else {}
+        ref = _clip(account.get("uid") or r.get("AccountId") or r.get("SubscriptionId"), 64).lower()
         if not check or status not in ("FAIL", "PASS") or sev is None or not resource:
             continue
-        out.append(RawFinding(check, resource, region, sev, status == "FAIL"))
+        out.append(RawFinding(check, resource, region, sev, status == "FAIL", account_ref=ref))
     return out
 
 
@@ -131,6 +155,42 @@ class ProwlerRunner:
                 return parse_prowler(f.read())
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    def run_azure(self, target: AzureTarget, checks: list[str]) -> list[RawFinding]:
+        """Prowler for Azure in a local subprocess: scrubbed environment (only the app's sign-in values), throwaway directory,
+        time limit. Its output is parsed down to what we keep and deleted."""
+        if not target.valid() or not all(CHECK_RE.match(c) for c in checks) or not checks:
+            raise ScanError("runner_failed")
+        exe = shutil.which(self._bin)
+        if exe is None:
+            raise ScanError("runner_unavailable")
+        work = tempfile.mkdtemp(prefix="watchdog-az-")
+        try:
+            clean = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": work, "LANG": "C.UTF-8", **_azure_env(target)}
+            try:
+                subprocess.run(azure_command(exe, target, checks, work), env=clean, cwd=work, capture_output=True, timeout=self._timeout, check=False)
+            except subprocess.TimeoutExpired:
+                raise ScanError("timeout") from None
+            except OSError:
+                raise ScanError("runner_unavailable") from None
+            path = next((os.path.join(work, f) for f in sorted(os.listdir(work)) if f.endswith(".json")), None)
+            if path is None:
+                raise ScanError("runner_failed")
+            if os.path.getsize(path) > MAX_OUTPUT_BYTES:
+                raise ScanError("invalid_output")
+            with open(path, encoding="utf-8") as f:
+                return parse_prowler(f.read())
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _azure_env(t: AzureTarget) -> dict[str, str]:
+    return {"AZURE_TENANT_ID": t.directory_id, "AZURE_CLIENT_ID": t.client_id, "AZURE_CLIENT_SECRET": t.client_secret}
+
+
+def azure_command(exe: str, t: AzureTarget, checks: list[str], out_dir: str) -> list[str]:
+    return [exe, "azure", "--sp-env-auth", "--no-banner", "--subscription-ids", *t.subscription_ids, "--output-formats", "json-ocsf",
+            "--output-directory", out_dir, "--output-filename", "out", "--checks", *checks]
 
 
 ROLE_ARN_RE = re.compile(r"^arn:aws:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}$")
@@ -169,12 +229,42 @@ class EcsScanRunner:
         if (target is None or not ROLE_ARN_RE.match(target.role_arn) or not all(REGION_RE.match(r) for r in regions)
                 or not all(re.fullmatch(r"[a-z0-9_]{1,120}", c) for c in checks)):
             raise ScanError("runner_failed")
-        ecs, s3 = self._clients()
         key = f"scans/{secrets.token_hex(16)}.json"
-        overrides = {"containerOverrides": [{"name": "scanner", "environment": [
+        return self._collect([
             {"name": "SCAN_ROLE_ARN", "value": target.role_arn}, {"name": "SCAN_EXTERNAL_ID", "value": target.external_id},
             {"name": "SCAN_REGIONS", "value": ",".join(regions)}, {"name": "SCAN_CHECKS", "value": ",".join(checks)},
-            {"name": "SCAN_BUCKET", "value": self._bucket}, {"name": "SCAN_KEY", "value": key}]}]}
+            {"name": "SCAN_BUCKET", "value": self._bucket}, {"name": "SCAN_KEY", "value": key}], key)
+
+    def run_azure(self, target: AzureTarget, checks: list[str]) -> list[RawFinding]:
+        """The app's client secret must not travel in the task's environment overrides (anyone who can describe the task
+        could read them). It is written as one short-lived object in the private, KMS-encrypted hand-off bucket instead;
+        the task is told only the object's name, reads it, and deletes that exact version before it runs anything.
+        We delete it again afterwards in case the task never started."""
+        if not target.valid() or not checks or not all(CHECK_RE.match(c) for c in checks):
+            raise ScanError("runner_failed")
+        _, s3 = self._clients()
+        token = secrets.token_hex(16)
+        input_key, key = f"inputs/{token}.json", f"scans/{secrets.token_hex(16)}.json"
+        payload = json.dumps({"directory_id": target.directory_id, "client_id": target.client_id, "client_secret": target.client_secret,
+                              "subscription_ids": list(target.subscription_ids), "checks": checks})
+        try:
+            put = s3.put_object(Bucket=self._bucket, Key=input_key, Body=payload.encode())
+        except Exception:  # noqa: BLE001 - reason code only
+            raise ScanError("runner_unavailable") from None
+        version = put.get("VersionId") if isinstance(put, dict) else None
+        try:
+            return self._collect([
+                {"name": "SCAN_PROVIDER", "value": "azure"}, {"name": "SCAN_INPUT_KEY", "value": input_key},
+                {"name": "SCAN_BUCKET", "value": self._bucket}, {"name": "SCAN_KEY", "value": key}], key)
+        finally:
+            try:
+                s3.delete_object(Bucket=self._bucket, Key=input_key, **({"VersionId": version} if version else {}))
+            except Exception:  # noqa: BLE001 - the task already removed it; the bucket also expires objects after a day
+                pass
+
+    def _collect(self, environment: list[dict], key: str) -> list[RawFinding]:
+        ecs, s3 = self._clients()
+        overrides = {"containerOverrides": [{"name": "scanner", "environment": environment}]}
         try:
             r = ecs.run_task(cluster=self._cluster, taskDefinition=self._task_def, launchType="FARGATE", count=1, startedBy="watchdog",
                              networkConfiguration={"awsvpcConfiguration": {"subnets": self._subnets, "securityGroups": [self._sg], "assignPublicIp": "DISABLED"}},

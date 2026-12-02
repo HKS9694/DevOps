@@ -161,7 +161,7 @@ def _scan_one(db: Session, tenant_id: int, prov: CloudProvider, conn: object, ki
     if session is None:
         db.commit()
         return None
-    ref = prov.account_ref(conn)
+    refs = prov.account_refs(conn)
     scan = m.WatchdogScan(tenant_id=tenant_id, started_at=now, provider=prov.name,
                           kind="all" if len(kinds) == 2 else kinds[0])
     db.add(scan)
@@ -191,7 +191,12 @@ def _scan_one(db: Session, tenant_id: int, prov: CloudProvider, conn: object, ki
         return scan, []
     security_ok = "security" in kinds and not any(e.startswith("security:") for e in errors)
     ran = ({r.check_id for r in raw if r.category == "security"} if security_ok else set()) | cost_ran
-    new = reconcile(db, tenant_id, raw, m.now(), ran, provider=prov.name, account_ref=ref)
+    new = []
+    for ref in refs:
+        # one account: everything belongs to it. Several (Azure subscriptions): each finding names its own, and a finding
+        # that names none of ours is dropped rather than guessed at.
+        mine = raw if len(refs) == 1 else [r for r in raw if r.account_ref == ref]
+        new += reconcile(db, tenant_id, mine, m.now(), ran, provider=prov.name, account_ref=ref)
     scan.status, scan.finished_at, scan.findings_new = "done", m.now(), len(new)
     scan.reason = ",".join(errors)[:80] or None                  # set on a done scan = partial result
     scan.findings_open = len(db.scalars(select(m.WatchdogFinding.id).where(

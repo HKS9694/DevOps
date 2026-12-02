@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
-from app.cloud.azure import MAX_SUBSCRIPTIONS, AzureConfig, check_read_only
+from app.cloud.azure import MAX_SUBSCRIPTIONS, AzureConfig
+from app.cloud.azure_provider import verify_connection
 from app.deps import get_azure_arm_factory, get_db
 from app.integrations import ProviderError
 from app.security_core import adapters
@@ -87,30 +88,6 @@ def put_connection(body: AzureIn, user: m.User = Depends(watchdog_admin), db: Se
     adapters.sync_assets(db, user.tenant_id)
     db.commit()
     return _out(c)
-
-
-def verify_connection(db: Session, c: m.CloudConnection, factory: Factory, actor: str):
-    """Reads the app's roles and checks they can only read. Updates and audits the status. Returns the Azure client
-    only when the access is acceptable. Runs before every scan, not just when the customer connects."""
-    subs = tuple(s for s in c.account_refs.split(",") if s)
-    try:
-        arm = factory(AzureConfig(c.tenant_ref, c.client_id, crypto.decrypt(c.secret_enc), subs))
-    except (ProviderError, crypto.CryptoError) as e:
-        c.status, c.reason = "error", "unreadable_config" if isinstance(e, crypto.CryptoError) else str(e)[:60]
-        audit(db, c.tenant_id, actor, "azure.verify_failed", "cloud_connection", c.id, c.reason)
-        return None
-    res = check_read_only(arm, subs)
-    if res.error:
-        c.status, c.reason = "error", res.error
-    elif not res.ok:
-        c.status, c.reason = "rejected", ",".join(res.violations[:20])
-    else:
-        c.status, c.reason = "connected", None
-    c.last_checked_at = m.now()
-    ok = c.status == "connected"
-    audit(db, c.tenant_id, actor, "azure.verified" if ok else "azure.verify_failed", "cloud_connection", c.id,
-          "connected" if ok else f"{c.status}: {c.reason}"[:300])
-    return arm if ok else None
 
 
 @router.post("/verify")

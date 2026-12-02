@@ -16,8 +16,8 @@ class Other(FakeProvider):
     """A second cloud: same fake behaviour, different name and account."""
     name = "azure"
 
-    def account_ref(self, conn):
-        return "sub-1"
+    def account_refs(self, conn):
+        return ["sub-1"]
 
 
 def F(check, resource, failed=True, sev="high", ref="", region="us-east-1"):

@@ -261,6 +261,13 @@ data "aws_iam_policy_document" "worker_task" {
     actions   = ["s3:PutObject", "s3:GetObject"]
     resources = ["${var.scan_results_bucket_arn}/*"]
   }
+  # The worker removes its hand-off objects itself once a scan is over: the result, and (for Azure) the object that
+  # briefly held the customer app's client secret, by exact version.
+  statement {
+    sid       = "ScanHandoffCleanup"
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["${var.scan_results_bucket_arn}/scans/*", "${var.scan_results_bucket_arn}/inputs/*"]
+  }
   statement {
     sid       = "ScanHandoffKey"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
@@ -279,9 +286,16 @@ data "aws_iam_policy_document" "scanner_task" {
     actions   = ["s3:PutObject"]
     resources = ["${var.scan_results_bucket_arn}/*"]
   }
+  # Azure scans: the task reads its own input object (it holds the customer app's client secret) and deletes that exact
+  # version before it runs anything. Only the inputs/ prefix: it can never read results or anything else in the bucket.
+  statement {
+    sid       = "ReadAndRemoveOwnInputOnly"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["${var.scan_results_bucket_arn}/inputs/*"]
+  }
   statement {
     sid       = "ResultKey"
-    actions   = ["kms:GenerateDataKey"]
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
     resources = [var.kms_key_arn]
   }
 }

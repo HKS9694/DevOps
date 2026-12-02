@@ -284,7 +284,13 @@ def test_the_scanner_task_has_no_application_secrets_or_database_access():
     scanner = ecs[ecs.index('resource "aws_ecs_task_definition" "scanner"'):]
     assert "secrets                = []" in scanner and "environment            = []" in scanner
     policy = dict(blocks(ecs, "data", "aws_iam_policy_document"))["scanner_task"]
-    assert "rds" not in policy and "secretsmanager" not in policy and "s3:PutObject" in policy and "s3:GetObject" not in policy
+    assert "rds" not in policy and "secretsmanager" not in policy and "s3:PutObject" in policy
+    # the scanner may read objects only under inputs/ (its own Azure input), never the results or anything else in the bucket
+    for stmt in policy.split("statement {")[1:]:
+        if "s3:GetObject" in stmt:
+            assert "/inputs/*" in stmt and "/scans/*" not in stmt and '/*"]' not in stmt.replace("/inputs/*", "")        # not a bucket-wide read
+            assert "s3:PutObject" not in stmt                      # reading and writing never share a statement
+    assert policy.count("s3:GetObject\"") == 1
     run = dict(blocks(ecs, "data", "aws_iam_policy_document"))["worker_runs_scanner"]
     assert "ecs:RunTask" in run and 'resources = ["*"]' not in run and "task-definition/${var.name}-scanner" in run
 

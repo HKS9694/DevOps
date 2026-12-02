@@ -114,7 +114,7 @@ def get_azure_arm_factory():
 def get_cloud_providers():
     """Every cloud this deployment can scan, by name. AWS needs WATCHDOG_AWS_ACCOUNT_ID; others are added per provider."""
     from app.cloud.provider import build_registry
-    return build_registry(get_aws_connector(), get_scan_runner())
+    return build_registry(get_aws_connector(), get_scan_runner(), get_azure_arm_factory())
 
 
 def get_sandbox_connector():
