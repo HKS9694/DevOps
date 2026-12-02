@@ -58,7 +58,7 @@ def sync_watchdog(db: Session, tenant_id: int, reopen: bool = True) -> list[m.Se
         if w.status == "resolved":
             F.mark_fixed(db, tenant_id, "cloud", key)
             continue
-        c = card(w.check_id)
+        c = card(w.check_id, w.provider)
         title = f"{c['title']}: {w.resource}"
         f, is_new = F.upsert_finding(db, tenant_id, "cloud", key, w.severity, title, c["why"], c["fix"], ("watchdog_findings", w.id),
                                      None, now=w.last_seen_at, reopen=reopen)

@@ -239,7 +239,7 @@ def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]
         return None
     titles: dict[str, int] = {}
     for f in high:
-        t = card(f.check_id)["title"]
+        t = card(f.check_id, f.provider)["title"]
         titles[t] = titles.get(t, 0) + 1
     listing = "; ".join(f"{t} ({n})" if n > 1 else t for t, n in list(titles.items())[:5])
     if len(titles) > 5:

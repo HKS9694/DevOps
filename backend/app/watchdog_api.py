@@ -177,7 +177,7 @@ def list_scans(user: m.User = Depends(watchdog_admin), db: Session = Depends(get
 
 
 def _finding_out(f: m.WatchdogFinding) -> dict:
-    c = card(f.check_id)
+    c = card(f.check_id, f.provider)
     return {"id": f.id, "category": f.category, "check_id": f.check_id, "title": c["title"], "why": c["why"],
             "fix": c["fix"], "resource": f.resource, "region": f.region, "severity": f.severity, "status": f.status,
             "est_monthly_saving_cents": f.est_monthly_saving_cents, "currency": f.currency,

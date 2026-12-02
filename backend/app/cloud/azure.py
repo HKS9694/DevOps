@@ -25,6 +25,7 @@ from typing import Protocol
 
 import httpx
 
+from app.cloud.azure_cost import VM_FIELD, Advice, Disk, PublicIp, months_window
 from app.integrations import ProviderError
 from app.provider_http import HttpProvider, safe_code
 
@@ -82,6 +83,7 @@ class AzureArm(Protocol):
     """What the read-only check needs from Azure (the scans need more; see AzureSession in later steps)."""
 
     def principal_id(self) -> str: ...
+    def cost_data(self): ...
     def role_assignments(self, subscription_id: str) -> list[Assignment]: ...
     def role_definition(self, subscription_id: str, role_id: str) -> RoleDef: ...
 
@@ -98,6 +100,11 @@ def _claim_oid(token: str) -> str:
     if not isinstance(oid, str) or not _GUID.match(oid):
         raise ProviderError("auth_failed")
     return oid
+
+
+def _prop(row: dict, name: str):
+    props = row.get("properties")
+    return props.get(name) if isinstance(props, dict) else None
 
 
 class HttpAzureArm(HttpProvider):
@@ -145,6 +152,16 @@ class HttpAzureArm(HttpProvider):
             return ""
 
     # ---- AzureArm ---------------------------------------------------------------------------
+    @staticmethod
+    def _guid(value: str) -> str:
+        if not _GUID.match(value):
+            raise ProviderError("invalid_subscription")
+        return value
+
+    def cost_data(self):
+        """This same authenticated client also answers the cost questions (see azure_cost.AzureCostData)."""
+        return self
+
     def principal_id(self) -> str:
         return _claim_oid(self._bearer())
 
@@ -206,6 +223,68 @@ class HttpAzureArm(HttpProvider):
             raise ProviderError("invalid_response") from None
 
 
+    # ---- cost questions (AzureCostData) ---------------------------------------------------------
+    def unattached_disks(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Compute/disks", {"api-version": "2023-04-02"})
+        return [Disk(str(r.get("id", "")), str(r.get("location", ""))) for r in rows
+                if r.get("id") and not r.get("managedBy") and _prop(r, "diskState") == "Unattached"]
+
+    def unassociated_ips(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Network/publicIPAddresses", {"api-version": "2023-09-01"})
+        # only static addresses are billed while unused; a dynamic one costs nothing until it is attached
+        return [PublicIp(str(r.get("id", "")), str(r.get("location", ""))) for r in rows
+                if r.get("id") and not _prop(r, "ipConfiguration") and not _prop(r, "natGateway")
+                and _prop(r, "publicIPAllocationMethod") == "Static"]
+
+    def underused_vms(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Advisor/recommendations",
+                           {"api-version": "2023-01-01", "$filter": "Category eq 'Cost'"})
+        out = []
+        for r in rows:
+            if str(_prop(r, "impactedField") or "").lower() != VM_FIELD:
+                continue
+            meta = _prop(r, "resourceMetadata") if isinstance(_prop(r, "resourceMetadata"), dict) else {}
+            ext = _prop(r, "extendedProperties") if isinstance(_prop(r, "extendedProperties"), dict) else {}
+            rid = str(meta.get("resourceId") or f"{_prop(r, 'impactedField')}/{_prop(r, 'impactedValue')}")
+            cents = None
+            try:
+                if ext.get("annualSavingsAmount") not in (None, ""):
+                    cents = int(float(ext["annualSavingsAmount"]) / 12 * 100)
+            except (TypeError, ValueError):
+                cents = None
+            currency = str(ext.get("savingsCurrency") or "USD").upper()[:3]
+            out.append(Advice(rid, "", cents, currency if currency.isalpha() else "USD"))
+        return out
+
+    def monthly_cost(self, sub: str, months: int):
+        self._guid(sub)
+        start, end = months_window(months=months)
+        body = {"type": "ActualCost", "timeframe": "Custom", "timePeriod": {"from": f"{start.isoformat()}T00:00:00Z", "to": f"{end.isoformat()}T23:59:59Z"},
+                "dataset": {"granularity": "Monthly", "aggregation": {"totalCost": {"name": "Cost", "function": "Sum"}},
+                            "grouping": [{"type": "Dimension", "name": "ServiceName"}]}}
+        try:
+            res = self._request("POST", f"{ARM}/subscriptions/{sub}/providers/Microsoft.CostManagement/query",
+                                params={"api-version": "2023-03-01"}, json=body).json()
+            props = res["properties"]
+            if props.get("nextLink"):
+                raise ProviderError("too_many_pages")            # an incomplete answer is never reported as complete
+            names = [str(c.get("name", "")).lower() for c in props["columns"]]
+            i_cost = next(i for i, n in enumerate(names) if n in ("cost", "pretaxcost"))
+            i_svc, i_month, i_cur = names.index("servicename"), names.index("billingmonth"), names.index("currency")
+            out: dict[str, dict[str, tuple[float, str]]] = {}
+            for row in props["rows"]:
+                month = str(row[i_month])[:7]
+                out.setdefault(month, {})[str(row[i_svc])[:300]] = (float(row[i_cost]), str(row[i_cur]).upper()[:3])
+            return out
+        except ProviderError:
+            raise
+        except (ValueError, KeyError, TypeError, IndexError, StopIteration, AttributeError):
+            raise ProviderError("invalid_response") from None
+
+
 # ---------------------------------------------------------------------------------------------- the check
 @dataclass(frozen=True)
 class RoleCheck:
@@ -254,6 +333,10 @@ class FakeAzureArm:
     roles: dict[str, RoleDef] = field(default_factory=dict)
     fail: str | None = None
     calls: list[str] = field(default_factory=list)
+    cost: object = None                                  # a FakeAzureCostData
+
+    def cost_data(self):
+        return self.cost
 
     def principal_id(self) -> str:
         return "00000000-0000-0000-0000-000000000001"

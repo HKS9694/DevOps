@@ -68,5 +68,9 @@ CATALOGUE.update({
 CURATED_CHECKS = sorted(c for c in CATALOGUE if not c.startswith("cost_"))   # only security checks go to the scanner
 
 
-def card(check_id: str) -> dict:
+def card(check_id: str, provider: str = "aws") -> dict:
+    """The card for a check of the given cloud. An unknown id gets that cloud's generic card, never another cloud's."""
+    if provider == "azure":
+        from app.cloud import azure_catalogue
+        return azure_catalogue.CATALOGUE.get(check_id, azure_catalogue.GENERIC)
     return CATALOGUE.get(check_id, GENERIC)
