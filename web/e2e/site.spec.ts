@@ -19,9 +19,9 @@ test.describe("company website", () => {
   test("the home page introduces the company and both products, and passes accessibility checks", async ({ page }) => {
     const csp = watchCsp(page);
     await page.goto("/");
-    await expect(page).toHaveTitle("EsyShapes: IT help and security checks for growing companies");
+    await expect(page).toHaveTitle("EsyShapes: IT help and security checks");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("IT help for your staff");
-    await expect(page.getByRole("heading", { name: /EsyShapes makes software for companies of 10 to 200 people/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /EsyShapes makes IT help and security software for companies of any size/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Products, help and projects" })).toBeVisible();
     const products = page.getByRole("region", { name: "Two products, kept separate" });
     await expect(products.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();
@@ -83,6 +83,7 @@ test.describe("company website", () => {
     await page.goto("/products/esyit-manage");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("EsyIT Manage");
     await expect(page.getByRole("heading", { name: "What it does not do" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Planned, not available yet" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Log in to EsyIT Manage" })).toHaveAttribute("href", "/login/esyit-manage");
     await expect(page.getByRole("link", { name: "Request a demo" })).toHaveAttribute("href", /kind=demo&product=esyit_manage/);
     await scan(page, "esyit product");

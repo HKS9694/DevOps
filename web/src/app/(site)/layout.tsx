@@ -47,7 +47,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Wordmark className="h-12 w-auto" />
-            <p className="mt-4 max-w-xs text-sm text-slate-700">Software for companies that have IT but no IT department.</p>
+            <p className="mt-4 max-w-xs text-sm text-slate-700">IT help and security checks, for companies of any size.</p>
           </div>
           <nav aria-label="Products">
             <Eyebrow>Products</Eyebrow>

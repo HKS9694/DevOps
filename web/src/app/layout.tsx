@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { default: "EsyShapes", template: "%s · EsyShapes" },
-  description: "EsyShapes builds EsyIT Manage, an IT helpdesk for small and mid-sized companies, and EsySecure Watch, security checks that explain themselves.",
+  description: "EsyShapes builds EsyIT Manage, an IT helpdesk for companies of any size, and EsySecure Watch, security checks that explain themselves.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allCopy, ESYIT, SECURE, SECURE_MODULES, SERVICES } from "./site";
+import { allCopy, ESYIT, ROADMAP, SECURE, SECURE_MODULES, SERVICES } from "./site";
 
 describe("website copy", () => {
   it("makes no guarantee, certification or compliance promise", () => {
@@ -35,6 +35,13 @@ describe("website copy", () => {
   it("has the seven modules, each with a how-to", () => {
     expect(SECURE_MODULES.map((m) => m.id)).toEqual(["leaks", "cloud", "readiness", "shadow-ai", "keys", "backups", "agents"]);
     for (const m of SECURE_MODULES) expect(m.how.length, m.id).toBe(3);
+  });
+  it("names no company size or size limit", () => {
+    for (const t of allCopy()) expect(t, t).not.toMatch(/10 to 200|small and mid|mid-sized|\b200 (people|employees)|growing compan|no IT department/i);
+  });
+  it("labels every planned feature as not available yet, and never as available", () => {
+    expect(ROADMAP.length).toBeGreaterThan(0);
+    for (const r of ROADMAP) expect(r.text, r.title).toMatch(/Planned, not available yet\./);
   });
   it("keeps support and projects as the two services", () => {
     expect(SERVICES.map((s) => s.id)).toEqual(["support", "projects"]);

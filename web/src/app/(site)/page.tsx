@@ -9,7 +9,7 @@ import approvals from "@/assets/screens/approvals.png";
 import overview from "@/assets/screens/overview.png";
 import tickets from "@/assets/screens/tickets.png";
 
-export const metadata: Metadata = { title: { absolute: "EsyShapes: IT help and security checks for growing companies" } };
+export const metadata: Metadata = { title: { absolute: "EsyShapes: IT help and security checks" } };
 
 export default function HomePage() {
   return (

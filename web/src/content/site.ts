@@ -10,16 +10,17 @@ export const COMPANY = {
   heroTitle: "IT help for your staff. Security checks for your accounts.",
   heroText:
     "Your people ask for help in Slack or Teams. The request is sorted and logged, and anything risky waits for the right approver. Or point our checks at your AWS account and get a list of what to fix, written in plain words.",
-  intro: "EsyShapes makes software for companies of 10 to 200 people that run on Microsoft 365 or Google Workspace and do not have a full IT team.",
+  intro: "EsyShapes makes IT help and security software for companies of any size, and for the IT providers who look after them.",
   about: [
     "We have two products, EsyIT Manage and EsySecure Watch. They are separate: each has its own pages, its own login and its own menu, and a company can use one or both.",
     "We also help companies set them up and use them, and we take on project work around them.",
   ],
   glance: [
-    { k: "Built for", v: "Companies of about 10 to 200 people" },
+    { k: "Built for", v: "Companies of any size, and the IT providers who look after them" },
     { k: "Works with", v: "Microsoft 365, Google Workspace, Slack, Microsoft Teams and AWS" },
     { k: "Risky actions", v: "A named person approves them, and unanswered requests expire" },
     { k: "Our access to your cloud", v: "Read-only. We look, we do not change" },
+    { k: "Coming next", v: "Ticketing-tool integration, Azure and GCP, scan schedules. Planned, not available yet" },
     { k: "Pricing", v: "On request" },
   ],
   does: [
@@ -50,7 +51,7 @@ export const ESYIT = {
   tagline: "A helpdesk your staff can message",
   summary:
     "People ask for IT help in Slack or Microsoft Teams, in their own words. EsyIT Manage sorts the request and keeps a record of it. A password reset is handled from start to finish once the manager approves. Other requests go to your IT team with the category already filled in. Anything that changes an account goes to a named person for approval before anything happens.",
-  forWho: "Companies of about 10 to 200 people on Microsoft 365 or Google Workspace, where IT is handled by one person on the side or by an outside provider.",
+  forWho: "Any company whose staff would rather ask for IT help in Slack or Microsoft Teams than fill in a form, whether IT is a full team, one person or an outside provider.",
   features: [
     { title: "Ask in chat", text: "No portal to learn. Staff write to the assistant in Slack or Teams, the way they would message a colleague." },
     { title: "Sorted automatically", text: "A rule-based sorter always runs. If your company allows it, an AI model reads the request too, after passwords and similar secrets are removed. If the model is unavailable, the rules carry on." },
@@ -80,6 +81,17 @@ export const ESYIT = {
     { title: "Review in the dashboard", text: "Administrators see tickets, the audit trail and the quality report, and can close a ticket with a note." },
   ] as Step[],
 };
+
+/** Decided but not built yet. Every item must say so in its own text, and moves out of here when it ships. */
+export type RoadmapItem = Step & { product: "esyit" | "secure" };
+const NOT_YET = "Planned, not available yet.";
+export const ROADMAP: RoadmapItem[] = [
+  { product: "esyit", title: "Inside your ticketing tool", text: `${NOT_YET} EsyIT Manage would work inside the ticketing tool you already use, starting with Jira Service Management, then Zendesk, Freshdesk and Zoho Desk, and later a connector you can customise. The first step only adds an internal note with a category and a suggested next step. It changes nothing in the ticket.` },
+  { product: "esyit", title: "More everyday requests", text: `${NOT_YET} Answers drawn from your own guides, and fixes for a locked account, a lost second factor and group membership, each going to a named approver first.` },
+  { product: "secure", title: "Azure and Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS, for Azure and Google Cloud accounts.` },
+  { product: "secure", title: "Scan schedules", text: `${NOT_YET} Choose how often scans run: once or several times a day, weekly or monthly, at a time in your own company's time zone.` },
+  { product: "secure", title: "More places to check", text: `${NOT_YET} Microsoft 365 and Google Workspace settings, Kubernetes clusters, and a small agent for servers inside your own network.` },
+];
 
 export const SECURE_MODULES: Module[] = [
   {
@@ -160,7 +172,7 @@ export const SECURE = {
   tagline: "Security checks that say what to fix",
   summary:
     "Seven modules, each looking at one area: leaked passwords, your AWS account, privacy readiness, AI use at work, API keys, backups and AI agents. Every finding says what it is, why it matters and what to do. They all feed one risk score.",
-  forWho: "The same companies, and the IT providers who look after them. Company administrators use it day to day.",
+  forWho: "Any company, and the IT providers who look after several. Company administrators use it day to day.",
   how: [
     { title: "Plain words", text: "Each finding says what it is, why it matters and the steps to fix it." },
     { title: "Read-only access", text: "We look at your accounts through read-only access. We do not change anything in them." },
@@ -202,5 +214,6 @@ export function allCopy(): string[] {
   for (const m of SECURE_MODULES) out.push(m.name, m.summary, m.limits, ...steps(m.how));
   out.push(SECURE.tagline, SECURE.summary, SECURE.forWho, ...steps(SECURE.how), ...SECURE.limits);
   for (const s of SERVICES) out.push(s.title, s.text, ...s.items);
+  out.push(...steps(ROADMAP));
   return out;
 }

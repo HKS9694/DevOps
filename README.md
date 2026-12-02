@@ -1,7 +1,7 @@
 # EsyIT Manage and EsySecure Watch
 
 Two products on one platform:
-- **EsyIT Manage** (Product A): an AI-assisted IT helpdesk for small and mid-sized companies. Employees ask in Slack or Teams; safe requests are handled, risky ones go to a named approver.
+- **EsyIT Manage** (Product A): an AI-assisted IT helpdesk for companies of any size. Employees ask in Slack or Teams; safe requests are handled, risky ones go to a named approver.
 - **EsySecure Watch** (Product B): security modules for the same companies and for MSPs: leaked-password alerts, Cloud Watchdog, readiness (privacy and breach rules), Shadow AI Guard, API Key Watch, Backup Restore Verifier and AI Agent Firewall.
 
 Technical names (code, tables, infrastructure, the DNS verification record `_it-helpdesk-verify`) keep their original names so nothing already deployed breaks; only what people see uses the product names.

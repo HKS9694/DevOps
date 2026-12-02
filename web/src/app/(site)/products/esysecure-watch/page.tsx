@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrowserFrame } from "@/components/browser-frame";
 import { Eyebrow } from "@/components/brand";
-import { Actions, DefinitionList, Hero, Limits, btnOutline } from "@/components/site-ui";
+import { Actions, DefinitionList, Hero, Limits, Roadmap, btnOutline } from "@/components/site-ui";
 import { SECURE, SECURE_MODULES } from "@/content/site";
 import { PRODUCTS } from "@/lib/product";
 import agents from "@/assets/screens/agents.png";
@@ -54,6 +54,8 @@ export default function SecurePage() {
           </div>
           <p className="mt-3 text-sm text-slate-700">Screens use example data from a demo company.</p>
         </section>
+
+        <Roadmap product="secure" />
 
         <section className="grid items-start gap-10 border-t border-mist-200 py-16 lg:grid-cols-[1.2fr_1fr]">
           <Limits items={SECURE.limits} />

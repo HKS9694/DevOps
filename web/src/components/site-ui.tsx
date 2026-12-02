@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CircuitPattern, Eyebrow } from "@/components/brand";
-import type { Step } from "@/content/site";
+import { ROADMAP, type Step } from "@/content/site";
 
 export const btnPrimary = "inline-flex min-h-11 items-center justify-center rounded bg-leaf-700 px-6 font-medium text-white hover:bg-leaf-800";
 export const btnOutline = "inline-flex min-h-11 items-center justify-center rounded border border-forest-800 px-6 font-medium text-forest-950 hover:bg-mist-100";
@@ -81,6 +81,18 @@ export function Timeline({ items }: { items: Step[] }) {
 }
 
 /** What the product does not do. Quiet, but always there. */
+export function Roadmap({ product }: { product: "esyit" | "secure" }) {
+  const items = ROADMAP.filter((r) => r.product === product);
+  return (
+    <section className="border-t border-mist-200 py-16" aria-labelledby="coming-next">
+      <Eyebrow>Coming next</Eyebrow>
+      <h2 id="coming-next" className="mb-3 mt-2 text-3xl font-bold">Planned, not available yet</h2>
+      <p className="mb-8 max-w-2xl text-slate-800">These are decided but not built. No dates are promised. Each moves to the product description when it is ready to use.</p>
+      <DefinitionList items={items} />
+    </section>
+  );
+}
+
 export function Limits({ title = "What it does not do", items }: { title?: string; items: string[] }) {
   return (
     <aside className="border-l-4 border-forest-800 bg-mist-100 p-6" aria-label={title}>

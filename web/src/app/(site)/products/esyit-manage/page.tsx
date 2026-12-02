@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrowserFrame } from "@/components/browser-frame";
 import { Eyebrow } from "@/components/brand";
-import { Actions, DefinitionList, FlowLine, Hero, Limits, btnOutline } from "@/components/site-ui";
+import { Actions, DefinitionList, FlowLine, Hero, Limits, Roadmap, btnOutline } from "@/components/site-ui";
 import { COMPANY, ESYIT } from "@/content/site";
 import { PRODUCTS } from "@/lib/product";
 import approvals from "@/assets/screens/approvals.png";
@@ -22,7 +22,7 @@ export default function EsyItPage() {
         <section className="grid gap-10 py-16 lg:grid-cols-[1fr_1.3fr]" aria-labelledby="who">
           <div>
             <Eyebrow>Who it is for</Eyebrow>
-            <h2 id="who" className="mt-2 text-3xl font-bold">Companies without an IT department</h2>
+            <h2 id="who" className="mt-2 text-3xl font-bold">Any company that wants IT help in chat</h2>
           </div>
           <p className="max-w-prose text-lg leading-relaxed text-slate-800">{ESYIT.forWho}</p>
         </section>
@@ -40,6 +40,8 @@ export default function EsyItPage() {
           <h2 id="features" className="mb-8 mt-2 text-3xl font-bold">How it behaves</h2>
           <DefinitionList items={ESYIT.features} />
         </section>
+
+        <Roadmap product="esyit" />
 
         <section className="grid items-start gap-10 border-t border-mist-200 py-16 lg:grid-cols-[1.2fr_1fr]">
           <Limits items={ESYIT.limits} />
