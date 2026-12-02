@@ -25,6 +25,9 @@ test("capture every page", async ({ page, browser }) => {
   const shot = async (p: typeof page, dir: string, n: string, url: string) => {
     await p.goto(url);
     await p.waitForLoadState("networkidle");
+    // images below the fold load on scroll; walk down the page so none is blank in the full-page shot
+    await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } window.scrollTo(0, 0); });
+    await p.waitForLoadState("networkidle");
     await p.screenshot({ path: path.join(OUT, dir, `${n}.png`), fullPage: true });
   };
 

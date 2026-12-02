@@ -56,3 +56,8 @@ Not done: a real email delivery of the enquiry notification, and a review of the
 - **Product images** on the site are real screens of the dashboards with demo data (`web/src/assets/screens/`). To refresh them after the dashboards change: start the e2e stack, run `CAPTURE_SHOTS=1 npx playwright test e2e/capture-shots.spec.ts --project=desktop`, then `python3 scripts/optimise-screens.py`. The capture spec is skipped unless `CAPTURE_SHOTS` is set.
 - **"Why EsyShapes"** on the home page is the `WHY` list in `site.ts`: six behaviours that are built today. Keep it that way: no "only we" or "better than" claims (no competitor comparison has been done) and no results claims until real customers exist.
 - **Copy rules:** `site.test.ts` also rejects stock marketing phrases ("seamless", "empower", "robust", "made simple", ...) and long dashes.
+
+## Who it is for, and "Coming next"
+The site names no company size or size limit. Features that are decided but not built live in `ROADMAP` in
+`web/src/content/site.ts`, shown as "Planned, not available yet" on the product pages. A unit test requires that label on
+every item and rejects size wording. When a feature ships, move its text into the product description and delete it from `ROADMAP`.
