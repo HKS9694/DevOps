@@ -41,15 +41,17 @@ variable "security_group_id" {
 variable "schedules" {
   type = map(object({ cron = string, command = list(string) }))
   default = {
-    leaks    = { cron = "cron(30 2 * * ? *)", command = ["python", "-m", "app.jobs", "leaks"] }
-    watchdog = { cron = "cron(0 3 * * ? *)", command = ["python", "-m", "app.jobs", "watchdog"] }
-    keys     = { cron = "cron(30 3 * * ? *)", command = ["python", "-m", "app.jobs", "keys"] }
-    backups  = { cron = "cron(45 3 * * ? *)", command = ["python", "-m", "app.jobs", "backups"] }
-    purge    = { cron = "cron(0 4 * * ? *)", command = ["python", "-m", "app.jobs", "purge"] }
-    qa       = { cron = "cron(30 4 * * ? *)", command = ["python", "-m", "app.jobs", "qa"] }
-    security = { cron = "cron(30 5 * * ? *)", command = ["python", "-m", "app.jobs", "security-daily"] }
+    leaks = { cron = "cron(30 2 * * ? *)", command = ["python", "-m", "app.jobs", "leaks"] }
+    # Cloud scans follow each company's own schedule (Cloud page). The tick finds due schedules and queues the scans;
+    # it replaces the old fixed daily "watchdog" job, which would scan a second time.
+    cloud-schedule = { cron = "rate(5 minutes)", command = ["python", "-m", "app.jobs", "schedule-tick"] }
+    keys           = { cron = "cron(30 3 * * ? *)", command = ["python", "-m", "app.jobs", "keys"] }
+    backups        = { cron = "cron(45 3 * * ? *)", command = ["python", "-m", "app.jobs", "backups"] }
+    purge          = { cron = "cron(0 4 * * ? *)", command = ["python", "-m", "app.jobs", "purge"] }
+    qa             = { cron = "cron(30 4 * * ? *)", command = ["python", "-m", "app.jobs", "qa"] }
+    security       = { cron = "cron(30 5 * * ? *)", command = ["python", "-m", "app.jobs", "security-daily"] }
   }
-  description = "UTC schedules. Each job is idempotent and safe to run twice."
+  description = "Schedules in UTC (EventBridge cron or rate expressions). Each job is idempotent and safe to run twice."
 }
 
 variable "tags" {
@@ -97,7 +99,7 @@ resource "aws_iam_role_policy" "run" {
 resource "aws_scheduler_schedule" "job" {
   for_each                     = var.schedules
   name                         = "${var.name}-${each.key}"
-  description                  = "Daily job: ${each.key}"
+  description                  = "Scheduled job: ${each.key}"
   schedule_expression          = each.value.cron
   schedule_expression_timezone = "UTC"
   state                        = var.enabled ? "ENABLED" : "DISABLED"

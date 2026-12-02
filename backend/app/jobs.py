@@ -44,6 +44,14 @@ def main(argv: list[str]) -> int:
             print(watchdog_scan_all(db, connector, get_scan_runner()))
             print(security_notify.deliver_queued(db, get_email_sender()))
         return 0
+    if argv and argv[0] == "schedule-tick":
+        from app.cloud import scheduler
+        from app.deps import get_queue
+        from app.queue import run_scheduled_scan
+        queue = get_queue()
+        with SessionLocal() as db:
+            print(scheduler.tick(db, lambda tid, kinds, ids: queue.enqueue(run_scheduled_scan, tid, kinds, ids)))
+        return 0
     if argv and argv[0] == "keys":
         from sqlalchemy import select
 
@@ -121,9 +129,11 @@ def main(argv: list[str]) -> int:
             out["shadow_ai_events_deleted"] = shadow_findings.purge(db)
             out["agent_actions_deleted"] = agent_findings.purge(db)
             out["enquiries_deleted"] = enquiry.purge(db)
+            from app.cloud import scheduler as cloud_scheduler
+            out["schedule_runs_deleted"] = cloud_scheduler.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 

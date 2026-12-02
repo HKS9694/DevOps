@@ -44,6 +44,8 @@ class Tenant(Base):
     leak_notify_users: Mapped[bool] = mapped_column(default=False, server_default=false())
     leak_auto_reset: Mapped[bool] = mapped_column(default=False, server_default=false())
     leak_revoke_sessions: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The company's own time zone (IANA name). Scan schedules are read in it. UTC until an administrator sets it.
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
 
 
 class User(Base):
@@ -318,6 +320,8 @@ class WatchdogScan(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     findings_open: Mapped[int] = mapped_column(default=0)
     findings_new: Mapped[int] = mapped_column(default=0)
+    provider: Mapped[str] = mapped_column(String(10), default="aws", server_default="aws")
+    kind: Mapped[str] = mapped_column(String(8), default="all", server_default="all")      # all | security | cost
 
 
 class WatchdogFinding(Base):
@@ -337,6 +341,42 @@ class WatchdogFinding(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider: Mapped[str] = mapped_column(String(10), default="aws", server_default="aws")
+    account_ref: Mapped[str] = mapped_column(String(64), default="", server_default="")    # account / subscription / project id
+    currency: Mapped[str] = mapped_column(String(3), default="USD", server_default="USD")  # of est_monthly_saving_cents
+
+
+class ScanSchedule(Base):
+    """When a tenant's cloud scans run. One row per kind (security | cost). Times are the company's local
+    wall-clock times, read in tenants.timezone; next_run_at is the next instant (UTC) the tick job acts on."""
+    __tablename__ = "scan_schedules"
+    __table_args__ = (UniqueConstraint("tenant_id", "kind"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))                                  # security | cost
+    frequency: Mapped[str] = mapped_column(String(8))                             # daily | weekly | monthly | interval
+    times: Mapped[str] = mapped_column(String(60), default="03:00")               # "HH:MM,HH:MM" (up to 6)
+    weekdays: Mapped[str] = mapped_column(String(20), default="", server_default="")   # "0,3" Monday=0, weekly only
+    month_rule: Mapped[str] = mapped_column(String(14), default="", server_default="")  # date:15 | first:0 | last, monthly only
+    interval_hours: Mapped[int | None] = mapped_column(nullable=True)             # interval only
+    enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    updated_by: Mapped[str] = mapped_column(String(320), default="system", server_default="system")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ScanScheduleRun(Base):
+    """What the tick job did for a schedule: ran, skipped (with a reason code) or failed. Kept 90 days."""
+    __tablename__ = "scan_schedule_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    schedule_id: Mapped[int] = mapped_column(ForeignKey("scan_schedules.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    status: Mapped[str] = mapped_column(String(8))                                # ran | skipped | failed
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)         # reason code only
 
 
 class Assessment(Base):
