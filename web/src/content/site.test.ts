@@ -43,6 +43,11 @@ describe("website copy", () => {
     expect(ROADMAP.length).toBeGreaterThan(0);
     for (const r of ROADMAP) expect(r.text, r.title).toMatch(/Planned, not available yet\./);
   });
+  it("lists the upcoming security work as planned and never as available", () => {
+    const secure = ROADMAP.filter((r) => r.product === "secure").map((r) => r.title);
+    expect(secure).toEqual(["Google Cloud", "Microsoft 365 and Google Workspace settings", "Kubernetes", "Servers inside your own network"]);
+    for (const r of ROADMAP) expect(r.text.startsWith("Planned, not available yet."), r.title).toBe(true);
+  });
   it("keeps support and projects as the two services", () => {
     expect(SERVICES.map((s) => s.id)).toEqual(["support", "projects"]);
   });

@@ -20,7 +20,7 @@ export const COMPANY = {
     { k: "Works with", v: "Microsoft 365, Google Workspace, Slack, Microsoft Teams, AWS and Azure" },
     { k: "Risky actions", v: "A named person approves them, and unanswered requests expire" },
     { k: "Our access to your cloud", v: "Read-only. We look, we do not change" },
-    { k: "Coming next", v: "Ticketing-tool integration and Google Cloud. Planned, not available yet" },
+    { k: "Coming next", v: "Ticketing-tool integration, Google Cloud, Microsoft 365 and Google Workspace checks, Kubernetes and servers in your own network. Planned, not available yet" },
     { k: "Pricing", v: "On request" },
   ],
   does: [
@@ -89,7 +89,9 @@ export const ROADMAP: RoadmapItem[] = [
   { product: "esyit", title: "Inside your ticketing tool", text: `${NOT_YET} EsyIT Manage would work inside the ticketing tool you already use, starting with Jira Service Management, then Zendesk, Freshdesk and Zoho Desk, and later a connector you can customise. The first step only adds an internal note with a category and a suggested next step. It changes nothing in the ticket.` },
   { product: "esyit", title: "More everyday requests", text: `${NOT_YET} Answers drawn from your own guides, and fixes for a locked account, a lost second factor and group membership, each going to a named approver first.` },
   { product: "secure", title: "Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS and Azure, for Google Cloud projects.` },
-  { product: "secure", title: "More places to check", text: `${NOT_YET} Microsoft 365 and Google Workspace settings, Kubernetes clusters, and a small agent for servers inside your own network.` },
+  { product: "secure", title: "Microsoft 365 and Google Workspace settings", text: `${NOT_YET} Read-only checks of your sign-in and sharing settings, such as multi-factor sign-in, old sign-in methods, administrator roles and outside guests.` },
+  { product: "secure", title: "Kubernetes", text: `${NOT_YET} Read-only checks of the access rules and exposure of your Kubernetes clusters.` },
+  { product: "secure", title: "Servers inside your own network", text: `${NOT_YET} A small agent you install that only connects outwards, to check servers that are not in a cloud account.` },
 ];
 
 export const SECURE_MODULES: Module[] = [

@@ -76,3 +76,12 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 1. ~~B0: shared security core~~ **done** (adapters in front of the existing tables, no data migration).
 2. ~~Small gaps in B1 to B4~~ **done**.
 3. ~~B5 Shadow AI Guard~~ **done**. ~~B6 API Key Watch~~ **done**. ~~B7 Backup Restore Verifier~~ **done**. ~~B8 AI Agent Firewall~~ **done**. All of B0 to B8 are built and the audit gaps are closed; remaining work is real-world verification (nothing has run against real AWS, Microsoft, Google, HIBP, Slack/Teams or SMTP), legal review of the placeholder texts, the external penetration test and first CI runs.
+
+## Upcoming (decided, not started; the website lists these as "Planned, not available yet")
+Owner decision, December 2026: these are skipped for now and wait for a "go" each.
+- **Google Cloud** (security and cost checks, with the BigQuery billing-export guide): design in `docs/SECURE_WATCH_V2_PLAN.md`.
+- **Microsoft 365 and Google Workspace posture checks** (read-only, no cost checks).
+- **Kubernetes** (read-only RBAC).
+- **On-prem agent** for servers in a customer's own network (outbound-only connection; its own design).
+- **EsyIT Manage v2:** ticketing-tool integration, starting with Jira Service Management, on hold.
+Built since B8: Cloud Watchdog on Azure and per-company scan schedules (`docs/connect-azure.md`, `docs/cloud-watchdog.md`).
