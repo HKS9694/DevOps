@@ -1,5 +1,7 @@
 # Deployment guide (AWS)
 
+Running somewhere else, or want the shortest path with the minimum settings? See [`deploy/`](../deploy/README.md) (Docker Compose, Kubernetes, AWS summary, other platforms). This page is the long AWS version.
+
 **Nothing in this repository has been applied to AWS.** The Terraform passes `fmt` and `validate` and has static
 checks, but it has never been planned or applied, the Docker images have never been built in the environment that
 wrote them (CI builds them), and Prowler, ClamAV, WAF and IAM behaviour are written from documentation. Treat the first

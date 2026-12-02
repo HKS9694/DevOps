@@ -11,7 +11,9 @@ from app.backups.records import BackupRec, Inventory, ResourceRec
 from app.watchdog.aws import FakeAwsConnector, FakeAwsSession, PolicyDoc
 from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
 
-NOW = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+# The real current time, not a fixed date: the API endpoints these tests call read the real clock, so a fixed date would turn every
+# backup "stale" (older than the 26-hour freshness limit) a day after it was written, and the tests would fail on their own.
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
 ACCT = "123456789012"
 RO = [PolicyDoc("p", {"Statement": [{"Effect": "Allow", "Action": ["rds:Describe*"], "Resource": "*"}]})]
 

@@ -1,0 +1,33 @@
+# Apply everything with:   kubectl apply -k .      (after editing configmap.yaml, ingress.yaml and the image names below)
+# The secret is NOT part of this: create it first (README.md, step 3). The bots and the throw-away datastores are in optional/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: esyshapes
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - worker.yaml
+  - web.yaml
+  - cronjobs.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+# Point the image names at your registry and release. `REGISTRY/...:TAG` in the manifests is a placeholder.
+# Build and push them with ../scripts/build-images.sh (REGISTRY=... TAG=... PUSH=1).
+images:
+  - name: REGISTRY/esyshapes-api
+    newName: registry.example.com/myteam/esyshapes-api
+    newTag: "2026-12-02"
+  - name: REGISTRY/esyshapes-worker
+    newName: registry.example.com/myteam/esyshapes-worker
+    newTag: "2026-12-02"
+  - name: REGISTRY/esyshapes-web
+    newName: registry.example.com/myteam/esyshapes-web
+    newTag: "2026-12-02"
+  - name: REGISTRY/esyshapes-slack
+    newName: registry.example.com/myteam/esyshapes-slack
+    newTag: "2026-12-02"
+  - name: REGISTRY/esyshapes-teams
+    newName: registry.example.com/myteam/esyshapes-teams
+    newTag: "2026-12-02"

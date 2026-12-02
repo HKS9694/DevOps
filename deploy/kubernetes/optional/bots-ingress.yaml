@@ -1,0 +1,48 @@
+# Public HTTPS routes for the chat bots (apply together with optional/slack.yaml and/or optional/teams.yaml).
+# Slack posts to https://<bots host>/slack/events ; Teams posts to https://<bots host>/teams/<bot_key>/messages.
+# Same notes as ../ingress.yaml (class, annotations, certificates). Remove the path of a bot you do not run.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: esyshapes-bots
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: bots}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [CHANGE_ME-bots.example.com]
+      secretName: esyshapes-bots-tls
+  rules:
+    - host: CHANGE_ME-bots.example.com
+      http:
+        paths:
+          - path: /slack
+            pathType: Prefix
+            backend:
+              service: {name: esyshapes-slack, port: {number: 3000}}
+          - path: /teams
+            pathType: Prefix
+            backend:
+              service: {name: esyshapes-teams, port: {number: 3978}}
+---
+# The ingress controller may reach the bots (the default-deny rule in ../networkpolicy.yaml blocks everything else).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bots-from-ingress-controller
+  namespace: esyshapes
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [slack, teams]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+      ports:
+        - {port: 3000, protocol: TCP}
+        - {port: 3978, protocol: TCP}

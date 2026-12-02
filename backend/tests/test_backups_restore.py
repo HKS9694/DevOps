@@ -12,7 +12,9 @@ from app.watchdog.aws import AwsError, BotoSession, FakeAwsConnector, PolicyDoc
 from tests.conftest import ADMIN
 from tests.test_backups_service import ACCT, Env, res
 
-NOW = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+# The real current time, not a fixed date: the API endpoints these tests call read the real clock, so a fixed date would turn every
+# backup "stale" (older than the 26-hour freshness limit) a day after it was written, and the tests would fail on their own.
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
 SBX = "999988887777"
 SBX_ARN = f"arn:aws:iam::{SBX}:role/restore-sandbox"
 GOOD = [PolicyDoc("sandbox", {"Statement": [

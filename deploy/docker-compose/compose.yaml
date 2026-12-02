@@ -1,0 +1,201 @@
+# Whole platform on one machine with Docker Compose. See README.md in this folder.
+# Run from this folder:   docker compose up -d --build
+#
+# NOT started by the author (no container engine was available when this was written). It passes `docker compose config`
+# (syntax and variable checks), which is all that was verified. Your first `up` is the real test.
+#
+# Each service gets only the settings it needs (no shared env_file), so for example the api never sees AUTH_SECRET.
+name: esyshapes
+
+x-backend-env: &backend-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:-helpdesk}
+  DB_USER: ${POSTGRES_USER:-helpdesk}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  DB_SSLMODE: disable # the database is on the private compose network; use "require" for an external database
+  ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+  BOT_SERVICE_TOKEN: ${BOT_SERVICE_TOKEN:?set BOT_SERVICE_TOKEN in .env}
+  REDIS_URL: redis://redis:6379/0
+  OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
+  OIDC_AUDIENCE: ${OIDC_AUDIENCE:-it-api}
+  OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
+  OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
+  OIDC_STAFF_ROLE: ${OIDC_STAFF_ROLE:-it-staff}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  PUBLIC_WEB_URL: ${APP_URL:?set APP_URL in .env}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  FREE_SCAN_PEPPER: ${FREE_SCAN_PEPPER:-}
+  FREE_SCAN_TRUST_XFF: "1" # the dashboard forwards the visitor's address; the api is not reachable from outside
+  HIBP_API_KEY: ${HIBP_API_KEY:-}
+  ENQUIRY_NOTIFY_EMAIL: ${ENQUIRY_NOTIFY_EMAIL:-}
+  LLM_ENABLED: ${LLM_ENABLED:-false}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  WATCHDOG_AWS_ACCOUNT_ID: ${WATCHDOG_AWS_ACCOUNT_ID:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-helpdesk}
+      POSTGRES_USER: ${POSTGRES_USER:-helpdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Runs once per release and must finish with exit code 0 before the api starts.
+  migrate:
+    image: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}
+    build: ../../backend
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}
+    build: ../../backend
+    restart: unless-stopped
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:8000:8000" # this machine only, so you can create the first company with curl. Never publish it to the internet.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Background scans and schedules. Uses the image with Prowler added, so the AWS and Azure security checks can run.
+  worker:
+    image: ${REGISTRY:-esyshapes}/esyshapes-worker:${TAG:-local}
+    build:
+      context: ../docker
+      dockerfile: worker-with-prowler.Dockerfile
+      args:
+        BACKEND_IMAGE: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-} # only for AWS scans: a key that may do sts:AssumeRole and nothing else
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Every 5 minutes: starts the scans that are due. The daily jobs run from the host's cron (see cron.example).
+  scheduler:
+    image: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}
+    restart: unless-stopped
+    environment: *backend-env
+    command: ["sh", "-c", "while true; do python -m app.jobs schedule-tick; sleep 300; done"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # One-off jobs: docker compose --profile jobs run --rm job leaks    (also keys, backups, purge, qa, security-daily)
+  job:
+    profiles: ["jobs"]
+    image: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}
+    entrypoint: ["python", "-m", "app.jobs"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: ${REGISTRY:-esyshapes}/esyshapes-web:${TAG:-local}
+    build: ../../web
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:8000
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-it-web}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_INSECURE_HTTP: ${OIDC_INSECURE_HTTP:-false}
+      SITE_CONTACT_EMAIL: ${SITE_CONTACT_EMAIL:-}
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
+
+  slack:
+    profiles: ["slack"]
+    image: ${REGISTRY:-esyshapes}/esyshapes-slack:${TAG:-local}
+    build:
+      context: ../../bots
+      dockerfile: slack/Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:8000
+      BOT_SERVICE_TOKEN: ${BOT_SERVICE_TOKEN:?set BOT_SERVICE_TOKEN in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-} # required by the Slack bot itself; it refuses to start without it
+      PORT: "3000"
+      HEALTH_PORT: "3001"
+    depends_on:
+      - api
+
+  teams:
+    profiles: ["teams"]
+    image: ${REGISTRY:-esyshapes}/esyshapes-teams:${TAG:-local}
+    build:
+      context: ../../bots
+      dockerfile: teams/Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:8000
+      BOT_SERVICE_TOKEN: ${BOT_SERVICE_TOKEN:?set BOT_SERVICE_TOKEN in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      PORT: "3978"
+    depends_on:
+      - api
+
+  # HTTPS with automatic certificates (Let's Encrypt) in front of the dashboard and the bots. Enable with --profile https.
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_HOST: ${APP_HOST:-app.invalid} # set both hosts in .env before using --profile https
+      BOTS_HOST: ${BOTS_HOST:-bots.invalid}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  caddy_data:

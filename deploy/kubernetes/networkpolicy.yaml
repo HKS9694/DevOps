@@ -1,0 +1,46 @@
+# Network rules. They only take effect if your cluster's network plugin enforces NetworkPolicy (Calico, Cilium, the cloud
+# providers' network policy add-ons...); on a plugin that does not, they are silently ignored, so check yours.
+#
+# 1. Nothing is reachable by default.
+# 2. The api accepts connections only from the dashboard and the bots (inside this namespace).
+# 3. The dashboard accepts connections only from the ingress controller. CHANGE the label below if your controller lives elsewhere.
+# Outbound traffic is NOT restricted here (pods need your identity provider, the database, cloud APIs, SMTP...). Tighten it for your environment.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: esyshapes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-dashboard-and-bots
+  namespace: esyshapes
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: api}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/component, operator: In, values: [web, slack, teams]}
+      ports: [{port: 8000, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-ingress-controller
+  namespace: esyshapes
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+      ports: [{port: 3000, protocol: TCP}]

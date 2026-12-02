@@ -1,0 +1,115 @@
+# Database migrations. Runs once per release. Before each upgrade delete the old Job (a Job cannot be changed):
+#   kubectl -n esyshapes delete job esyshapes-migrate --ignore-not-found
+# The api and worker wait for the database to reach the newest migration, so the order of `kubectl apply` does not matter.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: esyshapes-migrate
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: migrate}
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: migrate}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: REGISTRY/esyshapes-api:TAG
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_HOST}
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_PORT}
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_NAME}
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_USER}
+            - name: DB_SSLMODE
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_SSLMODE}
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: REDIS_URL}
+            - name: OIDC_ISSUER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_ISSUER}
+            - name: OIDC_AUDIENCE
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_AUDIENCE}
+            - name: OIDC_JWKS_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_JWKS_URL}
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_HOST}
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_PORT}
+            - name: SMTP_FROM
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_FROM}
+            - name: ENQUIRY_NOTIFY_EMAIL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: ENQUIRY_NOTIFY_EMAIL}
+            - name: LLM_ENABLED
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: LLM_ENABLED}
+            - name: WATCHDOG_AWS_ACCOUNT_ID
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_AWS_ACCOUNT_ID}
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: LOG_LEVEL}
+            - name: PUBLIC_WEB_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: APP_URL}
+            - name: FREE_SCAN_TRUST_XFF
+              value: "1"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: DB_PASSWORD}
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ADMIN_TOKEN}
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ENCRYPTION_KEY}
+            - name: BOT_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: BOT_SERVICE_TOKEN}
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: SMTP_USER, optional: true}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: SMTP_PASSWORD, optional: true}
+            - name: FREE_SCAN_PEPPER
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: FREE_SCAN_PEPPER, optional: true}
+            - name: HIBP_API_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: HIBP_API_KEY, optional: true}
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ANTHROPIC_API_KEY, optional: true}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]

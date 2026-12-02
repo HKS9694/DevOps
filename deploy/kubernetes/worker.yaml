@@ -1,0 +1,160 @@
+# Background scans and schedules. Uses the image with Prowler added (deploy/docker/worker-with-prowler.Dockerfile).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esyshapes-worker
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: worker}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: worker}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: worker}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        # Waits until the database is at the newest migration, so a new release never starts before `esyshapes-migrate` is done.
+        - name: wait-for-migrations
+          image: REGISTRY/esyshapes-api:TAG
+          command: ["sh", "-c", "until alembic current 2>/dev/null | grep -q '(head)'; do echo waiting for migrations; sleep 3; done"]
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_HOST}
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_PORT}
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_NAME}
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_USER}
+            - name: DB_SSLMODE
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_SSLMODE}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: DB_PASSWORD}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      containers:
+        - name: worker
+          image: REGISTRY/esyshapes-worker:TAG
+          command: ["python", "-m", "app.worker"]
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_HOST}
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_PORT}
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_NAME}
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_USER}
+            - name: DB_SSLMODE
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: DB_SSLMODE}
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: REDIS_URL}
+            - name: OIDC_ISSUER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_ISSUER}
+            - name: OIDC_AUDIENCE
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_AUDIENCE}
+            - name: OIDC_JWKS_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_JWKS_URL}
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_HOST}
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_PORT}
+            - name: SMTP_FROM
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SMTP_FROM}
+            - name: ENQUIRY_NOTIFY_EMAIL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: ENQUIRY_NOTIFY_EMAIL}
+            - name: LLM_ENABLED
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: LLM_ENABLED}
+            - name: WATCHDOG_AWS_ACCOUNT_ID
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_AWS_ACCOUNT_ID}
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: LOG_LEVEL}
+            - name: PUBLIC_WEB_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: APP_URL}
+            - name: FREE_SCAN_TRUST_XFF
+              value: "1"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: DB_PASSWORD}
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ADMIN_TOKEN}
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ENCRYPTION_KEY}
+            - name: BOT_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: BOT_SERVICE_TOKEN}
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: SMTP_USER, optional: true}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: SMTP_PASSWORD, optional: true}
+            - name: FREE_SCAN_PEPPER
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: FREE_SCAN_PEPPER, optional: true}
+            - name: HIBP_API_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: HIBP_API_KEY, optional: true}
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: ANTHROPIC_API_KEY, optional: true}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: AWS_ACCESS_KEY_ID, optional: true}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: AWS_SECRET_ACCESS_KEY, optional: true}
+            - name: AWS_DEFAULT_REGION
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: AWS_DEFAULT_REGION}
+
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}   # Prowler is the heavy part
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

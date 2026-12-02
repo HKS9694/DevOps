@@ -1,0 +1,27 @@
+# HTTPS in front of the dashboard. Written for the ingress-nginx controller; change `ingressClassName` and the annotations for
+# yours (Traefik, GKE, AWS Load Balancer Controller, Azure Application Gateway...). The api is never routed from here.
+#
+# Certificates: either create the TLS secret yourself, or let cert-manager issue it (uncomment the annotation and give it your issuer).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: esyshapes-web
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "12m"      # evidence uploads are limited to 10 MB by default
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [CHANGE_ME-app.example.com]
+      secretName: esyshapes-web-tls
+  rules:
+    - host: CHANGE_ME-app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: esyshapes-web, port: {number: 3000}}

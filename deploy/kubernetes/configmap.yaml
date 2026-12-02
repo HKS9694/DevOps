@@ -1,0 +1,32 @@
+# Settings that are NOT secret. Edit the values marked CHANGE_ME, then apply. Secrets go in the Secret (see README.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: esyshapes-config
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes}
+data:
+  # --- Database (PostgreSQL 16). Use a managed database if you can: RDS, Cloud SQL, Azure Database for PostgreSQL.
+  DB_HOST: "CHANGE_ME-postgres-host"        # for the throw-away in-cluster database in optional/dev-datastores.yaml: esyshapes-postgres
+  DB_PORT: "5432"
+  DB_NAME: "helpdesk"
+  DB_USER: "helpdesk"
+  DB_SSLMODE: "require"                      # "disable" only for the in-cluster dev database
+  # --- Redis (job queue). With a password or a managed service, put the full URL in the Secret instead and change the key reference in the manifests.
+  REDIS_URL: "redis://esyshapes-redis:6379/0"
+  # --- Public address of the dashboard (must be https:// except on a test cluster) and your identity provider
+  APP_URL: "https://CHANGE_ME-app.example.com"
+  OIDC_ISSUER: "https://CHANGE_ME-login.example.com/realms/helpdesk"
+  OIDC_CLIENT_ID: "it-web"
+  OIDC_AUDIENCE: "it-api"
+  OIDC_JWKS_URL: ""                          # empty = <issuer>/protocol/openid-connect/certs (Keycloak)
+  # --- Optional features (empty = off)
+  SMTP_HOST: ""
+  SMTP_PORT: "587"
+  SMTP_FROM: ""
+  ENQUIRY_NOTIFY_EMAIL: ""
+  SITE_CONTACT_EMAIL: ""
+  LLM_ENABLED: "false"
+  WATCHDOG_AWS_ACCOUNT_ID: ""                # your AWS account id, only if you offer AWS checks
+  AWS_DEFAULT_REGION: "us-east-1"
+  LOG_LEVEL: "INFO"

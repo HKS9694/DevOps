@@ -1,0 +1,70 @@
+# The dashboard and the company website. Exposed to the internet only through ingress.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esyshapes-web
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: REGISTRY/esyshapes-web:TAG
+          ports: [{containerPort: 3000}]
+          env:
+            - name: BACKEND_URL
+              value: "http://esyshapes-api:8000"
+            - name: APP_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: APP_URL}
+            - name: OIDC_ISSUER
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_ISSUER}
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: OIDC_CLIENT_ID}
+            - name: SITE_CONTACT_EMAIL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: SITE_CONTACT_EMAIL}
+            - name: AUTH_SECRET
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: AUTH_SECRET}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: esyshapes-secrets, key: OIDC_CLIENT_SECRET, optional: true}
+          livenessProbe:  {httpGet: {path: /login, port: 3000}, initialDelaySeconds: 30, periodSeconds: 30, timeoutSeconds: 5}
+          readinessProbe: {httpGet: {path: /login, port: 3000}, initialDelaySeconds: 10, periodSeconds: 10, timeoutSeconds: 5}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: next-cache, mountPath: /app/.next/cache}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: next-cache, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: esyshapes-web
+  namespace: esyshapes
+  labels: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: esyshapes, app.kubernetes.io/component: web}
+  ports: [{name: http, port: 3000, targetPort: 3000}]

@@ -1,0 +1,11 @@
+# Daily jobs for a single-server (Docker Compose) deployment. Install with:  crontab -e   (paste the lines you need)
+# Times are the server's clock. Each job is safe to run twice. Change /opt/esyshapes/deploy/docker-compose to where you put the repository.
+# The 5-minute schedule check is NOT here: the "scheduler" service already does it.
+COMPOSE="docker compose --profile jobs -f /opt/esyshapes/deploy/docker-compose/compose.yaml run --rm -T job"
+
+30 2 * * *  $COMPOSE leaks            >> /var/log/esyshapes-jobs.log 2>&1   # breach scan (needs HIBP_API_KEY)
+30 3 * * *  $COMPOSE keys             >> /var/log/esyshapes-jobs.log 2>&1   # API key inventory
+45 3 * * *  $COMPOSE backups          >> /var/log/esyshapes-jobs.log 2>&1   # backup checks
+0  4 * * *  $COMPOSE purge           >> /var/log/esyshapes-jobs.log 2>&1   # deletes expired data
+30 4 * * *  $COMPOSE qa              >> /var/log/esyshapes-jobs.log 2>&1   # quality scores
+30 5 * * *  $COMPOSE security-daily  >> /var/log/esyshapes-jobs.log 2>&1   # daily digest

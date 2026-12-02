@@ -91,6 +91,13 @@ from MFA counts and Cloud Watchdog, scores per framework and a PDF report. Conte
 `backend/app/compliance/content/`; adding a country needs no code. **Legal content is unreviewed placeholders**: see
 `docs/readiness.md`.
 
+## Deploy it anywhere: `deploy/`
+Point-to-point guides with the **minimum configuration** for each place you might run it: **Docker Compose** on one server,
+**Kubernetes** (kustomize manifests), **AWS** (the Terraform in `infra/`, condensed), and **any other platform** (Azure Container Apps,
+Google Cloud Run, Render/Fly/Railway-style PaaS). Start at `deploy/README.md`; every setting is in `deploy/CONFIG.md`;
+`deploy/scripts/` has `gen-secrets.sh`, `preflight.sh` and `build-images.sh`. None of it has been applied to a real environment yet; the guides
+say exactly what was and was not checked.
+
 ## Infrastructure and deployment (Phase 10)
 Terraform for AWS (VPC, encrypted RDS and Redis, ECS Fargate, HTTPS load balancer with a WAF, KMS, Secrets Manager, 180-day logs,
 alarms, scheduled jobs) in `infra/`, Dockerfiles per service, and GitHub Actions: CI builds and scans the images and checks
