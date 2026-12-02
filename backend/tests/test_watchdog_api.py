@@ -83,7 +83,8 @@ def test_scan_end_to_end_findings_cards_summary_and_alert(rig):
     assert [x["severity"] for x in data] == ["high", "high", "high", "low", "low"]            # worst first
     top = data[0]
     assert set(top) == {"id", "category", "check_id", "title", "why", "fix", "resource", "region", "severity", "status",
-                        "est_monthly_saving_cents", "first_seen_at", "last_seen_at"}
+                        "est_monthly_saving_cents", "currency", "provider", "account_ref", "first_seen_at", "last_seen_at"}
+    assert (top["provider"], top["currency"]) == ("aws", "USD") and top["account_ref"] == "123456789012"
     assert top["title"] and top["fix"] and "guarantee" not in (top["why"] + top["fix"]).lower()
     cost = rig.client.get("/security/aws/findings", params={"category": "cost"}, headers=e.admin).json()
     assert [(c["resource"], c["est_monthly_saving_cents"]) for c in cost] == [("vol-1", 800)]

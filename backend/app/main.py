@@ -16,6 +16,7 @@ from app.ai import TicketAI
 from app.auth import Actor, Authn, current_actor, current_user, get_authn
 from app.backups.api import router as backups_router
 from app.bot_api import router as bot_router
+from app.cloud_azure_api import router as cloud_azure_router
 from app.cloud_schedule_api import router as cloud_schedule_router
 from app.compliance_api import admin_router as compliance_admin_router
 from app.compliance_api import router as compliance_router
@@ -77,6 +78,7 @@ app.include_router(compliance_admin_router)
 app.include_router(watchdog_router)
 app.include_router(watchdog_admin_router)
 app.include_router(cloud_schedule_router)
+app.include_router(cloud_azure_router)
 
 
 @app.get("/healthz", include_in_schema=False)

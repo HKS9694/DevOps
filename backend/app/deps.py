@@ -105,6 +105,12 @@ def get_aws_connector():
     return BotoConnector()
 
 
+def get_azure_arm_factory():
+    """Builds the Azure client for a connection's config (tests replace this with a fake). No network until it is used."""
+    from app.cloud.azure import HttpAzureArm
+    return HttpAzureArm
+
+
 def get_cloud_providers():
     """Every cloud this deployment can scan, by name. AWS needs WATCHDOG_AWS_ACCOUNT_ID; others are added per provider."""
     from app.cloud.provider import build_registry

@@ -180,16 +180,17 @@ def _finding_out(f: m.WatchdogFinding) -> dict:
     c = card(f.check_id)
     return {"id": f.id, "category": f.category, "check_id": f.check_id, "title": c["title"], "why": c["why"],
             "fix": c["fix"], "resource": f.resource, "region": f.region, "severity": f.severity, "status": f.status,
-            "est_monthly_saving_cents": f.est_monthly_saving_cents,
+            "est_monthly_saving_cents": f.est_monthly_saving_cents, "currency": f.currency,
+            "provider": f.provider, "account_ref": f.account_ref,
             "first_seen_at": f.first_seen_at.isoformat(), "last_seen_at": f.last_seen_at.isoformat()}
 
 
 @router.get("/findings")
 def list_findings(response: Response, category: str | None = None, severity: str | None = None,
-                  status: str = "open", limit: int = 50, offset: int = 0,
+                  status: str = "open", limit: int = 50, offset: int = 0, provider: str | None = None,
                   user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)):
     if category not in (None, "security", "cost") or severity not in (None, "high", "medium", "low") \
-            or status not in ("open", "new", "acknowledged", "resolved"):
+            or status not in ("open", "new", "acknowledged", "resolved") or provider not in (None, "aws", "azure", "gcp"):
         raise HTTPException(422, "unknown filter")
     if not (1 <= limit <= 200) or offset < 0:
         raise HTTPException(422, "invalid paging")
@@ -198,6 +199,8 @@ def list_findings(response: Response, category: str | None = None, severity: str
         where.append(m.WatchdogFinding.category == category)
     if severity:
         where.append(m.WatchdogFinding.severity == severity)
+    if provider:
+        where.append(m.WatchdogFinding.provider == provider)
     where.append(m.WatchdogFinding.status.in_(["new", "acknowledged"]) if status == "open"
                  else m.WatchdogFinding.status == status)
     total = db.scalar(select(func.count()).select_from(m.WatchdogFinding).where(*where)) or 0
@@ -208,6 +211,14 @@ def list_findings(response: Response, category: str | None = None, severity: str
     return [_finding_out(f) for f in rows]
 
 
+def _savings_by_currency(open_: list[m.WatchdogFinding]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for f in open_:
+        if f.category == "cost" and f.est_monthly_saving_cents:
+            out[f.currency] = out.get(f.currency, 0) + f.est_monthly_saving_cents
+    return out
+
+
 @router.get("/summary")
 def summary(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)):
     """Counts of open findings and an advisory score. Not a certification or a compliance result."""
@@ -216,7 +227,10 @@ def summary(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db
     sec = [f for f in open_ if f.category == "security"]
     n = {s: sum(1 for f in sec if f.severity == s) for s in ("high", "medium", "low")}
     return {"open_security": n, "open_cost": sum(1 for f in open_ if f.category == "cost"),
-            "est_monthly_saving_cents": sum(f.est_monthly_saving_cents or 0 for f in open_ if f.category == "cost"),
+            # US dollars only: savings in another currency are never added to them (see savings_by_currency)
+            "est_monthly_saving_cents": sum(f.est_monthly_saving_cents or 0 for f in open_ if f.category == "cost" and f.currency == "USD"),
+            "savings_by_currency": _savings_by_currency(open_),
+            "open_by_provider": {p: sum(1 for f in open_ if f.provider == p) for p in sorted({f.provider for f in open_})},
             "advisory_score": max(0, 100 - 15 * n["high"] - 5 * n["medium"] - n["low"]),
             "note": "Advisory risk score from automated checks. Not a certification or guarantee."}
 

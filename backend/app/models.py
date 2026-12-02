@@ -504,7 +504,7 @@ class VerifiedAsset(Base):
     __table_args__ = (UniqueConstraint("tenant_id", "type", "value"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
-    type: Mapped[str] = mapped_column(String(20))                         # domain | aws_account
+    type: Mapped[str] = mapped_column(String(20))                         # domain | aws_account | azure_subscription
     value: Mapped[str] = mapped_column(String(300))
     method: Mapped[str] = mapped_column(String(24))                       # dns_txt | external_id_role
     status: Mapped[str] = mapped_column(String(12), default="verified")  # verified | unverified

@@ -79,6 +79,10 @@ def sync_assets(db: Session, tenant_id: int) -> None:
     for c in db.scalars(select(m.AwsConnection).where(m.AwsConnection.tenant_id == tenant_id)):
         wanted[("aws_account", c.account_id)] = ("external_id_role", "verified" if c.status == "connected" else "unverified",
                                                   c.last_checked_at if c.status == "connected" else None, c.last_checked_at)
+    for cc in db.scalars(select(m.CloudConnection).where(m.CloudConnection.tenant_id == tenant_id, m.CloudConnection.provider == "azure")):
+        for sub in (s for s in cc.account_refs.split(",") if s):
+            wanted[("azure_subscription", sub)] = ("app_registration", "verified" if cc.status == "connected" else "unverified",
+                                                   cc.last_checked_at if cc.status == "connected" else None, cc.last_checked_at)
     have = {(a.type, a.value): a for a in db.scalars(select(m.VerifiedAsset).where(m.VerifiedAsset.tenant_id == tenant_id))}
     for (typ, value), (method, status, verified_at, checked) in wanted.items():
         a = have.get((typ, value))
