@@ -60,6 +60,7 @@ BUILT = "the filter list passed to where(*where) starts with the tenant conditio
 GLOBAL = "deliberate global lookup by an opaque, unique key; the result then carries the tenant"
 SCOPED = "the parent assessment was fetched with a tenant check immediately before"
 REVIEWED = {
+    ("app/owner_api.py", 'stmt = select(m.AuditLog).where(m.AuditLog.actor.like("owner:%"))'): "owner console by design: lists only rows whose actor is the owner (never employees' or admins' own actions); the router needs the owner role + allowlisted email",
     ("app/auth.py", "user = db.get(m.User, ident.user_id)"): "the identity row (issuer + subject, unique) names its user",
     ("app/auth.py", "ident = db.scalar(select(m.UserIdentity).where(m.UserIdentity.issuer == claims.issuer,"): GLOBAL,
     ("app/auth.py", "users = db.scalars(select(m.User).where(m.User.email == claims.email)).all()"): "first-login linking: more than one match is refused as ambiguous",

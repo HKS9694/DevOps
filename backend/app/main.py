@@ -30,6 +30,7 @@ from app.keys.api import router as keys_router
 from app.llm_usage import month_bounds
 from app.logging_config import request_id_var, setup_logging
 from app.oidc import AuthError
+from app.owner_api import router as owner_router
 from app.plans_api import admin_router as plans_admin_router
 from app.plans_api import router as plans_router
 from app.public_api import router as public_router
@@ -80,6 +81,7 @@ app.include_router(watchdog_router)
 app.include_router(watchdog_admin_router)
 app.include_router(cloud_schedule_router)
 app.include_router(cloud_azure_router)
+app.include_router(owner_router)
 
 
 @app.get("/healthz", include_in_schema=False)

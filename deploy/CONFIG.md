@@ -15,6 +15,7 @@ Secrets are marked **secret**: keep them in your platform's secret store (or a p
 | `BOT_SERVICE_TOKEN` (**secret**) | For Slack or Teams | Shared secret between the bots and the api. Unset: `/bot/*` answers 503 |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | For dashboard sign-in | How the api verifies login tokens. Unset: bearer login is off. `OIDC_JWKS_URL` defaults to Keycloak's path |
 | `OIDC_ROLES_CLAIM`, `OIDC_STAFF_ROLE` | Optional | Where roles are in the token (default `realm_access.roles`) and which role marks your own staff (default `it-staff`) |
+| `OIDC_OWNER_ROLE`, `OWNER_EMAILS`, `OWNER_REAUTH_SECONDS` | Optional | The platform owner's console API (`/owner/*`). Needs the role (default `platform-owner`) **and** an email in the comma-separated `OWNER_EMAILS` allowlist; empty allowlist means nobody is an owner. Changes need a sign-in within `OWNER_REAUTH_SECONDS` (default 3600) |
 | `REDIS_URL` | For the worker | Job queue. Set it on the **api too** so it queues scans; unset, the api runs a scan inside the request (local development only) |
 | `LOG_LEVEL` | Optional | `INFO` by default |
 
