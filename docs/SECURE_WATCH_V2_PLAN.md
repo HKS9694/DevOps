@@ -1,8 +1,8 @@
 # EsySecure Watch v2: Cloud Watchdog on AWS, Azure and GCP, plus later infra (plan, not built)
 
-Status: **Phase 1 built (provider boundary for scans + schedules, AWS only); Phases 2 to 6 not started.** Each phase
+Status: **Phase 1 (provider boundary and schedules) and Phase 2 (Azure security + cost) built; Phases 3 to 6 not started.** Each phase
 gets its own short plan (files, tables, tests) and approval before code; the owner says "go" for each. Phase 1 details are in
-`docs/cloud-watchdog.md` (Scan schedules). Real-account checks (Prowler ids, schedules against live AWS) are still not done.
+`docs/cloud-watchdog.md` (Scan schedules), Phase 2 in `docs/connect-azure.md`. Real-account checks (Prowler ids, schedules against live AWS) are still not done.
 
 Readiness note: advisory checks only. No guarantee of security or compliance, no "you will save X" claims.
 

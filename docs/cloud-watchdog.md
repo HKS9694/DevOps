@@ -1,4 +1,4 @@
-# Cloud Watchdog (Product B, module 2): read-only AWS checks
+# Cloud Watchdog (Product B, module 2): read-only AWS and Azure checks
 
 Advisory readiness information from automated checks. It is not a certification, an audit result or a
 guarantee that an account is secure, and nothing in the product says otherwise. It never changes
@@ -51,6 +51,17 @@ environment only; they are never stored or logged. Our own AWS identity needs `s
 - A scan is queued (`POST /security/aws/scan`; RQ when `REDIS_URL` is set, inline in local development) and
   limited to one scan of each kind per tenant per `WATCHDOG_MIN_SCAN_HOURS` (default 6). `python -m app.jobs watchdog` scans every
   enabled tenant once, by hand; scheduled scans use the schedules below.
+
+## Azure (second cloud)
+Azure is a second provider behind the same scan service: setup, roles, checks, limits and what is not verified are in
+`docs/connect-azure.md`. In short: the customer's own Entra app with Reader, Security Reader and Cost Management Reader; our read-only
+role check before every scan; Prowler for Azure for security and our own cost checks; findings keyed by provider and subscription so one
+cloud's scan never resolves another's; savings never added across currencies.
+- **Client secret hand-off (isolated runner):** the worker writes the secret as one object under `inputs/` in the hand-off bucket
+  (private, versioned, KMS-encrypted by default, expires in a day) and tells the Fargate task only the object's name. The task reads it,
+  deletes that exact version before it runs anything, and gives it only to the Prowler process; the worker deletes it again afterwards.
+  The scanner role may read and delete only `inputs/*`. Terraform change in `infra/modules/ecs/main.tf`; applying it is the owner's job.
+- A company with several clouds gets one scan record per cloud. A rejected or failed cloud never stops the others.
 
 ## Scan schedules
 A company admin chooses when scans run (Cloud page, "Schedule"). Security checks and cost checks have separate schedules:

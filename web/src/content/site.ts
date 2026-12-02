@@ -9,7 +9,7 @@ export const COMPANY = {
   tagline: "IT · Cloud · Security",
   heroTitle: "IT help for your staff. Security checks for your accounts.",
   heroText:
-    "Your people ask for help in Slack or Teams. The request is sorted and logged, and anything risky waits for the right approver. Or point our checks at your AWS account and get a list of what to fix, written in plain words.",
+    "Your people ask for help in Slack or Teams. The request is sorted and logged, and anything risky waits for the right approver. Or point our checks at your AWS or Azure account and get a list of what to fix, written in plain words.",
   intro: "EsyShapes makes IT help and security software for companies of any size, and for the IT providers who look after them.",
   about: [
     "We have two products, EsyIT Manage and EsySecure Watch. They are separate: each has its own pages, its own login and its own menu, and a company can use one or both.",
@@ -17,10 +17,10 @@ export const COMPANY = {
   ],
   glance: [
     { k: "Built for", v: "Companies of any size, and the IT providers who look after them" },
-    { k: "Works with", v: "Microsoft 365, Google Workspace, Slack, Microsoft Teams and AWS" },
+    { k: "Works with", v: "Microsoft 365, Google Workspace, Slack, Microsoft Teams, AWS and Azure" },
     { k: "Risky actions", v: "A named person approves them, and unanswered requests expire" },
     { k: "Our access to your cloud", v: "Read-only. We look, we do not change" },
-    { k: "Coming next", v: "Ticketing-tool integration, Azure and GCP, scan schedules. Planned, not available yet" },
+    { k: "Coming next", v: "Ticketing-tool integration and Google Cloud. Planned, not available yet" },
     { k: "Pricing", v: "On request" },
   ],
   does: [
@@ -38,7 +38,7 @@ export type Step = { title: string; text: string };
 export const WHY: Step[] = [
   { title: "A person approves risky changes", text: "A password reset, or an access change made from the dashboard, goes to a named approver first. Nobody approves their own request, and a request nobody answers expires." },
   { title: "No passwords in chat", text: "A reset sends the person to Microsoft's or Google's own page. We never set, send or store a password." },
-  { title: "Read-only on your cloud", text: "We look at your AWS account and never change it. Before every scan we check again that the role is still read-only, and if we cannot check, the scan does not run." },
+  { title: "Read-only on your cloud", text: "We look at your AWS account or Azure subscriptions and never change them. Before every scan we check again that the access is still read-only, and if we cannot check, the scan does not run." },
   { title: "Every finding says what to fix", text: "What it is, why it matters, and the steps to change it. No page of raw scanner output." },
   { title: "We say what it does not do", text: "Each product page lists its limits. Results are advisory, and a recovery time is called an estimate until a test restore measures it." },
   { title: "Staff are told first", text: "The browser extension does nothing until your administrator confirms employees have seen the notice. It reports the site, the kind of data and what happened, never what was typed." },
@@ -88,7 +88,7 @@ const NOT_YET = "Planned, not available yet.";
 export const ROADMAP: RoadmapItem[] = [
   { product: "esyit", title: "Inside your ticketing tool", text: `${NOT_YET} EsyIT Manage would work inside the ticketing tool you already use, starting with Jira Service Management, then Zendesk, Freshdesk and Zoho Desk, and later a connector you can customise. The first step only adds an internal note with a category and a suggested next step. It changes nothing in the ticket.` },
   { product: "esyit", title: "More everyday requests", text: `${NOT_YET} Answers drawn from your own guides, and fixes for a locked account, a lost second factor and group membership, each going to a named approver first.` },
-  { product: "secure", title: "Azure and Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS, for Azure and Google Cloud accounts, with schedules for those too.` },
+  { product: "secure", title: "Google Cloud", text: `${NOT_YET} The same read-only security checks and cost findings that exist for AWS and Azure, for Google Cloud projects.` },
   { product: "secure", title: "More places to check", text: `${NOT_YET} Microsoft 365 and Google Workspace settings, Kubernetes clusters, and a small agent for servers inside your own network.` },
 ];
 
@@ -105,13 +105,13 @@ export const SECURE_MODULES: Module[] = [
   },
   {
     id: "cloud", name: "Cloud Watchdog",
-    summary: "Reads your AWS account's settings and costs through a read-only role and explains what it finds, for example a security group open to the whole internet.",
+    summary: "Reads the settings and costs of your AWS account and your Azure subscriptions through read-only access and explains what it finds, for example a security group open to the whole internet.",
     how: [
-      { title: "Create a read-only role", text: "Deploy our template in your AWS account. The role can look and cannot change anything." },
-      { title: "Check and scan", text: "We verify the role is still read-only before every scan. Scans run on demand or on a schedule you choose: once or several times a day, weekly or monthly, at a time in your own company's time zone. Security checks and cost checks have separate schedules." },
+      { title: "Give read-only access", text: "For AWS, deploy our template in your account. For Azure, create an app registration in your own directory with the Reader, Security Reader and Cost Management Reader roles. Either way it can look and cannot change anything." },
+      { title: "Check and scan", text: "We verify the access is still read-only before every scan. Scans run on demand or on a schedule you choose: once or several times a day, weekly or monthly, at a time in your own company's time zone. Security checks and cost checks have separate schedules." },
       { title: "Read the cards", text: "Each finding says what it is, why it matters and the steps to fix it. We change nothing for you." },
     ],
-    limits: "Results are advisory output from automated checks. They are not an audit or a certification.",
+    limits: "Results are advisory output from automated checks. They are not an audit or a certification. Azure support is new: so far it has only been tested with simulated Azure responses, not on a customer subscription.",
   },
   {
     id: "readiness", name: "Readiness checklist",
@@ -170,7 +170,7 @@ export const SECURE = {
   name: "EsySecure Watch",
   tagline: "Security checks that say what to fix",
   summary:
-    "Seven modules, each looking at one area: leaked passwords, your AWS account, privacy readiness, AI use at work, API keys, backups and AI agents. Every finding says what it is, why it matters and what to do. They all feed one risk score.",
+    "Seven modules, each looking at one area: leaked passwords, your AWS and Azure accounts, privacy readiness, AI use at work, API keys, backups and AI agents. Every finding says what it is, why it matters and what to do. They all feed one risk score.",
   forWho: "Any company, and the IT providers who look after several. Company administrators use it day to day.",
   how: [
     { title: "Plain words", text: "Each finding says what it is, why it matters and the steps to fix it." },

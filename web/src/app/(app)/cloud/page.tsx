@@ -7,8 +7,9 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { KIND_LABEL, RUN_TEXT, WEEKDAYS, describeSchedule, formatInZone, runReason, zoneChoices, type Kind, type Schedule, type ScheduleList, type ScheduleRun } from "@/lib/schedule";
 import { SEVERITY_LABEL } from "@/lib/security";
-import { CONN_LABEL, cleanCloudFilters, dollars, reasonText, type Connection, type Finding, type Scan, type Summary } from "@/lib/watchdog";
-import { acknowledgeFinding, disconnect, pauseSchedule, resumeSchedule, saveConnection, saveSchedule, saveTimezone, scanNow, verifyRole } from "./actions";
+import { GUID, azureCliSteps, azureReasonText, type AzureConnection } from "@/lib/azure";
+import { CONN_LABEL, PROVIDER_LABEL, cleanCloudFilters, money, reasonText, savingsLine, type Connection, type Finding, type Scan, type Summary } from "@/lib/watchdog";
+import { acknowledgeFinding, disconnect, disconnectAzure, pauseSchedule, resumeSchedule, saveAzure, saveConnection, saveSchedule, saveTimezone, scanNow, verifyAzure, verifyRole } from "./actions";
 
 export const metadata: Metadata = { title: { absolute: "Cloud Watchdog · EsySecure Watch" } };
 const PAGE = 20;
@@ -28,6 +29,15 @@ const NOTICES: Record<string, { text: string; error: boolean }> = {
   bad_interval: { text: "Enter a whole number of hours, up to 744.", error: true },
   too_frequent: { text: "Scans of one kind must be further apart than the minimum gap shown in the schedule section.", error: true },
   bad_schedule: { text: "That schedule could not be saved. Check the values and try again.", error: true },
+  az_saved: { text: "Saved. Now give the app the read-only roles with the steps below, then choose “Check access now”.", error: false },
+  az_verified: { text: "Access checked. See the result below.", error: false },
+  az_disconnected: { text: "Disconnected. Remember to delete the app registration in your Azure directory too.", error: false },
+  az_bad_directory: { text: "Enter your Microsoft Entra directory (tenant) id: a GUID, or your domain such as contoso.onmicrosoft.com.", error: true },
+  az_bad_client: { text: "Enter the application (client) id of your app registration: a GUID.", error: true },
+  az_bad_subscriptions: { text: "Enter between one and five Azure subscription ids (GUIDs), separated by commas.", error: true },
+  az_no_secret: { text: "Enter the client secret of your app registration. It is stored encrypted and never shown again.", error: true },
+  az_bad_secret: { text: "That client secret is too long. Check that you copied the secret value.", error: true },
+  az_bad_input: { text: "That connection could not be saved. Check the ids and the client secret.", error: true },
   bad_input: { text: "Enter your 12-digit AWS account number and the role ARN from the template output.", error: true },
   bad_regions: { text: "Enter up to six AWS regions such as ap-south-1, separated by commas.", error: true },
   wait: { text: "Please wait a moment before checking again.", error: true },
@@ -58,16 +68,27 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
     throw e;
   }
 
+  const tab = (Array.isArray(sp.cloud) ? sp.cloud[0] : sp.cloud) === "azure" ? "azure" : "aws";
+  let azure: AzureConnection = { connected: false };
+  try {
+    azure = (await api<AzureConnection>("/security/cloud/azure", { returnTo: "/cloud" })).data;
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+  }
+  const azureSet = azure.status !== undefined;
+
   let scans: Scan[] = [], findings: Finding[] = [], total = 0, summary: Summary | null = null;
-  if (conn.connected !== undefined && conn.status) {
+  if ((conn.connected !== undefined && conn.status) || azureSet) {
     scans = (await api<Scan[]>("/security/aws/scans", { returnTo: "/cloud" })).data;
     summary = (await api<Summary>("/security/aws/summary", { returnTo: "/cloud" })).data;
-    const res = await api<Finding[]>("/security/aws/findings", { returnTo: "/cloud", query: { category: f.category, severity: f.severity, limit: PAGE, offset: (f.page - 1) * PAGE } });
+    const res = await api<Finding[]>("/security/aws/findings", { returnTo: "/cloud", query: { provider: f.provider || undefined, category: f.category, severity: f.severity, limit: PAGE, offset: (f.page - 1) * PAGE } });
     findings = res.data;
     total = Number(res.headers.get("X-Total-Count") ?? findings.length);
   }
+  const anyConnected = conn.status === "connected" || (azureSet && azure.status === "connected");
   const link = (page: number) => {
     const p = new URLSearchParams();
+    if (f.provider) p.set("provider", f.provider);
     if (f.category) p.set("category", f.category);
     if (f.severity) p.set("severity", f.severity);
     if (page > 1) p.set("page", String(page));
@@ -88,8 +109,8 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
     <section aria-labelledby="h">
       <h1 id="h" className="text-2xl font-semibold">Cloud Watchdog</h1>
       <p className="mt-1 max-w-3xl text-slate-800">
-        Looks at your AWS account’s configuration and costs through a read-only role and explains problems in plain language, with steps to fix them.
-        It never changes anything in your account. Results are advisory, from automated checks, and are not a guarantee or a certification.
+        Looks at the configuration and costs of your AWS account and your Azure subscriptions through read-only access and explains problems in plain language, with steps to fix them.
+        It never changes anything in your accounts. Results are advisory, from automated checks, and are not a guarantee or a certification.
       </p>
       {notice && (
         <p role={notice.error ? "alert" : "status"} className={`mt-4 rounded border px-4 py-3 ${notice.error ? "border-red-300 bg-red-50 text-red-900" : "border-green-400 bg-green-50 text-green-950"}`}>
@@ -98,6 +119,16 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
       )}
 
       <h2 className="mt-8 text-lg font-semibold">Connection</h2>
+      <nav aria-label="Cloud provider" className="mt-2 flex gap-2">
+        {([["aws", "AWS", conn.status === "connected"], ["azure", "Azure", azureSet && azure.status === "connected"]] as const).map(([id, label, ok]) => (
+          <Link key={id} href={`/cloud?cloud=${id}`} aria-current={tab === id ? "page" : undefined}
+            className={`min-h-11 inline-flex items-center rounded border px-4 font-medium ${tab === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-700 hover:bg-slate-100"}`}>
+            {label}{ok ? <span className="sr-only"> (connected)</span> : null}
+          </Link>
+        ))}
+      </nav>
+      {tab === "azure" && <AzureSection azure={azure} />}
+      {tab === "aws" && (<>
       <form action={saveConnection} className="mt-2 grid max-w-3xl gap-3 rounded border border-slate-300 bg-white p-4 sm:grid-cols-2">
         <div>
           <label htmlFor="account_id" className="block text-sm font-medium">AWS account number</label>
@@ -144,8 +175,9 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+      </>)}
 
-      {sched && <ScheduleSection data={sched} runs={runs} connected={c?.status === "connected"} />}
+      {sched && <ScheduleSection data={sched} runs={runs} connected={anyConnected} />}
 
       {summary && (
         <>
@@ -154,9 +186,11 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
             <div className="rounded border border-slate-300 bg-white p-3"><dt className="text-sm">Advisory score</dt><dd className="text-2xl font-semibold">{summary.advisory_score}<span className="text-sm font-normal"> / 100</span></dd></div>
             <div className="rounded border border-slate-300 bg-white p-3"><dt className="text-sm">High / medium / low</dt><dd className="text-2xl font-semibold">{summary.open_security.high} / {summary.open_security.medium} / {summary.open_security.low}</dd></div>
             <div className="rounded border border-slate-300 bg-white p-3"><dt className="text-sm">Cost items</dt><dd className="text-2xl font-semibold">{summary.open_cost}</dd></div>
-            <div className="rounded border border-slate-300 bg-white p-3"><dt className="text-sm">Possible monthly saving</dt><dd className="text-2xl font-semibold">{dollars(summary.est_monthly_saving_cents)}</dd></div>
+            <div className="rounded border border-slate-300 bg-white p-3"><dt className="text-sm">Possible monthly saving</dt><dd className="text-2xl font-semibold">{savingsLine(summary.savings_by_currency)}</dd></div>
           </dl>
-          <p className="mt-2 max-w-3xl text-sm text-slate-700">{summary.note} Savings are rough estimates from list prices.</p>
+          <p className="mt-2 max-w-3xl text-sm text-slate-700">
+            {summary.note} AWS savings are rough estimates from list prices; Azure savings are Azure Advisor’s own figures. Amounts in different currencies are shown separately and never added together.
+          </p>
           {scans[0] && (
             <p className="mt-2 text-sm">
               Last scan: {scans[0].status === "done" ? "finished" : scans[0].status} {formatDate(scans[0].finished_at ?? scans[0].started_at)}
@@ -167,6 +201,12 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
 
           <h2 className="mt-8 text-lg font-semibold">Findings</h2>
           <form method="get" action="/cloud" role="search" aria-label="Filter findings" className="mt-2 flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor="provider" className="block text-sm font-medium">Cloud</label>
+              <select id="provider" name="provider" defaultValue={f.provider} className="mt-1 min-h-11 rounded border border-slate-500 bg-white px-2">
+                <option value="">All</option><option value="aws">AWS</option><option value="azure">Azure</option>
+              </select>
+            </div>
             <div>
               <label htmlFor="category" className="block text-sm font-medium">Type</label>
               <select id="category" name="category" defaultValue={f.category} className="mt-1 min-h-11 rounded border border-slate-500 bg-white px-2">
@@ -182,7 +222,7 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
             <button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">Filter</button>
           </form>
           {findings.length === 0 ? (
-            <p role="status" className="mt-4">{f.category || f.severity ? "No findings match those filters." : "No open findings. Run a scan to check again."}</p>
+            <p role="status" className="mt-4">{f.provider || f.category || f.severity ? "No findings match those filters." : "No open findings. Run a scan to check again."}</p>
           ) : (
             <ul className="mt-4 space-y-4">
               {findings.map((x) => (
@@ -190,10 +230,11 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
                   <h3 className="text-lg font-semibold">
                     {x.title}{" "}
                     <span className={`ml-2 inline-block rounded border px-2 py-0.5 align-middle text-sm font-medium ${SEV_STYLE[x.severity] ?? ""}`}>{SEVERITY_LABEL[x.severity] ?? x.severity}</span>
+                    <span className="ml-2 inline-block rounded border border-slate-400 bg-white px-2 py-0.5 align-middle text-sm font-medium">{PROVIDER_LABEL[x.provider] ?? x.provider}</span>
                   </h3>
-                  <p className="mt-1 break-all text-sm text-slate-800">{x.resource}{x.region ? ` · ${x.region}` : ""} · first seen {formatDate(x.first_seen_at)}</p>
+                  <p className="mt-1 break-all text-sm text-slate-800">{x.resource}{x.region ? ` · ${x.region}` : ""} · {PROVIDER_LABEL[x.provider] ?? x.provider} {x.account_ref} · first seen {formatDate(x.first_seen_at)}</p>
                   <p className="mt-2"><span className="font-medium">Why it matters: </span>{x.why}</p>
-                  {x.est_monthly_saving_cents != null && <p className="mt-1">About {dollars(x.est_monthly_saving_cents)} per month (rough estimate).</p>}
+                  {x.est_monthly_saving_cents != null && <p className="mt-1">About {money(x.est_monthly_saving_cents, x.currency)} per month ({x.provider === "azure" ? "Azure Advisor’s estimate" : "rough estimate"}).</p>}
                   <p className="mt-2"><span className="font-medium">How to fix: </span>{x.fix}</p>
                   {x.status === "acknowledged" ? <p className="mt-2 text-sm">Acknowledged</p> : (
                     <form action={acknowledgeFinding} className="mt-3">
@@ -335,5 +376,76 @@ function ScheduleSection({ data, runs, connected }: { data: ScheduleList; runs: 
         </table>
       )}
     </section>
+  );
+}
+
+const AZ_LABEL: Record<string, string> = {
+  pending: "Not checked yet",
+  connected: "Connected, read-only access confirmed",
+  rejected: "Access rejected: a role allows more than reading",
+  error: "Could not check the access",
+};
+
+function AzureSection({ azure }: { azure: AzureConnection }) {
+  const a = azure.status !== undefined ? azure : null;
+  const field = "mt-1 min-h-11 w-full rounded border border-slate-500 px-3";
+  const firstSub = a?.subscription_ids[0] ?? "";
+  return (
+    <div>
+      <form action={saveAzure} className="mt-2 grid max-w-3xl gap-3 rounded border border-slate-300 bg-white p-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="directory_id" className="block text-sm font-medium">Directory (tenant) id</label>
+          <input id="directory_id" name="directory_id" required maxLength={253} defaultValue={a?.directory_id ?? ""} className={field} />
+        </div>
+        <div>
+          <label htmlFor="client_id" className="block text-sm font-medium">Application (client) id</label>
+          <input id="client_id" name="client_id" required maxLength={64} defaultValue={a?.client_id ?? ""} className={field} />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="subscription_ids" className="block text-sm font-medium">Subscription ids (up to five, separated by commas)</label>
+          <input id="subscription_ids" name="subscription_ids" required maxLength={400} defaultValue={a?.subscription_ids.join(", ") ?? ""} className={field} />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="client_secret" className="block text-sm font-medium">Client secret{a?.has_secret ? " (leave empty to keep the saved one)" : ""}</label>
+          <input id="client_secret" name="client_secret" type="password" autoComplete="off" maxLength={400} required={!a} aria-describedby="secret-help" className={field} />
+          <p id="secret-help" className="mt-1 text-xs text-slate-700">Stored encrypted and never shown again. It is used only to sign in as your read-only app.</p>
+        </div>
+        <div className="sm:col-span-2">
+          <button type="submit" className="min-h-11 rounded bg-slate-900 px-5 font-medium text-white hover:bg-slate-700">{a ? "Update connection" : "Save connection"}</button>
+        </div>
+      </form>
+
+      <div className="mt-4 max-w-3xl rounded border border-slate-300 bg-white p-4">
+        <h3 className="font-semibold">Give EsySecure Watch read-only access to Azure</h3>
+        <p className="mt-1 text-sm">
+          You create an app registration in your own Microsoft Entra directory and give it three read-only roles. We never change anything in your subscriptions.
+          Run these steps with the Azure CLI (or do the same in the portal), once for each subscription:
+        </p>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
+          <li>Create the app and its service principal, and note the application (client) id.</li>
+          <li>Create a client secret. Azure shows it only once: paste it into the form above.</li>
+          <li>Give the app the roles <strong>Reader</strong>, <strong>Security Reader</strong> and <strong>Cost Management Reader</strong> on each subscription. We check before every scan that it holds nothing more than reading roles.</li>
+        </ol>
+        <pre className="mt-2 overflow-x-auto rounded bg-slate-100 p-3 text-xs" tabIndex={0} aria-label="Azure CLI commands"><code>{azureCliSteps(GUID.test(firstSub) ? firstSub : "").join("\n")}</code></pre>
+        {a && (
+          <p className="mt-3 flex flex-wrap items-center gap-3">
+            <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-sm">{AZ_LABEL[a.status]}</span>
+            {a.last_checked_at && <span className="text-sm text-slate-700">checked {formatDate(a.last_checked_at)}</span>}
+          </p>
+        )}
+        {a && a.reasons.length > 0 && (
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+            {a.reasons.map((r) => <li key={r}>{azureReasonText(r)}</li>)}
+          </ul>
+        )}
+        {a && (
+          <div className="mt-3 flex flex-wrap gap-3">
+            <form action={verifyAzure}><button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">Check access now</button></form>
+            {a.status === "connected" && <form action={scanNow}><button type="submit" className="min-h-11 rounded bg-slate-900 px-4 font-medium text-white hover:bg-slate-700">Scan now</button></form>}
+            <form action={disconnectAzure}><button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">Disconnect</button></form>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

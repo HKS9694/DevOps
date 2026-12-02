@@ -74,7 +74,7 @@ Data handling, retention, limits, what is unverified and what needs legal review
 Dashboard: admins get a Security page; the public check is at `/free-scan`.
 
 ## Cloud Watchdog (Phase 8)
-Read-only AWS checks (Prowler subset + cost checks) turned into plain-language cards. Customers create a
+Read-only AWS and Azure checks (Prowler subset + cost checks) turned into plain-language cards. Azure: `docs/connect-azure.md` (never run against a real subscription yet). Customers create a
 read-only role from `docs/aws-readonly-role.yaml` / `.tf`; we verify it is read-only before every scan. Never
 auto-fixes. Inert until `WATCHDOG_AWS_ACCOUNT_ID` is set and the module is enabled per company.
 ```

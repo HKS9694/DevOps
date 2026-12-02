@@ -22,7 +22,7 @@ from app.watchdog.aws import AwsConnector
 from app.watchdog.catalogue import card
 from app.watchdog.roles import parse_role_arn
 from app.watchdog.scanner import REGION_RE
-from app.watchdog.service import ScanRefused, check_connection, precheck
+from app.watchdog.service import ScanRefused, check_connection, connected_providers, precheck
 
 router = APIRouter(prefix="/security/aws")
 admin_router = APIRouter(prefix="/admin/tenants/{tenant_id}/watchdog",
@@ -154,9 +154,9 @@ SEV_ORDER = {"high": 0, "medium": 1, "low": 2}
 @router.post("/scan", status_code=202)
 def start_scan(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db),
                aws: AwsConnector | None = Depends(get_aws_connector), queue=Depends(get_queue)):
-    """Queues a scan (it can take minutes). Poll GET /security/aws/scans for the outcome."""
-    if aws is None:
-        raise HTTPException(503, "not available")
+    """Queues a scan of every connected cloud (it can take minutes). Poll GET /security/aws/scans for the outcome."""
+    if aws is None and connected_providers(db, user.tenant_id) == ["aws"]:
+        raise HTTPException(503, "not available")           # an AWS-only company, and this deployment has no AWS identity
     try:
         precheck(db, user.tenant_id)
     except ScanRefused as e:
@@ -194,7 +194,8 @@ def list_findings(response: Response, category: str | None = None, severity: str
         raise HTTPException(422, "unknown filter")
     if not (1 <= limit <= 200) or offset < 0:
         raise HTTPException(422, "invalid paging")
-    where = [m.WatchdogFinding.tenant_id == user.tenant_id]
+    # only clouds that are still connected: after a disconnect its old findings are no longer shown
+    where = [m.WatchdogFinding.tenant_id == user.tenant_id, m.WatchdogFinding.provider.in_(connected_providers(db, user.tenant_id))]
     if category:
         where.append(m.WatchdogFinding.category == category)
     if severity:
@@ -223,7 +224,8 @@ def _savings_by_currency(open_: list[m.WatchdogFinding]) -> dict[str, int]:
 def summary(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)):
     """Counts of open findings and an advisory score. Not a certification or a compliance result."""
     open_ = db.scalars(select(m.WatchdogFinding).where(
-        m.WatchdogFinding.tenant_id == user.tenant_id, m.WatchdogFinding.status.in_(["new", "acknowledged"]))).all()
+        m.WatchdogFinding.tenant_id == user.tenant_id, m.WatchdogFinding.provider.in_(connected_providers(db, user.tenant_id)),
+        m.WatchdogFinding.status.in_(["new", "acknowledged"]))).all()
     sec = [f for f in open_ if f.category == "security"]
     n = {s: sum(1 for f in sec if f.severity == s) for s in ("high", "medium", "low")}
     return {"open_security": n, "open_cost": sum(1 for f in open_ if f.category == "cost"),

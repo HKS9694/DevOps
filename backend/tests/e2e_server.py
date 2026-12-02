@@ -88,6 +88,21 @@ main.app.dependency_overrides[deps.get_aws_connector] = lambda: aws
 deps.get_aws_connector = lambda: aws          # the queue job body looks it up directly
 deps.get_scan_runner = lambda: scanner
 
+# Azure: subscription ...1111 has only read-only roles, ...2222 also has Contributor (which must be rejected), ...3333 has no roles.
+from app.cloud.azure import FakeAzureArm, RoleDef  # noqa: E402
+from app.cloud.azure_cost import Advice, Disk, FakeAzureCostData  # noqa: E402
+
+AZ_OK, AZ_BAD, AZ_NONE = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333"
+READER_ID, SECURITY_READER_ID, CONTRIBUTOR_ID = "acdd72a7-3385-48ef-bd42-f606fba81ae7", "39bc4728-0917-49c7-9d2c-d95423bc2eb4", "b24988ac-6180-42a0-ab88-20f7382dd24c"
+azure_arm = FakeAzureArm(
+    assignments={AZ_OK: [READER_ID, SECURITY_READER_ID], AZ_BAD: [READER_ID, CONTRIBUTOR_ID], AZ_NONE: []},
+    roles={CONTRIBUTOR_ID: RoleDef("Contributor", actions=("*",))},
+    cost=FakeAzureCostData(disks={AZ_OK: [Disk(f"/subscriptions/{AZ_OK}/resourceGroups/e2e/providers/Microsoft.Compute/disks/old-disk", "westeurope")]},
+                           vms={AZ_OK: [Advice(f"/subscriptions/{AZ_OK}/resourceGroups/e2e/providers/Microsoft.Compute/virtualMachines/idle-vm", "", 4500, "GBP")]}))
+scanner.azure_results = [RawFinding("network_ssh_internet_access_restricted", "/subscriptions/x/networkSecurityGroups/e2e-open", "westeurope", "high", True, account_ref=AZ_OK)]
+main.app.dependency_overrides[deps.get_azure_arm_factory] = lambda: (lambda cfg: azure_arm)
+deps.get_azure_arm_factory = lambda: (lambda cfg: azure_arm)
+
 # Readiness module: in-memory evidence store, a scanner that flags the EICAR test marker, MFA counts.
 provider.mfa = MfaSummary(45, 50)
 from datetime import datetime, timedelta, timezone  # noqa: E402

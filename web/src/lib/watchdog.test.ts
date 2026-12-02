@@ -33,7 +33,9 @@ describe("helpers", () => {
     expect(parseRegions("")).toEqual([]);
   });
   it("drops unknown filters", () => {
-    expect(cleanCloudFilters({ category: "cost", severity: "high", page: "2" })).toEqual({ category: "cost", severity: "high", page: 2 });
-    expect(cleanCloudFilters({ category: "x", severity: ["low"], page: "0" })).toEqual({ category: "", severity: "low", page: 1 });
+    expect(cleanCloudFilters({ category: "cost", severity: "high", page: "2" })).toEqual({ provider: "", category: "cost", severity: "high", page: 2 });
+    expect(cleanCloudFilters({ category: "x", severity: ["low"], page: "0" })).toEqual({ provider: "", category: "", severity: "low", page: 1 });
+    expect(cleanCloudFilters({ provider: "azure" }).provider).toBe("azure");
+    expect(cleanCloudFilters({ provider: "oracle" }).provider).toBe("");
   });
 });

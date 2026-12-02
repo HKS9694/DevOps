@@ -7,10 +7,15 @@ export type Connection =
 export type Finding = {
   id: number; category: "security" | "cost"; check_id: string; title: string; why: string; fix: string; resource: string;
   region: string; severity: "high" | "medium" | "low"; status: "new" | "acknowledged" | "resolved";
-  est_monthly_saving_cents: number | null; first_seen_at: string; last_seen_at: string;
+  est_monthly_saving_cents: number | null; currency: string; provider: Provider; account_ref: string; first_seen_at: string; last_seen_at: string;
 };
+export type Provider = "aws" | "azure";
+export const PROVIDER_LABEL: Record<string, string> = { aws: "AWS", azure: "Azure" };
 export type Scan = { id: number; status: string; reason: string | null; findings_new: number; findings_open: number; started_at: string; finished_at: string | null };
-export type Summary = { open_security: { high: number; medium: number; low: number }; open_cost: number; est_monthly_saving_cents: number; advisory_score: number; note: string };
+export type Summary = {
+  open_security: { high: number; medium: number; low: number }; open_cost: number; est_monthly_saving_cents: number;
+  savings_by_currency: Record<string, number>; open_by_provider: Record<string, number>; advisory_score: number; note: string;
+};
 
 export const CONN_LABEL: Record<string, string> = {
   pending: "Not checked yet",
@@ -40,12 +45,27 @@ export function dollars(cents: number | null | undefined): string {
   return cents == null ? "" : `$${(cents / 100).toFixed(2)}`;
 }
 
+/** An amount in its own currency ("GBP 12.00"), never converted. The code is shown, not a symbol, so nothing is mistaken for dollars. */
+export function money(cents: number | null | undefined, currency: string): string {
+  if (cents == null) return "";
+  const code = /^[A-Z]{3}$/.test(currency) ? currency : "USD";
+  return code === "USD" ? dollars(cents) : `${code} ${(cents / 100).toFixed(2)}`;
+}
+
+/** "$8.00 + GBP 15.00" for the summary: one figure per currency, never added together. */
+export function savingsLine(byCurrency: Record<string, number> | undefined): string {
+  const parts = Object.entries(byCurrency ?? {}).filter(([, c]) => c > 0).sort(([a], [b]) => a.localeCompare(b)).map(([cur, c]) => money(c, cur));
+  return parts.length ? parts.join(" + ") : "$0.00";
+}
+
 /** Same idea as the other pages: only filter values the backend knows. */
 export function cleanCloudFilters(sp: Record<string, string | string[] | undefined>) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const category = one(sp.category);
   const severity = one(sp.severity);
+  const provider = one(sp.provider);
   return {
+    provider: provider === "aws" || provider === "azure" ? provider : "",
     category: category === "security" || category === "cost" ? category : "",
     severity: ["high", "medium", "low"].includes(severity) ? severity : "",
     page: Math.min(Math.max(parseInt(one(sp.page), 10) || 1, 1), 10_000),

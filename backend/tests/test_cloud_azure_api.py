@@ -211,8 +211,19 @@ def add_finding(Session, tid, provider, ref, check, resource, cur="USD", cents=N
         db.commit()
 
 
+def connect_both(Session, tid, azure=True, aws=True):
+    with Session() as db:
+        if aws:
+            db.add(m.AwsConnection(tenant_id=tid, account_id="123456789012", role_arn="arn:aws:iam::123456789012:role/r", external_id_enc="x"))
+        if azure:
+            db.add(m.CloudConnection(tenant_id=tid, provider="azure", tenant_ref=DIR, client_id=APP, secret_enc="x", account_refs=SUB))
+        db.commit()
+
+
 def test_findings_carry_provider_account_and_currency_and_can_be_filtered(rig):
     e, other = rig.env("A"), rig.env("B")
+    connect_both(rig.Session, e.tid)
+    connect_both(rig.Session, other.tid, aws=False)
     add_finding(rig.Session, e.tid, "aws", "123456789012", "c1", "r1")
     add_finding(rig.Session, e.tid, "azure", SUB, "c2", "r1")
     add_finding(rig.Session, other.tid, "azure", SUB2, "c3", "r9")
@@ -226,6 +237,7 @@ def test_findings_carry_provider_account_and_currency_and_can_be_filtered(rig):
 
 def test_summary_never_adds_savings_in_different_currencies(rig):
     e = rig.env()
+    connect_both(rig.Session, e.tid)
     add_finding(rig.Session, e.tid, "aws", "1", "cost_a", "v1", "USD", 800, "cost")
     add_finding(rig.Session, e.tid, "azure", SUB, "cost_b", "d1", "GBP", 1200, "cost")
     add_finding(rig.Session, e.tid, "azure", SUB, "cost_c", "d2", "GBP", 300, "cost")
@@ -233,3 +245,50 @@ def test_summary_never_adds_savings_in_different_currencies(rig):
     assert s["est_monthly_saving_cents"] == 800                                             # US dollars only
     assert s["savings_by_currency"] == {"USD": 800, "GBP": 1500}
     assert s["open_by_provider"] == {"aws": 1, "azure": 2}
+
+
+# ---- "Scan now" covers Azure too
+class Q:
+    def __init__(self):
+        self.jobs = []
+
+    def enqueue(self, func, *args):
+        self.jobs.append((func.__name__, *args))
+        return "x"
+
+
+def test_an_azure_only_company_can_start_a_scan_even_where_this_deployment_has_no_aws_identity(rig):
+    e = rig.env()
+    put(rig, e)
+    q = Q()
+    main.app.dependency_overrides[deps.get_queue] = lambda: q
+    main.app.dependency_overrides[deps.get_aws_connector] = lambda: None
+    r = rig.client.post("/security/aws/scan", headers=e.admin)
+    assert r.status_code == 202 and q.jobs == [("run_watchdog_scan", e.tid)]
+    with rig.Session() as db:
+        db.add(m.AwsConnection(tenant_id=e.tid, account_id="123456789012", role_arn="arn:aws:iam::123456789012:role/r", external_id_enc="x"))
+        db.commit()
+    assert rig.client.post("/security/aws/scan", headers=e.admin).status_code == 202           # Azure can still be scanned
+
+
+def test_an_aws_only_company_still_gets_503_when_this_deployment_cannot_scan_aws(rig):
+    e = rig.env()
+    with rig.Session() as db:
+        db.add(m.AwsConnection(tenant_id=e.tid, account_id="123456789012", role_arn="arn:aws:iam::123456789012:role/r", external_id_enc="x"))
+        db.commit()
+    main.app.dependency_overrides[deps.get_queue] = lambda: Q()
+    main.app.dependency_overrides[deps.get_aws_connector] = lambda: None
+    assert rig.client.post("/security/aws/scan", headers=e.admin).status_code == 503
+
+
+def test_a_disconnected_clouds_old_findings_are_no_longer_shown_or_counted(rig):
+    e = rig.env()
+    connect_both(rig.Session, e.tid)
+    add_finding(rig.Session, e.tid, "aws", "123456789012", "c1", "r1")
+    add_finding(rig.Session, e.tid, "azure", SUB, "c2", "r1", "GBP", 500, "cost")
+    assert {f["provider"] for f in rig.client.get("/security/aws/findings", headers=e.admin).json()} == {"aws", "azure"}
+    rig.client.delete("/security/cloud/azure", headers=e.admin)
+    assert {f["provider"] for f in rig.client.get("/security/aws/findings", headers=e.admin).json()} == {"aws"}
+    s = rig.client.get("/security/aws/summary", headers=e.admin).json()
+    assert s["open_by_provider"] == {"aws": 1} and s["savings_by_currency"] == {}
+    assert rig.client.get("/security/aws/findings?provider=azure", headers=e.admin).json() == []

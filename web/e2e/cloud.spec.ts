@@ -69,7 +69,7 @@ test.describe("cloud watchdog (company admin)", () => {
     await expect(page.getByText(/Scan started/)).toBeVisible();
     await page.reload();
     await expect(page.getByText(/Last scan: finished/)).toBeVisible();
-    const card = page.getByRole("listitem").filter({ hasText: "Remote login (SSH) open to the internet" });
+    const card = page.getByRole("listitem").filter({ hasText: "Remote login (SSH) open to the internet" }).filter({ hasText: "sg-e2e-open" });   // the AWS one
     await expect(card).toContainText("High");
     await expect(card).toContainText("sg-e2e-open");
     await expect(card).toContainText("Why it matters");

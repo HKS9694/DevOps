@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/backend";
 import { intId } from "@/lib/api-path";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
+import { azureBody, type AzureConnection } from "@/lib/azure";
 import { scheduleBody, scheduleNotice, type Kind, type ScheduleList } from "@/lib/schedule";
 import { parseRegions } from "@/lib/watchdog";
 
@@ -105,4 +106,35 @@ export async function saveTimezone(formData: FormData) {
   await guard();
   const timezone = String(formData.get("timezone") ?? "").slice(0, 64);
   await runSchedule(() => api("/security/cloud/timezone", { method: "PUT", body: { timezone }, returnTo: "/cloud" }), "timezone_saved");
+}
+
+// ---- Azure connection (a customer's own app registration with read-only roles). The client secret goes to the backend and
+// nowhere else: never into a redirect URL, a log line or a page.
+async function runAzure(fn: () => Promise<unknown>, ok: string) {
+  let notice = ok;
+  try {
+    await fn();
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    notice = e.status === 422 ? "az_bad_input" : e.status === 429 ? "wait" : e.status === 403 || e.status === 404 ? "forbidden" : "failed";
+  }
+  redirect(`/cloud?cloud=azure&notice=${notice}`);
+}
+
+export async function saveAzure(formData: FormData) {
+  await guard();
+  const current = (await api<AzureConnection>("/security/cloud/azure", { returnTo: "/cloud" })).data;
+  const parsed = azureBody(formData, current.status !== undefined);
+  if ("error" in parsed) redirect(`/cloud?cloud=azure&notice=${parsed.error}`);
+  await runAzure(() => api("/security/cloud/azure", { method: "PUT", body: parsed.body, returnTo: "/cloud" }), "az_saved");
+}
+
+export async function verifyAzure() {
+  await guard();
+  await runAzure(() => api("/security/cloud/azure/verify", { method: "POST", returnTo: "/cloud" }), "az_verified");
+}
+
+export async function disconnectAzure() {
+  await guard();
+  await runAzure(() => api("/security/cloud/azure", { method: "DELETE", returnTo: "/cloud" }), "az_disconnected");
 }
