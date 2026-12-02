@@ -62,7 +62,7 @@ Plain Kubernetes manifests (applied with `kubectl apply -k`, no Helm) for any cl
    ```
    The api and worker pods stay in `Init:0/1` ("waiting for migrations") until the database is at the newest version. If they stay there, read `kubectl -n esyshapes logs job/esyshapes-migrate`.
 7. **Point DNS at the ingress** (`kubectl -n esyshapes get ingress`), wait for the certificate, and in your identity provider add the redirect URL `https://<your host>/auth/callback`.
-8. **Create the first company.** The api is not exposed, so reach it through a temporary tunnel from your own machine:
+8. **Set up the owner and create the first company.** In `configmap.yaml` set `OWNER_EMAILS` (your email) and `OWNER_CONSOLE_PATH` (a value from `../scripts/gen-secrets.sh`; keep it private), run `kubectl apply -k .` and `kubectl -n esyshapes rollout restart deploy/esyshapes-api deploy/esyshapes-web`. Create the role `platform-owner` for yourself in your identity provider, with MFA ([`docs/keycloak.md`](../../docs/keycloak.md)). Open `https://<your host>/<OWNER_CONSOLE_PATH>` and choose **Onboard a company** ([`docs/owner-console.md`](../../docs/owner-console.md)). If you do not use the console, the command-line fallback follows. The api is not exposed, so reach it through a temporary tunnel from your own machine:
    ```
    kubectl -n esyshapes port-forward svc/esyshapes-api 8000:8000 &
    ADMIN_TOKEN="$(kubectl -n esyshapes get secret esyshapes-secrets -o jsonpath='{.data.ADMIN_TOKEN}' | base64 -d)"

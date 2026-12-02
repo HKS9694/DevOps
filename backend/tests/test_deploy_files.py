@@ -444,3 +444,102 @@ def test_check_docker_flags_a_stray_compose_file_variable_and_a_missing_docker(t
     empty.mkdir()
     r = subprocess.run([shutil.which("bash"), str(DEPLOY / "scripts" / "check-docker.sh")], capture_output=True, text=True, env={"PATH": str(empty)})
     assert r.returncode == 1 and "not installed" in r.stdout
+
+
+# ---------------------------------------------------------------- owner console settings and the first-company script
+def test_owner_console_settings_reach_the_right_services_only():
+    s = yaml.safe_load(COMPOSE.read_text())["services"]
+    assert "OWNER_CONSOLE_PATH" in s["web"]["environment"] and "OWNER_CONSOLE_PATH" not in s["api"]["environment"]
+    assert "OWNER_EMAILS" in s["api"]["environment"] and "OWNER_EMAILS" not in s["web"]["environment"]
+    assert "OWNER_EMAILS" not in s["slack"]["environment"] and "OWNER_CONSOLE_PATH" not in s["slack"]["environment"]
+    cm = yaml.safe_load((K8S / "configmap.yaml").read_text())["data"]
+    assert "OWNER_CONSOLE_PATH" in cm and "OWNER_EMAILS" in cm
+    assert cm["OWNER_CONSOLE_PATH"] == "" and cm["OWNER_EMAILS"] == ""            # off until the owner chooses
+    web, api = (K8S / "web.yaml").read_text(), (K8S / "api.yaml").read_text()
+    assert "OWNER_CONSOLE_PATH" in web and "OWNER_EMAILS" not in web
+    assert "OWNER_EMAILS" in api and "OWNER_CONSOLE_PATH" not in api
+
+
+def test_aws_gives_the_dashboard_the_console_path_and_documents_both_settings():
+    infra = Path(__file__).resolve().parents[2] / "infra"
+    assert "OWNER_CONSOLE_PATH" in (infra / "modules" / "ecs" / "main.tf").read_text()
+    for env in ("staging", "prod"):
+        t = (infra / "envs" / env / "example.tfvars").read_text()
+        assert "OWNER_EMAILS" in t and "OWNER_CONSOLE_PATH" in t
+
+
+@pytest.mark.parametrize("value,ok", [("", True), ("k3p9x2m7q1w8z5c4a1", True), ("admin", False), ("Has-Dash-1234567890", False), ("A" * 20, False)])
+def test_preflight_checks_the_owner_console_path(tmp_path, value, ok):
+    p, _ = good_env(tmp_path, OWNER_CONSOLE_PATH=value, OWNER_EMAILS="me@example.com")
+    r = run("preflight.sh", str(p))
+    assert (r.returncode == 0) == ok, r.stdout
+    if not ok:
+        assert "OWNER_CONSOLE_PATH must be" in r.stdout and value not in r.stdout
+
+
+def test_preflight_notes_a_half_configured_console(tmp_path):
+    p, _ = good_env(tmp_path, OWNER_CONSOLE_PATH="k3p9x2m7q1w8z5c4a1", OWNER_EMAILS=None)
+    assert "OWNER_EMAILS is empty" in run("preflight.sh", str(p)).stdout
+    p, _ = good_env(tmp_path, OWNER_CONSOLE_PATH=None, OWNER_EMAILS="me@example.com")
+    assert "console is off" in run("preflight.sh", str(p)).stdout
+
+
+def test_every_script_named_in_the_docs_exists():
+    root = Path(__file__).resolve().parents[2]
+    for md in [*(root / "deploy").rglob("*.md"), *(root / "docs").glob("*.md")]:
+        pattern = r"(?:deploy/)?scripts/([A-Za-z0-9_-]+\.sh)" if "deploy" in md.parts else r"deploy/scripts/([A-Za-z0-9_-]+\.sh)"
+        for name in set(re.findall(pattern, md.read_text())):
+            assert (DEPLOY / "scripts" / name).exists(), f"{md.relative_to(root)} names scripts/{name}, which does not exist"
+
+
+def _stub_api(received):
+    import http.server
+    import json
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def _do(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            received.append((self.command, self.path, self.headers.get("X-Admin-Token"), body))
+            out = {"id": 7, "name": "X", "api_key": "itk_SECRETKEYVALUE"} if self.path == "/admin/tenants" else {"plan": "pro"}
+            data = json.dumps(out).encode()
+            self.send_response(201 if self.command == "POST" else 200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        do_POST = do_PUT = _do
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_onboard_company_script_creates_sets_the_plan_and_never_prints_the_key():
+    got = []
+    srv = _stub_api(got)
+    try:
+        r = run("onboard-company.sh", f"http://127.0.0.1:{srv.server_port}", "Acme Ltd", "boss@acme.example", "pro", env={"ADMIN_TOKEN": "tok-for-test"})
+    finally:
+        srv.shutdown()
+    assert r.returncode == 0, r.stderr
+    assert "Created company 7" in r.stdout and "itk_" not in r.stdout + r.stderr and "SECRETKEYVALUE" not in r.stdout + r.stderr
+    assert [(m_, p) for m_, p, _, _ in got] == [("POST", "/admin/tenants"), ("PUT", "/admin/tenants/7/plan")]
+    assert all(t == "tok-for-test" for _, _, t, _ in got) and '"Acme Ltd"' in got[0][3] and '"pro"' in got[1][3]
+
+
+@pytest.mark.parametrize("args,env", [
+    (["http://api.example.com", "A", "a@b.co"], {"ADMIN_TOKEN": "x"}),                     # plain http to a real host
+    (["https://api.example.com", "A", "a@b.co", "gold"], {"ADMIN_TOKEN": "x"}),            # unknown plan
+    (["https://api.example.com", "A"], {"ADMIN_TOKEN": "x"}),                              # missing email
+    (["https://api.example.com", "A", "a@b.co"], {"ADMIN_TOKEN": ""}),                     # no token
+])
+def test_onboard_company_script_refuses_bad_input_before_calling_anything(args, env):
+    r = run("onboard-company.sh", *args, env=env)
+    assert r.returncode == 2, (r.stdout, r.stderr)
+
+
+def test_onboard_company_script_reports_an_api_failure():
+    r = run("onboard-company.sh", "http://127.0.0.1:9", "A", "a@b.co", env={"ADMIN_TOKEN": "x"})
+    assert r.returncode == 1 and "failed" in r.stderr

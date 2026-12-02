@@ -121,7 +121,7 @@ variable "watchdog_role_name_prefix" {
 variable "app_env" {
   type        = map(string)
   default     = {}
-  description = "Extra non-secret settings for the API, worker and jobs (SMTP_HOST, LLM_ENABLED, HIBP_USER_AGENT, ...)."
+  description = "Extra non-secret settings for the API, worker and jobs (SMTP_HOST, LLM_ENABLED, HIBP_USER_AGENT, OWNER_EMAILS, OWNER_CONSOLE_PATH, ...). OWNER_CONSOLE_PATH is also given to the dashboard."
 }
 
 variable "tags" {

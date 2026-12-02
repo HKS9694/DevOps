@@ -87,7 +87,7 @@ locals {
       image    = "${var.repository_urls["web"]}:${var.image_tag}"
       command  = null
       port     = 3000
-      env      = { APP_URL = var.app_url, BACKEND_URL = local.api_url, OIDC_ISSUER = var.oidc.issuer, OIDC_CLIENT_ID = var.oidc.client_id, SITE_CONTACT_EMAIL = lookup(var.app_env, "SITE_CONTACT_EMAIL", "") }
+      env      = { APP_URL = var.app_url, BACKEND_URL = local.api_url, OIDC_ISSUER = var.oidc.issuer, OIDC_CLIENT_ID = var.oidc.client_id, SITE_CONTACT_EMAIL = lookup(var.app_env, "SITE_CONTACT_EMAIL", ""), OWNER_CONSOLE_PATH = lookup(var.app_env, "OWNER_CONSOLE_PATH", "") }
       secrets  = { AUTH_SECRET = local.secret_refs["AUTH_SECRET"], OIDC_CLIENT_SECRET = local.secret_refs["OIDC_CLIENT_SECRET"] }
       writable = ["/tmp", "/app/.next/cache"]
       health   = ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1"]

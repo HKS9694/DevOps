@@ -72,6 +72,7 @@ Signing in needs an **OpenID Connect identity provider** (Keycloak is documented
 | Emails (alerts, daily digest, free breach check, enquiries) | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `PUBLIC_WEB_URL` |
 | Leaked-password alerts | `HIBP_API_KEY` (check the provider's terms first) |
 | AI sorting of requests | `LLM_ENABLED=true`, `ANTHROPIC_API_KEY` (each company must also opt in) |
+| Owner console (hidden page to onboard and manage companies) | `OWNER_EMAILS` on the api, `OWNER_CONSOLE_PATH` on the dashboard, the `platform-owner` role in your identity provider |
 | AWS checks | `WATCHDOG_AWS_ACCOUNT_ID` and AWS credentials for the worker that may only `sts:AssumeRole` ([`docs/connect-aws.md`](../docs/connect-aws.md)) |
 | Azure checks | Nothing extra on your side; the customer connects their own app ([`docs/connect-azure.md`](../docs/connect-azure.md)) |
 
@@ -84,22 +85,33 @@ Generate the random values with `scripts/gen-secrets.sh` and check a settings fi
 4. **Run `migrate`** once (`alembic upgrade head`). It must finish with exit code 0.
 5. **Start the api**, then **web**. Check `/healthz` and `/readyz` on the api and `/login` on the dashboard.
 6. **Put HTTPS and your domain in front of the dashboard** and set `APP_URL` to that address. In your identity provider add the redirect URL `https://<APP_URL host>/auth/callback`.
-7. **Create the first company** (the api is private, so run this from inside the network, or through a temporary tunnel; do not expose it):
+7. **Set up the owner (you).** The owner console is the page where you onboard and manage companies without seeing their data ([`docs/owner-console.md`](../docs/owner-console.md)):
+   1. In your identity provider create the realm role `platform-owner`, give it **to yourself only**, and require a second factor (MFA) for your account ([`docs/keycloak.md`](../docs/keycloak.md)).
+   2. Set `OWNER_EMAILS` (your own email) on the api, and `OWNER_CONSOLE_PATH` on the dashboard (`scripts/gen-secrets.sh` prints one). Restart both. Keep the path private like a password: never link it or put it anywhere public.
+   3. Open `https://<APP_URL host>/<OWNER_CONSOLE_PATH>`, sign in, and choose **Onboard a company**. A wrong path or a different account shows an ordinary "not found" page.
+   Without these two settings the console is off. Then skip to step 9, or use the command line (step 8).
+8. **Or create the first company from the command line** (fallback; the api is private, so run it from inside the network or through a temporary tunnel; do not expose it). The script discards the company's api key on purpose:
+   ```
+   ADMIN_TOKEN=<value> scripts/onboard-company.sh http://API:8000 "Your Company" you@yourcompany.com pro
+   ```
+   The same thing by hand:
    ```
    curl -X POST http://API:8000/admin/tenants -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
         -d '{"name":"Your Company","admin_email":"you@yourcompany.com","admin_name":"Your Name"}'
    ```
    The answer contains an `api_key` for that company: it is shown once, keep it in your password vault. The admin email must be a verified user in your identity provider.
-8. **Switch on the products for that company:** `PUT /admin/tenants/{id}/plan` with `{"plan":"pro"}` (same header). Plans: `free`, `starter`, `pro`, `msp`.
+   **Switch on the products:** in the console choose the plan on the company's page, or `PUT /admin/tenants/{id}/plan` with `{"plan":"pro"}` (same header). Plans: `free`, `starter`, `pro`, `msp`.
 9. **Sign in** to the dashboard as that admin and look at Settings.
 10. **Start the worker and scheduler** if you use scans or schedules, and **add the bots** if you use Slack or Teams.
 11. **Smoke test:** raise a ticket from the dashboard or Slack; approve it as the manager; open the Cloud page.
 12. **Set up backups** (below) and an alarm on `/readyz`.
 
+Playbook for adding a customer after the platform runs: [`docs/onboarding-a-company.md`](../docs/onboarding-a-company.md).
+
 ## Back these up
 1. **The database** (daily snapshot or `pg_dump`; test a restore).
 2. **`ENCRYPTION_KEY`.** Losing or changing it makes every stored customer credential (Slack tokens, Microsoft 365 and Azure secrets) unreadable. Keep a copy in your password vault. Rotation is a two-step procedure in [`docs/runbook.md`](../docs/runbook.md).
-3. **Your other secrets** (`ADMIN_TOKEN`, `BOT_SERVICE_TOKEN`, `AUTH_SECRET`, identity-provider client secret): they can be regenerated, but write down where they live.
+3. **Your other secrets** (`ADMIN_TOKEN`, `BOT_SERVICE_TOKEN`, `AUTH_SECRET`, `OWNER_CONSOLE_PATH`, identity-provider client secret): they can be regenerated, but write down where they live.
 
 ## Updating
 Build new images, run `migrate`, roll the api, then the web and the worker. Roll back by deploying the previous image tags; because migrations are backward compatible the database does not need rolling back for one version.

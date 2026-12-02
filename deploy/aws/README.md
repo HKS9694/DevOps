@@ -57,7 +57,7 @@ Everything else has a default (instance sizes, retention, multi-AZ for productio
    While `services_enabled = false` the services have zero tasks, so this first run registers the task definitions and runs the migration.
 8. **Start the services:** set `services_enabled = true` in your tfvars and `terraform apply -var-file=staging.tfvars` again.
 9. **Connect the outside world:** identity provider redirect `https://app.<domain>/auth/callback`; Slack request URL `https://bots.<domain>/slack/events`; Teams endpoint `https://bots.<domain>/teams/<bot_key>/messages`.
-10. **Create the first company** (the api is private: run this from inside the VPC, for example with an ECS Exec session into the api task, never from the internet):
+10. **Set up the owner and create the first company.** Add `OWNER_EMAILS` (your email) and `OWNER_CONSOLE_PATH` (from `deploy/scripts/gen-secrets.sh`; keep it private) to `app_env` in your tfvars and apply again, so the api and the dashboard get them. Create the role `platform-owner` for yourself in your identity provider, with MFA ([`docs/keycloak.md`](../../docs/keycloak.md)). Open `https://app.<domain>/<OWNER_CONSOLE_PATH>` and choose **Onboard a company** ([`docs/owner-console.md`](../../docs/owner-console.md)). Command-line fallback (the api is private: run this from inside the VPC, for example with an ECS Exec session into the api task, never from the internet):
     ```
     curl -s -X POST http://localhost:8000/admin/tenants -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
          -d '{"name":"Your Company","admin_email":"you@yourcompany.com","admin_name":"Your Name"}'

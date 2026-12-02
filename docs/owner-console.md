@@ -2,7 +2,7 @@
 
 You operate the platform; companies are your customers. The owner console API lets you onboard companies and manage both products
 for them **without seeing their data**. It has a backend API and a hidden page on the website. `deploy/scripts/onboard-company.sh` and the
-`/admin/*` calls with `ADMIN_TOKEN` still work as the command-line fallback.
+`/admin/*` calls with `ADMIN_TOKEN` work as the command-line fallback.
 
 ## The hidden page
 Set `OWNER_CONSOLE_PATH` on the dashboard (16-64 lowercase letters and digits; `deploy/scripts/gen-secrets.sh` prints one) and open

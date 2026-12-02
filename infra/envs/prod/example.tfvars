@@ -16,6 +16,8 @@ app_env = {
   SMTP_FROM            = ""
   SITE_CONTACT_EMAIL   = "" # shown on the public website
   ENQUIRY_NOTIFY_EMAIL = "" # where website enquiries are emailed (empty = stored only)
+  OWNER_EMAILS         = "" # your own email: with the platform-owner role it makes you the owner (docs/owner-console.md)
+  OWNER_CONSOLE_PATH   = "" # the secret path of the owner console: 16-64 lowercase letters and digits; empty = console off
 }
 
 # Who gets alarms (each must confirm the email) and an optional monthly cost alert in USD (0 = off).

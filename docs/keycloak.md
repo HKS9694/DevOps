@@ -26,7 +26,14 @@ The backend requires `aud` = `OIDC_AUDIENCE` (e.g. `it-api`) and `iss` = `OIDC_I
   `realm_access.roles` (the default `OIDC_ROLES_CLAIM`). Staff are **not** client users: they are
   limited to the tenants assigned with `PUT /admin/staff/{email}/tenants`.
 - `auth_time` should be present in the access token (needed for API-key rotation's "recent sign-in"
-  check). If it is missing, rotation will always ask for a fresh sign-in.
+  check, and for every change in the owner console). If it is missing, those always ask for a fresh sign-in.
+
+### The platform owner (you)
+The owner console ([`owner-console.md`](owner-console.md)) needs **both** of these, or the api refuses with 403:
+1. A realm role `platform-owner` (`OIDC_OWNER_ROLE`), assigned **to your own account only**. Do not put it in a composite role or a default role.
+2. Your email, verified, listed in `OWNER_EMAILS` on the api.
+Require a second factor for that account: in Keycloak, set the required action "Configure OTP" on your user, or a conditional OTP step in the browser flow for users with this role.
+The role is never used for company users or for `it-staff`; an owner token is refused by every company endpoint.
 
 ## Backend environment
 ```

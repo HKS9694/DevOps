@@ -50,7 +50,12 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    ```
    Caddy gets and renews certificates by itself. Set `APP_URL=https://<APP_HOST>` in `.env` and run `docker compose up -d` again so the dashboard picks it up.
    In your identity provider add the redirect URL `https://<APP_HOST>/auth/callback`. If you do not use Caddy, put your own HTTPS reverse proxy in front of port 3000 (the dashboard) and, for bots, ports 3000 (`/slack/*`) and 3978 (`/teams/*`).
-7. **Create the first company** (the api answers on this machine only):
+7. **Set up the owner and create the first company.** Put your email in `OWNER_EMAILS` and the output of `../scripts/gen-secrets.sh` for `OWNER_CONSOLE_PATH` in `.env`, create the role `platform-owner` for yourself in your identity provider (with MFA, see [`docs/keycloak.md`](../../docs/keycloak.md)), then `docker compose up -d`. Open `https://<APP_HOST>/<OWNER_CONSOLE_PATH>`, sign in, **Onboard a company**. Keep the path private. Details: [`docs/owner-console.md`](../../docs/owner-console.md).
+   Command-line fallback (the api answers on this machine only; the script discards the company's api key):
+   ```
+   source .env && ADMIN_TOKEN="$ADMIN_TOKEN" ../scripts/onboard-company.sh http://127.0.0.1:8000 "Your Company" you@yourcompany.com pro
+   ```
+   The same by hand:
    ```
    source .env
    curl -s -X POST http://127.0.0.1:8000/admin/tenants -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
