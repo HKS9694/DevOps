@@ -67,6 +67,19 @@ def set_schedule(db: Session, tenant_id: int, kind: str, spec: sch.Spec, actor: 
     return row
 
 
+def apply_defaults(db: Session, tenant_id: int, actor: str) -> bool:
+    """Switch on the standard schedules when a company's first AWS connection succeeds: security every day at 03:00 and
+    cost every Monday at 03:00, in the company's time zone. Does nothing if the company already has any schedule
+    (their choice, or a pause, is never overwritten). Returns whether it created them."""
+    if db.scalar(select(m.ScanSchedule.id).where(m.ScanSchedule.tenant_id == tenant_id).limit(1)) is not None:
+        return False
+    gap = min_interval()
+    set_schedule(db, tenant_id, "security", sch.parse("daily", ["03:00"], None, None, None, gap), actor)
+    set_schedule(db, tenant_id, "cost", sch.parse("weekly", ["03:00"], [0], None, None, gap), actor)
+    audit(db, tenant_id, actor, "aws.defaults_applied", "scan_schedule", None, "security daily 03:00, cost weekly Monday 03:00")
+    return True
+
+
 def set_enabled(db: Session, row: m.ScanSchedule, enabled: bool, actor: str) -> None:
     if row.enabled == enabled:
         return

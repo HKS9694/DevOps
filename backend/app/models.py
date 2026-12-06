@@ -52,6 +52,9 @@ class Tenant(Base):
     leak_revoke_sessions: Mapped[bool] = mapped_column(default=False, server_default=false())
     # The company's own time zone (IANA name). Scan schedules are read in it. UTC until an administrator sets it.
     timezone: Mapped[str] = mapped_column(String(64), default="UTC", server_default="UTC")
+    # The company's AWS ExternalId (Fernet-encrypted). Created once and kept when the connection is removed and added again, so the trust
+    # the customer put in their AWS account stays valid. It is an identifier that stops a confused deputy, not a password.
+    aws_external_id_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class User(Base):

@@ -2,8 +2,10 @@
 Every query filters by the caller's tenant. We never write to a customer account: the only AWS calls
 are assuming the customer's read-only role and reading through it."""
 import os
+import re
 import secrets
 from datetime import timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
@@ -13,8 +15,10 @@ from sqlalchemy.orm import Session
 from app import crypto
 from app import models as m
 from app.auth import current_user
+from app.cloud import schedule as sch
+from app.cloud.scheduler import apply_defaults
 from app.deps import get_aws_connector, get_db, get_queue, require_admin_token
-from app.queue import run_watchdog_scan
+from app.queue import InlineQueue, run_watchdog_scan
 from app.security_core import adapters
 from app.security_core.plans import module_enabled
 from app.services import audit
@@ -28,6 +32,27 @@ router = APIRouter(prefix="/security/aws")
 admin_router = APIRouter(prefix="/admin/tenants/{tenant_id}/watchdog",
                          dependencies=[Depends(require_admin_token)])
 MIN_RECHECK = timedelta(seconds=30)
+DEFAULT_ROLE_NAME = "EsySecureWatch-ReadOnly"
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9+=,.@_-]{1,64}$")
+
+
+def role_name() -> str:
+    """The name of the role the customer's stack creates (the role ARN is derived from it)."""
+    v = os.environ.get("WATCHDOG_ROLE_NAME", "").strip()
+    return v if ROLE_NAME_RE.match(v) else DEFAULT_ROLE_NAME
+
+
+def launch_url(trust: str | None, external_id: str) -> str | None:
+    """The AWS console link that opens "create stack" with the template and both values filled in. Only when the operator
+    published the template (WATCHDOG_TEMPLATE_URL, an https S3 URL) and this deployment has an AWS identity. It carries the
+    company's ExternalId, so it is only ever returned to that company's own administrator and never logged."""
+    tpl = os.environ.get("WATCHDOG_TEMPLATE_URL", "").strip()
+    if not tpl or not trust or not tpl.startswith("https://"):
+        return None
+    return ("https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate"
+            f"?templateURL={quote(tpl, safe='')}&stackName={quote(role_name(), safe='')}"
+            f"&param_TrustedAccountId={quote(trust, safe='')}&param_ExternalId={quote(external_id, safe='')}"
+            f"&param_RoleName={quote(role_name(), safe='')}")
 
 
 def watchdog_admin(user: m.User = Depends(current_user), db: Session = Depends(get_db)) -> m.User:
@@ -58,9 +83,11 @@ def set_enabled(tenant_id: int, body: EnabledIn, db: Session = Depends(get_db)):
 def _out(c: m.AwsConnection | None) -> dict:
     trust = os.environ.get("WATCHDOG_AWS_ACCOUNT_ID", "") or None
     if c is None:
-        return {"connected": False, "trust_account_id": trust}
+        return {"connected": False, "trust_account_id": trust, "available": bool(trust), "role_name": role_name()}
+    external_id = crypto.decrypt(c.external_id_enc)
     return {"connected": c.status == "connected", "status": c.status, "account_id": c.account_id,
-            "role_arn": c.role_arn, "regions": [r for r in c.regions.split(",") if r], "external_id": crypto.decrypt(c.external_id_enc),
+            "role_arn": c.role_arn, "regions": [r for r in c.regions.split(",") if r], "external_id": external_id,
+            "available": bool(trust), "role_name": role_name(), "launch_url": launch_url(trust, external_id),
             "reasons": [r for r in (c.reason or "").split(",") if r],
             "last_checked_at": c.last_checked_at.isoformat() if c.last_checked_at else None,
             "trust_account_id": trust}
@@ -73,8 +100,23 @@ def _mine(db: Session, user: m.User) -> m.AwsConnection | None:
 class ConnectIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     account_id: str
-    role_arn: str
+    role_arn: str | None = None          # optional: normally derived from the account id and the fixed role name
     regions: list[str] | None = None
+
+
+def tenant_external_id(db: Session, user: m.User) -> str:
+    """The company's ExternalId (encrypted), created once and kept. A company that connected before this existed keeps
+    the id of its current connection, so the trust it already set up in AWS stays valid."""
+    t = db.get(m.Tenant, user.tenant_id)
+    if t.aws_external_id_enc:
+        return t.aws_external_id_enc
+    old = _mine(db, user)
+    if old is not None:
+        t.aws_external_id_enc = old.external_id_enc
+    else:
+        t.aws_external_id_enc = crypto.encrypt(secrets.token_urlsafe(32))
+        audit(db, user.tenant_id, user.email, "aws.external_id_created", "tenant", user.tenant_id)
+    return t.aws_external_id_enc
 
 
 @router.get("")
@@ -84,17 +126,21 @@ def get_connection(user: m.User = Depends(watchdog_admin), db: Session = Depends
 
 @router.put("")
 def put_connection(body: ConnectIn, user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)):
-    arn = parse_role_arn(body.role_arn, body.account_id)
+    c = _mine(db, user)
+    if body.role_arn is None and c is not None and c.account_id == body.account_id:
+        arn = c.role_arn                                   # saving regions again must not replace a role ARN that was given by hand
+    else:
+        arn = parse_role_arn(body.role_arn or f"arn:aws:iam::{body.account_id}:role/{role_name()}", body.account_id)
     if arn is None:
-        raise HTTPException(422, "enter a 12-digit account id and the ARN of an IAM role in that account")
+        raise HTTPException(422, "enter a 12-digit account id (and, if you give one, the ARN of an IAM role in that account)")
     regions = body.regions
     if regions is not None and (len(regions) > 6 or not all(REGION_RE.match(r) for r in regions)):
         raise HTTPException(422, "up to 6 AWS regions such as ap-south-1")
     csv = ",".join(dict.fromkeys(regions)) if regions is not None else None
-    c = _mine(db, user)
+    external_id_enc = tenant_external_id(db, user)       # also fills the company-level id from an older connection
     if c is None:
         c = m.AwsConnection(tenant_id=user.tenant_id, account_id=body.account_id, role_arn=arn, regions=csv or "",
-                            external_id_enc=crypto.encrypt(secrets.token_urlsafe(32)))
+                            external_id_enc=external_id_enc)
         db.add(c)
         db.flush()
         audit(db, user.tenant_id, user.email, "aws.connection_added", "aws_connection", c.id, body.account_id)
@@ -112,7 +158,7 @@ def put_connection(body: ConnectIn, user: m.User = Depends(watchdog_admin), db: 
 
 @router.post("/verify")
 def verify(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db),
-           aws: AwsConnector | None = Depends(get_aws_connector)):
+           aws: AwsConnector | None = Depends(get_aws_connector), queue=Depends(get_queue)):
     """Assumes the role and checks it is read-only. Re-run before every scan as well."""
     if aws is None:
         raise HTTPException(503, "not available")
@@ -124,12 +170,35 @@ def verify(user: m.User = Depends(watchdog_admin), db: Session = Depends(get_db)
     if last and now - (last if last.tzinfo else last.replace(tzinfo=now.tzinfo)) < MIN_RECHECK:
         raise HTTPException(429, "please wait a moment before checking again")
     c.last_checked_at = now
+    first_time = c.status != "connected"
     db.commit()                                       # the throttle counts even if the check fails
     result = check_connection(db, c, aws, user.email) is not None
     db.flush()
     adapters.sync_assets(db, user.tenant_id)
     db.commit()
+    if result and first_time:
+        _first_connection(db, user, queue)
     return _out(c) | {"ok": result}
+
+
+def _first_connection(db: Session, user: m.User, queue) -> None:
+    """The first time the role checks out: standard schedules and a first scan. Best effort: it never fails the check."""
+    try:
+        if not apply_defaults(db, user.tenant_id, user.email):
+            return
+        db.commit()
+    except sch.ScheduleError:
+        db.rollback()
+        return
+    if isinstance(queue, InlineQueue):                 # no worker here (local development): do not run a scan inside the request
+        return
+    try:
+        precheck(db, user.tenant_id)
+        audit(db, user.tenant_id, user.email, "watchdog.scan_requested", "aws_connection")
+        db.commit()
+        queue.enqueue(run_watchdog_scan, user.tenant_id)
+    except Exception:  # noqa: BLE001 - a missing worker or a refused first scan is not an error for the customer
+        db.rollback()
 
 
 @router.delete("")
