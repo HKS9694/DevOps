@@ -32,8 +32,9 @@ export async function saveConnection(formData: FormData) {
   if (regions === null) redirect("/cloud?notice=bad_regions");
   const body: Record<string, unknown> = {
     account_id: String(formData.get("account_id") ?? "").trim().slice(0, 12),
-    role_arn: String(formData.get("role_arn") ?? "").trim().slice(0, 600),
   };
+  const arn = String(formData.get("role_arn") ?? "").trim().slice(0, 600);
+  if (arn) body.role_arn = arn;                         // normally left empty: the role ARN is worked out from the account id
   if (regions.length > 0) body.regions = regions;
   await run(() => api("/security/aws", { method: "PUT", body, returnTo: "/cloud" }), "saved", { 422: "bad_input" });
 }
@@ -41,6 +42,18 @@ export async function saveConnection(formData: FormData) {
 export async function verifyRole() {
   await guard();
   await run(() => api("/security/aws/verify", { method: "POST", returnTo: "/cloud" }), "verified", { 429: "wait", 404: "failed", 502: "failed" });
+}
+
+/** Used by the page while it waits for the customer to create the role: no redirect, just the outcome. */
+export async function pollRole(): Promise<"connected" | "rejected" | "waiting" | "wait" | "failed"> {
+  await guard();
+  try {
+    const r = (await api<{ status: string; ok: boolean }>("/security/aws/verify", { method: "POST", returnTo: "/cloud" })).data;
+    return r.status === "connected" ? "connected" : r.status === "rejected" ? "rejected" : "waiting";
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    return e.status === 429 ? "wait" : "failed";
+  }
 }
 
 export async function scanNow() {

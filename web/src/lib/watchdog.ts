@@ -1,8 +1,9 @@
 export type Connection =
-  | { connected: false; status?: undefined; trust_account_id: string | null }
+  | { connected: false; status?: undefined; trust_account_id: string | null; available?: boolean; role_name?: string }
   | {
       connected: boolean; status: "pending" | "connected" | "rejected" | "error"; account_id: string; role_arn: string; regions: string[];
       external_id: string; reasons: string[]; last_checked_at: string | null; trust_account_id: string | null;
+      available: boolean; role_name: string; launch_url?: string | null;
     };
 export type Finding = {
   id: number; category: "security" | "cost"; check_id: string; title: string; why: string; fix: string; resource: string;
@@ -30,7 +31,7 @@ export function reasonText(code: string): string {
   if (code.startsWith("can:")) return `The role can perform “${code.slice(4)}”, which is more than read-only access.`;
   if (code.startsWith("security:") || code.startsWith("cost:")) return `${code.startsWith("cost:") ? "Cost checks" : "Security checks"} did not complete (${code.split(":")[1].replace(/_/g, " ")}).`;
   const fixed: Record<string, string> = {
-    cannot_assume: "AWS refused to let us use the role. Check the role ARN, the trusted account and the external id.",
+    cannot_assume: "AWS refused to let us use the role. If you have just created the stack, give it a minute. Otherwise check the account number and that the stack used the external id shown under “Other ways to create the role”.",
     access_denied: "The role is missing a read permission the checks need.",
     throttled: "AWS asked us to slow down. Try again in a few minutes.",
     unavailable: "AWS could not be reached. Try again later.",

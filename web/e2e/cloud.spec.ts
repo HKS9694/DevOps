@@ -6,10 +6,15 @@ import { seed, signIn } from "./helpers";
 const OK_ARN = "arn:aws:iam::123456789012:role/e2e-ok";
 const BAD_ARN = "arn:aws:iam::123456789012:role/e2e-admin";
 
+async function openDetails(page: import("@playwright/test").Page, name: string) {
+  await page.locator("details", { has: page.locator("summary", { hasText: name }) }).evaluate((d) => ((d as HTMLDetailsElement).open = true));
+}
+
 async function connect(page: import("@playwright/test").Page, arn: string, regions = "") {
   await page.getByLabel("AWS account number").fill("123456789012");
+  await openDetails(page, "Advanced");
   await page.getByLabel(/Regions to check/).fill(regions);
-  await page.getByLabel("Role ARN").fill(arn);
+  await page.getByLabel(/Role ARN/).fill(arn);
   await page.getByRole("button", { name: /(Save|Update) connection/ }).click();
 }
 
@@ -31,6 +36,7 @@ test.describe("cloud watchdog (company admin)", () => {
     // a role that can write is rejected, with the reason in plain words
     await connect(page, BAD_ARN);
     await expect(page.getByText("Saved.")).toBeVisible();
+    await openDetails(page, "Other ways");
     await expect(page.getByText("ExternalId")).toBeVisible();
     await expect(page.getByText("999999999999")).toBeVisible();
     await page.getByRole("button", { name: "Check role now" }).click();
@@ -45,6 +51,7 @@ test.describe("cloud watchdog (company admin)", () => {
 
     // switch to the read-only role
     await connect(page, OK_ARN, "us-east-1");
+    await openDetails(page, "Other ways");
     await expect(page.locator("dd code").nth(1)).toHaveText(ext);
     await page.getByRole("button", { name: "Check role now" }).click();
     await expect(page.getByText(/Connected, read-only role confirmed/)).toBeVisible();
@@ -91,6 +98,26 @@ test.describe("cloud watchdog (company admin)", () => {
     await page.getByRole("button", { name: /Acknowledge Remote login/ }).click();
     await expect(page.getByText("Marked as acknowledged.")).toBeVisible();
     await expect(card.getByText("Acknowledged")).toBeVisible();
+  });
+
+  test("only the account number is needed: the role is found and the standard schedules switch on", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud");
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();
+    await page.getByLabel("AWS account number").fill("123456789012");
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "2. Create the read-only role in AWS" })).toBeVisible();
+    await openDetails(page, "Advanced");
+    await expect(page.getByLabel(/Role ARN/)).toHaveValue("arn:aws:iam::123456789012:role/EsySecureWatch-ReadOnly");
+    await expect(page.getByText(/Waiting for the role to appear/)).toBeVisible();
+    await page.getByRole("button", { name: "Check role now" }).click();
+    await expect(page.getByText(/Connected, read-only role confirmed/)).toBeVisible();
+    await expect(page.getByText("Standard scans are switched on")).toBeVisible();
+    await expect(page.getByText(/Every day at 03:00/)).toBeVisible();          // security schedule created by the defaults
+    // the external id did not change with the disconnect
+    await openDetails(page, "Other ways");
+    expect(((await page.locator("dd code").nth(1).textContent()) ?? "").length).toBeGreaterThan(30);
   });
 
   test("disconnect removes the connection and the findings page", async ({ page }) => {

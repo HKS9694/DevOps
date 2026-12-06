@@ -129,7 +129,7 @@ Read-only checks that critical AWS resources are backed up, protected from delet
 ## AI Agent Firewall (B8)
 A policy layer between AI agents and their tools: default-deny tool rules with risk levels and rate limits, approvals for risky actions (single use), an append-only action log, findings, and Product A's own assistant as the first customer. Enforcement is cooperative (the agent's code must follow the answer). Client snippet, rules and limits: `docs/ai-agent-firewall.md`.
 
-Guides for customers: `docs/verify-domain.md` (prove you own an email domain) and `docs/connect-aws.md` (create the read-only role).
+Guides for customers: `docs/verify-domain.md` (prove you own an email domain) and `docs/connect-aws.md` (connect AWS in three steps: account number, one prefilled "Launch stack" click, automatic check). Operator steps for the one-click button: `docs/aws-saas-onboarding.md`.
 
 ## The company website
 Public pages for EsyShapes (brand colours from the logo, real product screens) (home, the two products with how-to guides, services, contact form) and a separate login for each product. Structure, how to edit the wording, the contact form and settings: `docs/website.md`.

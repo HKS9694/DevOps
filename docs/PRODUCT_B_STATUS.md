@@ -13,7 +13,7 @@ Status key: **DONE** = code and tests exist and pass; **PARTIAL** = built, but c
 | Section | Status | In one line |
 |---|---|---|
 | B0 Security core | **DONE** (built after audit) | Shared Finding/Alert/Scan/VerifiedAsset/RiskScore layer, adapters for leaks and cloud, instant + digest notifications, unified API and Security overview page, plan tiers. See `docs/security-core.md` |
-| B1 Asset verification | **DONE** | Domain TXT (token expires after 7 days, renewable) and AWS external-ID role verification block scans; guides `docs/verify-domain.md`, `docs/connect-aws.md` |
+| B1 Asset verification | **DONE** | Domain TXT (token expires after 7 days, renewable) and AWS external-ID role verification block scans; guides `docs/verify-domain.md`, `docs/connect-aws.md`. AWS onboarding is three steps: one stable external ID per company, role ARN worked out from the account number, a prefilled launch link (needs `WATCHDOG_TEMPLATE_URL`, `docs/aws-saas-onboarding.md`), standard schedules on the first success. Not yet tried against a real AWS console |
 | B2 Leaked Password Alert | **DONE** (1 noted deviation) | Built and tested with fakes; severity uses data type and recency; free scan covers one verified mailbox, not "that domain" (deliberate) |
 | B3 Cloud Watchdog | **DONE** (fixtures only) | Built and tested with fixtures, including the root-usage check |
 | B4 DPDP + CERT-In readiness | **DONE** | Global multi-framework engine with per-area readiness %, and auto-evidence for MFA, log retention, encryption and the incident plan document |

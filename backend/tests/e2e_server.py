@@ -59,7 +59,9 @@ _ro = [PolicyDoc("ro", {"Statement": [{"Effect": "Allow", "Action": ["ec2:Descri
 _rw = [PolicyDoc("rw", {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]})]
 aws = FakeAwsConnector(sessions={
     OK_ARN: FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]})),
-    BAD_ARN: FakeAwsSession(_rw)})
+    BAD_ARN: FakeAwsSession(_rw),
+    # what a customer who only typed the account number gets: the role ARN is worked out from the account id
+    "arn:aws:iam::123456789012:role/EsySecureWatch-ReadOnly": FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]}))})
 import datetime as _d  # noqa: E402
 
 from app.backups.records import BackupRec, Inventory, ResourceRec  # noqa: E402

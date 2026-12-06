@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AutoCheck } from "@/components/cloud-auto-check";
 import { NoPermission } from "@/components/no-permission";
 import { api, ApiError } from "@/lib/backend";
 import { formatDate } from "@/lib/labels";
@@ -38,7 +39,7 @@ const NOTICES: Record<string, { text: string; error: boolean }> = {
   az_no_secret: { text: "Enter the client secret of your app registration. It is stored encrypted and never shown again.", error: true },
   az_bad_secret: { text: "That client secret is too long. Check that you copied the secret value.", error: true },
   az_bad_input: { text: "That connection could not be saved. Check the ids and the client secret.", error: true },
-  bad_input: { text: "Enter your 12-digit AWS account number and the role ARN from the template output.", error: true },
+  bad_input: { text: "Enter your 12-digit AWS account number. If you typed a role ARN under Advanced, check that it is a role in that account.", error: true },
   bad_regions: { text: "Enter up to six AWS regions such as ap-south-1, separated by commas.", error: true },
   wait: { text: "Please wait a moment before checking again.", error: true },
   too_soon: { text: "A scan ran recently. Please try again later.", error: true },
@@ -129,37 +130,63 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
       </nav>
       {tab === "azure" && <AzureSection azure={azure} />}
       {tab === "aws" && (<>
-      <form action={saveConnection} className="mt-2 grid max-w-3xl gap-3 rounded border border-slate-300 bg-white p-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="account_id" className="block text-sm font-medium">AWS account number</label>
-          <input id="account_id" name="account_id" required inputMode="numeric" maxLength={12} defaultValue={c?.account_id ?? ""} className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
+      {conn.available === false ? (
+        <p className="mt-2 max-w-3xl rounded border border-slate-300 bg-white p-4">Connecting AWS is not available yet on this service. Please contact your IT provider or support.</p>
+      ) : (<>
+      <form action={saveConnection} className="mt-2 max-w-3xl rounded border border-slate-300 bg-white p-4">
+        <h3 className="font-semibold">1. Your AWS account</h3>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="account_id" className="block text-sm font-medium">AWS account number</label>
+            <input id="account_id" name="account_id" required inputMode="numeric" maxLength={12} defaultValue={c?.account_id ?? ""} className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
+          </div>
+          <div className="flex items-end">
+            <button type="submit" className="min-h-11 rounded bg-slate-900 px-5 font-medium text-white hover:bg-slate-700">{c ? "Update connection" : "Save connection"}</button>
+          </div>
         </div>
-        <div>
-          <label htmlFor="regions" className="block text-sm font-medium">Regions to check (optional)</label>
-          <input id="regions" name="regions" defaultValue={c?.regions.join(", ") ?? ""} placeholder="ap-south-1, us-east-1" className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="role_arn" className="block text-sm font-medium">Role ARN</label>
-          <input id="role_arn" name="role_arn" required maxLength={600} defaultValue={c?.role_arn ?? ""} placeholder="arn:aws:iam::123456789012:role/it-helpdesk-cloud-watchdog" className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
-        </div>
-        <div className="sm:col-span-2">
-          <button type="submit" className="min-h-11 rounded bg-slate-900 px-5 font-medium text-white hover:bg-slate-700">{c ? "Update connection" : "Save connection"}</button>
-        </div>
+        <details className="mt-3 text-sm">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium">Advanced</summary>
+          <div className="mt-1 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="regions" className="block font-medium">Regions to check (optional)</label>
+              <input id="regions" name="regions" defaultValue={c?.regions.join(", ") ?? ""} placeholder="ap-south-1, us-east-1" className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="role_arn" className="block font-medium">Role ARN (only if you named the role yourself)</label>
+              <input id="role_arn" name="role_arn" maxLength={600} defaultValue={c?.role_arn ?? ""} placeholder={`arn:aws:iam::123456789012:role/${c?.role_name ?? conn.role_name ?? "EsySecureWatch-ReadOnly"}`} className="mt-1 min-h-11 w-full rounded border border-slate-500 px-3" />
+              <p className="mt-1 text-slate-700">Leave this empty: we work it out from your account number.</p>
+            </div>
+          </div>
+        </details>
       </form>
 
       {c && (
         <div className="mt-4 max-w-3xl rounded border border-slate-300 bg-white p-4">
-          <h3 className="font-semibold">Set up the read-only role in AWS</h3>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-            <li><a href="/cloud/template" className="underline">Download the CloudFormation template</a> and create a stack from it in your AWS console.</li>
-            <li>When asked, enter these two values:</li>
-          </ol>
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="font-medium">TrustedAccountId</dt><dd><code>{c.trust_account_id ?? "not configured"}</code></dd>
-            <dt className="font-medium">ExternalId</dt><dd><code className="break-all">{c.external_id}</code></dd>
-          </dl>
-          <p className="mt-2 text-sm">The external id is unique to your company; it stops anyone else from using our service to reach your account. Then copy the stack’s <code>RoleArn</code> output into the form above.</p>
-          <p className="mt-3 flex flex-wrap items-center gap-3">
+          <h3 className="font-semibold">2. Create the read-only role in AWS</h3>
+          {c.launch_url ? (
+            <>
+              <p className="mt-2 text-sm">One click opens your AWS console with everything filled in. Tick the box that says it creates an IAM role, then choose <strong>Create stack</strong>.</p>
+              <p className="mt-3"><a href={c.launch_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded bg-slate-900 px-5 font-medium text-white hover:bg-slate-700">Launch stack in AWS<span className="sr-only"> (opens in a new tab)</span></a></p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm">Download the template below and create a stack from it in your AWS console (see “Other ways to create the role”).</p>
+          )}
+          <details className="mt-3 text-sm">
+            <summary className="min-h-11 cursor-pointer py-2 font-medium">Other ways to create the role</summary>
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              <li><a href="/cloud/template" className="underline">Download the CloudFormation template</a> and create a stack from it in your AWS console (or use the Terraform file from the documentation).</li>
+              <li>When asked, enter these values:</li>
+            </ol>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt className="font-medium">TrustedAccountId</dt><dd><code>{c.trust_account_id ?? "not configured"}</code></dd>
+              <dt className="font-medium">ExternalId</dt><dd><code className="break-all">{c.external_id}</code></dd>
+              <dt className="font-medium">RoleName</dt><dd><code>{c.role_name}</code></dd>
+            </dl>
+            <p className="mt-2">The external id is unique to your company and stays the same if you disconnect and connect again. It stops anyone else from using our service to reach your account.</p>
+          </details>
+
+          <h3 className="mt-5 font-semibold">3. We look for it</h3>
+          <p className="mt-2 flex flex-wrap items-center gap-3">
             <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-sm">{CONN_LABEL[c.status]}</span>
             {c.last_checked_at && <span className="text-sm text-slate-700">checked {formatDate(c.last_checked_at)}</span>}
           </p>
@@ -168,6 +195,9 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
               {c.reasons.map((r) => <li key={r}>{reasonText(r)}</li>)}
             </ul>
           )}
+          {c.status === "connected" ? (
+            <p className="mt-2 text-sm">Connected. Standard scans are switched on (see Schedule below); you can change them. </p>
+          ) : c.status !== "rejected" && <AutoCheck />}
           <div className="mt-3 flex flex-wrap gap-3">
             <form action={verifyRole}><button type="submit" className="min-h-11 rounded border border-slate-700 px-4 font-medium hover:bg-slate-100">Check role now</button></form>
             {c.status === "connected" && <form action={scanNow}><button type="submit" className="min-h-11 rounded bg-slate-900 px-4 font-medium text-white hover:bg-slate-700">Scan now</button></form>}
@@ -175,6 +205,7 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+      </>)}
       </>)}
 
       {sched && <ScheduleSection data={sched} runs={runs} connected={anyConnected} />}
