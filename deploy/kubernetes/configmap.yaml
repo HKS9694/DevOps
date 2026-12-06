@@ -30,5 +30,7 @@ data:
   SITE_CONTACT_EMAIL: ""
   LLM_ENABLED: "false"
   WATCHDOG_AWS_ACCOUNT_ID: ""                # your AWS account id, only if you offer AWS checks
+  WATCHDOG_TEMPLATE_URL: ""                  # https S3 link to the role template: gives customers the "Launch stack in AWS" button (docs/aws-saas-onboarding.md)
+  WATCHDOG_ROLE_NAME: "EsySecureWatch-ReadOnly"
   AWS_DEFAULT_REGION: "us-east-1"
   LOG_LEVEL: "INFO"

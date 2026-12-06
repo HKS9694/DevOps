@@ -102,6 +102,12 @@ spec:
             - name: WATCHDOG_AWS_ACCOUNT_ID
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_AWS_ACCOUNT_ID}
+            - name: WATCHDOG_TEMPLATE_URL
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_TEMPLATE_URL}
+            - name: WATCHDOG_ROLE_NAME
+              valueFrom:
+                configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_ROLE_NAME}
             # "Check role" runs in the api (it assumes the customer's role from this identity), scans run in the worker: both need it.
             - name: AWS_ACCESS_KEY_ID
               valueFrom:

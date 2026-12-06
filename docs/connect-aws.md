@@ -3,17 +3,18 @@
 Cloud Watchdog and the Backup Restore Verifier look at your AWS account through a **read-only role** that you create. They cannot change anything in your account.
 Results are advisory, from automated checks; they are not a certification or a guarantee.
 
-## Before you start
-- You need permission to create an IAM role in the AWS account you want checked.
-- The dashboard page **Cloud** shows two values you will need: **our AWS account id** and your company's **external ID**. The external ID is unique to your company and stops anyone else from pointing our service at your account.
+## Connect in three steps
+1. **Enter your AWS account id** on the **Cloud** page (12 digits) and save. Regions are optional; by default we look at the usual ones.
+2. **Choose "Launch stack in AWS".** It opens the AWS console with our template and the two values it needs already filled in. Check that you are signed in to the right account, tick the box that says it creates an IAM role, and choose **Create stack**. You need permission to create an IAM role.
+3. **Come back to the Cloud page.** It checks for the role on its own every half minute for ten minutes. When it says **Connected**, we switch on a daily security scan and a weekly cost scan (in your company's time zone) and start the first scan. You can change or pause the schedule at any time.
 
-## Steps
-1. In **Cloud**, enter your 12-digit AWS account id (and up to six regions, if you want to limit the scan) and save.
-2. Create the role with one of the templates (both give exactly the same permissions):
-   - **CloudFormation:** download `aws-readonly-role.yaml` from the Cloud page (or `docs/aws-readonly-role.yaml`), create a stack, and enter our account id and your external ID.
-   - **Terraform:** `docs/aws-readonly-role.tf`, with the same two values.
-3. Copy the **role ARN** from the stack output into the Cloud page and choose **Check role now**.
-4. When it says **Connected**, choose **Scan now**. Scans then also run daily.
+You do not copy a role ARN: the role is called `EsySecureWatch-ReadOnly` and we work out its ARN from your account id. Your company's **external ID** is the same every time, even if you disconnect and connect again, so the role keeps working.
+
+### If there is no "Launch stack" button
+The service operator has not published the template yet. Open **Other ways** on the page: download the CloudFormation template (or use the Terraform file `docs/aws-readonly-role.tf`) and enter the two values shown there (the account id we use, and your external ID). Then choose **Check role now**.
+
+### If you named the role yourself
+Open **Advanced** on the page and enter the role ARN. Then the ARN is used as you typed it.
 
 ## What the role can do
 The AWS-managed `SecurityAudit` policy plus a small extra policy, all read-only: IAM `Get*/List*` and policy simulation, a few EC2 `Describe*` calls, CloudWatch metrics, cost data, and (for backups) AWS Backup, RDS, EBS snapshot, DynamoDB, EFS and S3 *settings* (versioning, Object Lock, replication, tags).

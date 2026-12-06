@@ -13,11 +13,16 @@ Parameters:
     NoEcho: true
     MinLength: 20
     Description: The external id shown on the Cloud Watchdog page, unique to your company.
+  RoleName:
+    Type: String
+    Default: EsySecureWatch-ReadOnly
+    AllowedPattern: "[A-Za-z0-9+=,.@_-]{1,64}"
+    Description: The name of the role. Leave it as it is unless the page tells you to change it.
 Resources:
   WatchdogRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: it-helpdesk-cloud-watchdog
+      RoleName: !Ref RoleName
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: "2012-10-17"

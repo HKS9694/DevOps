@@ -1,5 +1,5 @@
 # Read-only role for EsySecure Watch (Cloud Watchdog and Backup Restore Verifier) (Terraform equivalent of aws-readonly-role.yaml).
-# Fill in the two variables from the Cloud Watchdog page, apply, then paste the role ARN into the page.
+# Fill in the two variables from the Cloud Watchdog page, apply, then choose "Check role now" (the role ARN is worked out from your account id and the role name).
 variable "trusted_account_id" {
   type        = string
   description = "The AWS account id shown on the Cloud Watchdog page."
@@ -15,8 +15,14 @@ variable "external_id" {
   description = "The external id shown on the Cloud Watchdog page, unique to your company."
 }
 
+variable "role_name" {
+  type        = string
+  default     = "EsySecureWatch-ReadOnly"
+  description = "The name of the role. Leave it as it is unless the page tells you to change it."
+}
+
 resource "aws_iam_role" "watchdog" {
-  name                 = "it-helpdesk-cloud-watchdog"
+  name                 = var.role_name
   max_session_duration = 3600
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
