@@ -543,3 +543,14 @@ def test_onboard_company_script_refuses_bad_input_before_calling_anything(args, 
 def test_onboard_company_script_reports_an_api_failure():
     r = run("onboard-company.sh", "http://127.0.0.1:9", "A", "a@b.co", env={"ADMIN_TOKEN": "x"})
     assert r.returncode == 1 and "failed" in r.stderr
+
+
+def test_api_and_worker_both_get_the_aws_identity_for_cloud_checks():
+    """Check role runs in the api, scans run in the worker: the platform's AWS identity (sts:AssumeRole only) must reach both."""
+    for name in ("api.yaml", "worker.yaml"):
+        docs = [d for d in yaml.safe_load_all((K8S / name).read_text()) if d and d.get("kind") == "Deployment"]
+        env = {e["name"]: e for c in docs[0]["spec"]["template"]["spec"]["containers"] for e in c["env"]}
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+            ref = env[key]["valueFrom"]["secretKeyRef"]
+            assert ref["key"] == key and ref.get("optional") is True, (name, key)
+        assert "WATCHDOG_AWS_ACCOUNT_ID" in env and "AWS_DEFAULT_REGION" in env, name

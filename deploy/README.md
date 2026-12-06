@@ -73,7 +73,7 @@ Signing in needs an **OpenID Connect identity provider** (Keycloak is documented
 | Leaked-password alerts | `HIBP_API_KEY` (check the provider's terms first) |
 | AI sorting of requests | `LLM_ENABLED=true`, `ANTHROPIC_API_KEY` (each company must also opt in) |
 | Owner console (hidden page to onboard and manage companies) | `OWNER_EMAILS` on the api, `OWNER_CONSOLE_PATH` on the dashboard, the `platform-owner` role in your identity provider |
-| AWS checks | `WATCHDOG_AWS_ACCOUNT_ID` and AWS credentials for the worker that may only `sts:AssumeRole` ([`docs/connect-aws.md`](../docs/connect-aws.md)) |
+| AWS checks | `WATCHDOG_AWS_ACCOUNT_ID` and AWS credentials for the **api and the worker** (the api runs "Check role", the worker runs scans); they may only `sts:AssumeRole` ([`docs/connect-aws.md`](../docs/connect-aws.md)) |
 | Azure checks | Nothing extra on your side; the customer connects their own app ([`docs/connect-azure.md`](../docs/connect-azure.md)) |
 
 Generate the random values with `scripts/gen-secrets.sh` and check a settings file with `scripts/preflight.sh` before you start.
