@@ -1,11 +1,10 @@
-import os
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app import models  # noqa: F401  (register tables)
-from app.db import Base
+from app.db import Base, database_url
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -21,8 +20,9 @@ if config.config_file_name is not None and config.attributes.get("configure_logg
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
-config.set_main_option(
-    "sqlalchemy.url", os.environ.get("DATABASE_URL", "sqlite:///./local.db").replace("%", "%%"))
+# Same rule as the application (app/db.py): DATABASE_URL, or one built from DB_HOST / DB_USER / DB_PASSWORD / DB_NAME / DB_SSLMODE.
+# Reading only DATABASE_URL here silently migrated a local SQLite file when a deployment gave the DB_* settings.
+config.set_main_option("sqlalchemy.url", database_url().replace("%", "%%"))
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
