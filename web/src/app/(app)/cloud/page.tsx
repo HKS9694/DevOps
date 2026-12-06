@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: { absolute: "Cloud Watchdog · EsySec
 const PAGE = 20;
 
 const NOTICES: Record<string, { text: string; error: boolean }> = {
-  saved: { text: "Saved. Now create the role in AWS with the template below, then choose “Check role now”.", error: false },
+  saved: { text: "Saved. Now choose “Launch stack in AWS” (step 2). We will find the role by ourselves once it exists.", error: false },
   verified: { text: "Role checked. See the result below.", error: false },
   scan_queued: { text: "Scan started. It can take a few minutes; refresh this page to see the result.", error: false },
   disconnected: { text: "Disconnected. Remember to delete the role in your AWS account too.", error: false },
