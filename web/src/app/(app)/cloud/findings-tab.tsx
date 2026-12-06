@@ -27,7 +27,7 @@ export function FindingsTab(props: { summary: Summary | null; scans: Scan[]; fin
             {scans[0].reason && scans[0].status === "failed" && <span> ({scans[0].reason.split(",").map(reasonText).join(" ")})</span>}</> : "No scan has run yet."}
         </span>
         <span className="ml-auto flex flex-wrap items-center gap-3">
-          <Link href="/cloud?tab=setup#schedule" className="inline-flex min-h-11 items-center underline">Change schedule</Link>
+          <Link href="/cloud?tab=setup&open=schedule#schedule" className="inline-flex min-h-11 items-center underline">Change schedule</Link>
           {anyConnected && <form action={scanNow}><button type="submit" className="min-h-11 rounded bg-slate-900 px-4 font-medium text-white hover:bg-slate-700">Scan now</button></form>}
         </span>
       </div>

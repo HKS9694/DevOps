@@ -7,7 +7,7 @@ const OK_ARN = "arn:aws:iam::123456789012:role/e2e-ok";
 const BAD_ARN = "arn:aws:iam::123456789012:role/e2e-admin";
 
 async function openDetails(page: import("@playwright/test").Page, name: string) {
-  await page.locator("details", { has: page.locator("summary", { hasText: name }) }).evaluate((d) => ((d as HTMLDetailsElement).open = true));
+  await page.locator("details", { has: page.locator("summary", { hasText: name }) }).last().evaluate((d) => ((d as HTMLDetailsElement).open = true));
 }
 
 async function connect(page: import("@playwright/test").Page, arn: string, regions: string[] = []) {
@@ -24,7 +24,7 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("cloud watchdog (company admin)", () => {
   test("connect, get rejected for a role that can write, then connect a read-only role", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=connection");
     await expect(page.getByRole("link", { name: "Setup & configuration" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: /^Findings/ })).not.toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Cloud Watchdog" })).toBeVisible();
@@ -109,7 +109,7 @@ test.describe("cloud watchdog (company admin)", () => {
   });
 
   test("only the account number is needed: the role is found and the standard schedules switch on", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=connection,schedule");
     await page.getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();
     await page.getByLabel("AWS account number").fill("123456789012");
@@ -122,14 +122,36 @@ test.describe("cloud watchdog (company admin)", () => {
     await page.getByRole("button", { name: "Check role now" }).click();
     await expect(page.getByText(/Connected, read-only role confirmed/)).toBeVisible();
     await expect(page.getByText("Standard scans are switched on")).toBeVisible();
-    await expect(page.getByText(/Every day at 03:00/)).toBeVisible();          // security schedule created by the defaults
+    await expect(page.getByText(/Security: every day at 03:00/)).toBeVisible();   // security schedule created by the defaults (shown in the panel summary)
     // the external id did not change with the disconnect
     await openDetails(page, "Other ways");
     expect(((await page.locator("dd code").nth(1).textContent()) ?? "").length).toBeGreaterThan(30);
   });
 
+  test("Connection and Scan schedule fold like dropdowns, with a one-line summary", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");                                  // connected: both start closed
+    const conn = page.locator("details#connection"), sch = page.locator("details#schedule");
+    await expect(conn).not.toHaveAttribute("open", "");
+    await expect(sch).not.toHaveAttribute("open", "");
+    await expect(page.getByText(/AWS: Connected · Azure: Not connected/)).toBeVisible();
+    await expect(page.getByText(/Security: every day at 03:00 · Cost: every Monday at 03:00/)).toBeVisible();
+    await expect(page.getByLabel("AWS account number")).toBeHidden();
+    await page.getByRole("heading", { name: "Scan schedule", level: 2 }).click();
+    await expect(sch).toHaveAttribute("open", "");
+    await expect(page.getByLabel("Your company’s time zone")).toBeVisible();
+    await page.getByRole("heading", { name: "Scan schedule", level: 2 }).click();              // and folds again
+    await expect(page.getByLabel("Your company’s time zone")).toBeHidden();
+    await page.getByRole("heading", { name: "Connection", level: 2 }).click();
+    await expect(page.getByLabel("AWS account number")).toBeVisible();
+    // "Change schedule" on the Findings tab opens the schedule panel
+    await page.goto("/cloud?tab=findings");
+    await page.getByRole("link", { name: "Change schedule" }).click();
+    await expect(page.locator("details#schedule")).toHaveAttribute("open", "");
+    await expect(page.locator("details#connection")).not.toHaveAttribute("open", "");
+  });
+
   test("disconnect removes the connection and the findings page", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=connection");
     await page.getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText(/delete the role in your AWS account too/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();

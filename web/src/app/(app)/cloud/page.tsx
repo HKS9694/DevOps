@@ -90,7 +90,7 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
       )}
       {tab === "findings"
         ? <FindingsTab summary={summary} scans={scans} findings={findings} total={total} f={f} lastPage={lastPage} link={link} anyConnected={anyConnected} hasConnection={hasConnection} />
-        : <SetupTab conn={conn} azure={azure} cloud={cloud} sched={sched} runs={runs} anyConnected={anyConnected} />}
+        : <SetupTab conn={conn} azure={azure} cloud={cloud} cloudAsked={one(sp.cloud) !== undefined} sched={sched} runs={runs} anyConnected={anyConnected} notice={one(sp.notice) ?? ""} openParam={one(sp.open) ?? ""} />}
     </section>
   );
 }

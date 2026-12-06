@@ -16,7 +16,7 @@ test.describe("scan schedules (company admin)", () => {
   test.afterAll(() => plan("free"));
 
   test("pick a time zone, create, pause and resume a schedule", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=schedule");
     const s = page.locator("#schedule");
     await expect(s.getByRole("heading", { name: "Scan schedule", level: 2 })).toBeVisible();
     await expect(s.getByText(/never changes anything/)).toBeVisible();
@@ -45,7 +45,7 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("a once-a-month cost schedule shows the cost note", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=schedule");
     const cost = box(page, "cost");
     await cost.getByLabel("How often").selectOption("monthly");
     await cost.getByLabel("Time 1", { exact: true }).selectOption("09:00");
@@ -57,7 +57,7 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("mistakes are explained and nothing changes", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=schedule");
     // the minimum gap between scans is checked by the backend and unit tests; the e2e server runs with the gap switched off
     await box(page, "security").getByLabel("How often").selectOption("weekly");
     await box(page, "security").getByRole("button", { name: /Save changes/ }).click();
@@ -72,7 +72,7 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("only the controls that fit the chosen frequency are shown", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=schedule");
     const sec = box(page, "security");
     await sec.getByLabel("How often").selectOption("interval");
     await expect(sec.getByLabel("Every", { exact: true })).toBeVisible();
@@ -87,7 +87,7 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("the Schedule section passes the accessibility check", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=schedule");
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(results.violations).toEqual([]);
   });

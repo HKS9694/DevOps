@@ -5,9 +5,8 @@ import { KIND_LABEL, RUN_TEXT, describeSchedule, formatInZone, runReason, zoneCh
 export function SchedulePanel({ data, runs, connected }: { data: ScheduleList; runs: ScheduleRun[]; connected: boolean }) {
   const by = Object.fromEntries(data.schedules.map((s) => [s.kind, s])) as Partial<Record<Kind, Schedule>>;
   return (
-    <section id="schedule" aria-labelledby="schedule-h" className="scroll-mt-4">
-      <h2 id="schedule-h" className="text-xl font-semibold">Scan schedule</h2>
-      <p className="mt-1 max-w-3xl text-sm text-slate-800">
+    <div>
+      <p className="max-w-3xl text-sm text-slate-800">
         Choose when scans run. Security checks and cost checks have their own schedules. A scan only looks at your account; it never changes anything.{" "}
         {data.min_gap_hours > 0 && <>Two scans of one kind must be at least {data.min_gap_hours} hours apart. </>}If a scan is already running, the next one waits or is skipped, and you can see that below.
       </p>
@@ -61,6 +60,6 @@ export function SchedulePanel({ data, runs, connected }: { data: ScheduleList; r
           </tbody>
         </table>
       )}
-    </section>
+    </div>
   );
 }
