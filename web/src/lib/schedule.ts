@@ -19,6 +19,21 @@ export function parseTimes(raw: string): string[] | null {
   return [...new Set(parts)].sort();
 }
 
+/** Time choices for the "At" dropdowns: every 30 minutes on the 24-hour clock. */
+export const TIME_OPTIONS: string[] = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+export const MAX_TIME_SLOTS = 3;
+/** Hours between scans offered for "every few hours" (never below the minimum gap). */
+export function intervalOptions(minGapHours: number): number[] {
+  return [3, 4, 6, 8, 12, 24, 48, 72, 168].filter((h) => h >= Math.max(1, minGapHours));
+}
+
+/** The values of the "At" dropdowns -> sorted unique times; empty slots are ignored; null when none or invalid. */
+export function timesFromSlots(values: string[]): string[] | null {
+  const picked = values.map((v) => v.trim()).filter(Boolean);
+  if (picked.length === 0 || picked.length > MAX_TIME_SLOTS || !picked.every((t) => TIME.test(t))) return null;
+  return [...new Set(picked)].sort();
+}
+
 /** The notice code for a form that cannot be sent, or the request body. Mirrors the backend rules. */
 export function scheduleBody(form: FormData, minGapHours: number): { body: Record<string, unknown> } | { error: string } {
   const frequency = String(form.get("frequency") ?? "");
@@ -29,7 +44,8 @@ export function scheduleBody(form: FormData, minGapHours: number): { body: Recor
     return { body: { frequency, interval_hours: n } };
   }
   if (!["daily", "weekly", "monthly"].includes(frequency)) return { error: "bad_schedule" };
-  const times = parseTimes(String(form.get("times") ?? ""));
+  const slots = ["time_1", "time_2", "time_3"];
+  const times = slots.some((k) => form.has(k)) ? timesFromSlots(slots.map((k) => String(form.get(k) ?? ""))) : parseTimes(String(form.get("times") ?? ""));
   if (!times) return { error: "bad_times" };
   const mins = times.map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
   const steps = mins.slice(1).map((m, i) => m - mins[i]!);

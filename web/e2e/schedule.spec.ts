@@ -16,9 +16,9 @@ test.describe("scan schedules (company admin)", () => {
   test.afterAll(() => plan("free"));
 
   test("pick a time zone, create, pause and resume a schedule", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     const s = page.locator("#schedule");
-    await expect(s.getByRole("heading", { name: "Schedule", level: 2 })).toBeVisible();
+    await expect(s.getByRole("heading", { name: "Scan schedule", level: 2 })).toBeVisible();
     await expect(s.getByText(/never changes anything/)).toBeVisible();
     await expect(s.getByText(/already running, the next one waits or is skipped/)).toBeVisible();
 
@@ -28,7 +28,8 @@ test.describe("scan schedules (company admin)", () => {
 
     const sec = box(page, "security");
     await sec.getByLabel("How often").selectOption("daily");
-    await sec.getByLabel(/At these times/).fill("15:00, 03:00");
+    await sec.getByLabel("Time 1", { exact: true }).selectOption("15:00");
+    await sec.getByLabel(/^Time 2/).selectOption("03:00");
     await sec.getByRole("button", { name: /Create schedule|Save changes/ }).click();
     await expect(page.getByRole("status").first()).toContainText("Schedule saved");
     await expect(sec).toContainText("Every day at 03:00, 15:00. About 61 scans a month.");
@@ -44,11 +45,11 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("a once-a-month cost schedule shows the cost note", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     const cost = box(page, "cost");
     await cost.getByLabel("How often").selectOption("monthly");
-    await cost.getByLabel(/At these times/).fill("09:00");
-    await cost.getByLabel(/Which day/).selectOption("last");
+    await cost.getByLabel("Time 1", { exact: true }).selectOption("09:00");
+    await cost.getByLabel("Which day", { exact: true }).selectOption("last");
     await cost.getByRole("button", { name: /Create schedule|Save changes/ }).click();
     await expect(page.getByRole("status").first()).toContainText("Schedule saved");
     await expect(box(page, "cost")).toContainText("On the last day of each month at 09:00. About 1 scan a month.");
@@ -56,27 +57,37 @@ test.describe("scan schedules (company admin)", () => {
   });
 
   test("mistakes are explained and nothing changes", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
-    const sec = box(page, "security");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     // the minimum gap between scans is checked by the backend and unit tests; the e2e server runs with the gap switched off
-    await sec.getByLabel("How often").selectOption("interval");
-    await sec.getByLabel(/Hours between scans/).fill("");
-    await sec.getByRole("button", { name: /Save changes/ }).click();
-    await expect(page.locator("main").getByRole("alert")).toContainText("whole number of hours");
-    await expect(box(page, "security")).toContainText("Every day at 03:00, 15:00");           // unchanged
-
     await box(page, "security").getByLabel("How often").selectOption("weekly");
     await box(page, "security").getByRole("button", { name: /Save changes/ }).click();
     await expect(page.locator("main").getByRole("alert")).toContainText("at least one day");
+    await expect(box(page, "security")).toContainText("Every day at 03:00, 15:00");           // unchanged
 
     await box(page, "security").getByLabel("How often").selectOption("daily");
-    await box(page, "security").getByLabel(/At these times/).fill("25:00");
+    await box(page, "security").getByLabel("Time 1", { exact: true }).selectOption("");
+    await box(page, "security").getByLabel(/^Time 2/).selectOption("");
     await box(page, "security").getByRole("button", { name: /Save changes/ }).click();
     await expect(page.locator("main").getByRole("alert")).toContainText("24-hour clock");
   });
 
+  test("only the controls that fit the chosen frequency are shown", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    const sec = box(page, "security");
+    await sec.getByLabel("How often").selectOption("interval");
+    await expect(sec.getByLabel("Every", { exact: true })).toBeVisible();
+    await expect(sec.getByLabel("Time 1", { exact: true })).toHaveCount(0);
+    await sec.getByLabel("How often").selectOption("weekly");
+    await expect(sec.getByRole("checkbox", { name: "Monday" })).toBeVisible();
+    await expect(sec.getByLabel("Every", { exact: true })).toHaveCount(0);
+    await sec.getByLabel("How often").selectOption("monthly");
+    await expect(sec.getByLabel("Which day", { exact: true })).toBeVisible();
+    await sec.getByLabel("Which day", { exact: true }).selectOption("date");
+    await expect(sec.getByLabel("Day of the month")).toBeVisible();
+  });
+
   test("the Schedule section passes the accessibility check", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(results.violations).toEqual([]);
   });

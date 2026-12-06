@@ -32,8 +32,8 @@ test.describe("Azure on the Cloud page (company admin)", () => {
   });
 
   test("a mistake is explained, a role that can write is rejected, then a read-only app connects and scans", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?cloud=azure");
-    await expect(page.getByRole("navigation", { name: "Cloud provider" })).toBeVisible();
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&cloud=azure");
+    await expect(page.getByLabel("Cloud provider")).toHaveValue("azure");
     await expect(page.getByRole("heading", { name: "Give EsySecure Watch read-only access to Azure" })).toBeVisible();
     await expect(page.getByText(/never change anything in your subscriptions/)).toBeVisible();
     await expect(page.getByLabel("Azure CLI commands")).toContainText('--role "Security Reader"');
@@ -68,7 +68,7 @@ test.describe("Azure on the Cloud page (company admin)", () => {
   });
 
   test("findings show Azure with its subscription, cost in its own currency, and can be filtered by cloud", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=findings");
     const ssh = page.getByRole("listitem").filter({ hasText: "Remote login (SSH) open to the internet" }).filter({ hasText: "Azure" });
     await expect(ssh.first()).toContainText(OK_SUB);
     const vm = page.getByRole("listitem").filter({ hasText: "Azure Advisor says this virtual machine is under-used" });
@@ -85,7 +85,7 @@ test.describe("Azure on the Cloud page (company admin)", () => {
   });
 
   test("a subscription the app has no role on is explained", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?cloud=azure");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&cloud=azure");
     await connect(page, `${OK_SUB}, ${NO_SUB}`, "");
     await page.getByRole("button", { name: "Check access now" }).click();
     await expect(page.getByText("Could not check the access")).toBeVisible();
@@ -96,22 +96,22 @@ test.describe("Azure on the Cloud page (company admin)", () => {
   });
 
   test("the Azure tab passes the accessibility check", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?cloud=azure");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&cloud=azure");
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(results.violations).toEqual([]);
   });
 
   test("after Azure is disconnected its findings are gone from the list", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud?cloud=azure");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup&cloud=azure");
     await page.getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByRole("status").first()).toContainText("Disconnected");
-    await page.goto("/cloud");
+    await page.goto("/cloud?tab=findings");
     await expect(page.getByRole("listitem").filter({ hasText: "Azure Advisor says this virtual machine is under-used" })).toHaveCount(0);
     await expect(page.getByRole("listitem").filter({ hasText: "Remote login (SSH) open to the internet" }).filter({ hasText: "Azure" })).toHaveCount(0);
   });
 
   test("an ordinary employee cannot open the page, and the backend refuses them and other companies see nothing", async ({ page }) => {
-    await signIn(page, "emma@acme.test", "/cloud?cloud=azure");
+    await signIn(page, "emma@acme.test", "/cloud?tab=setup&cloud=azure");
     await expect(page.getByText(/available to company administrators/)).toBeVisible();
     await expect(page.getByLabel("Directory (tenant) id")).toHaveCount(0);
     const r = await fetch(`${API}/security/cloud/azure`, { headers: { "X-API-Key": seed().acme.api_key, "X-User-Email": "emma@acme.test" } });

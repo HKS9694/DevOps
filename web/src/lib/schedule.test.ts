@@ -66,3 +66,33 @@ describe("wording", () => {
     expect(new Set(z).size).toBe(z.length);
   });
 });
+
+import { TIME_OPTIONS, intervalOptions, timesFromSlots } from "./schedule";
+
+describe("time dropdowns", () => {
+  it("offers 48 half-hour times from 00:00 to 23:30", () => {
+    expect(TIME_OPTIONS).toHaveLength(48);
+    expect(TIME_OPTIONS[0]).toBe("00:00");
+    expect(TIME_OPTIONS[47]).toBe("23:30");
+    expect(TIME_OPTIONS).toContain("03:00");
+  });
+  it("turns the slots into sorted unique times and ignores empty ones", () => {
+    expect(timesFromSlots(["15:00", "", "03:00"])).toEqual(["03:00", "15:00"]);
+    expect(timesFromSlots(["03:00", "03:00", ""])).toEqual(["03:00"]);
+    expect(timesFromSlots(["", "", ""])).toBeNull();
+    expect(timesFromSlots(["25:00"])).toBeNull();
+    expect(timesFromSlots(["03:00", "04:00", "05:00", "06:00"])).toBeNull();
+  });
+  it("only offers intervals at or above the minimum gap", () => {
+    expect(intervalOptions(6)).toEqual([6, 8, 12, 24, 48, 72, 168]);
+    expect(intervalOptions(0)).toEqual([3, 4, 6, 8, 12, 24, 48, 72, 168]);
+  });
+  it("the form body uses the dropdown slots", () => {
+    const f = new FormData();
+    f.set("frequency", "daily"); f.set("time_1", "15:00"); f.set("time_2", ""); f.set("time_3", "03:00");
+    expect(scheduleBody(f, 6)).toEqual({ body: { frequency: "daily", times: ["03:00", "15:00"] } });
+    const g = new FormData();
+    g.set("frequency", "daily"); g.set("time_1", ""); g.set("time_2", ""); g.set("time_3", "");
+    expect(scheduleBody(g, 6)).toEqual({ error: "bad_times" });
+  });
+});

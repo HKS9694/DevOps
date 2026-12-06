@@ -3,6 +3,9 @@
 Cloud Watchdog and the Backup Restore Verifier look at your AWS account through a **read-only role** that you create. They cannot change anything in your account.
 Results are advisory, from automated checks; they are not a certification or a guarantee.
 
+## Where things are on the Cloud page
+The **Cloud** page has two tabs. **Findings** is the dashboard: summary, last scan, every finding from every connected cloud, with filters. **Setup & configuration** is where you connect a cloud (pick the provider in the dropdown, choose regions from the list), and where you set the scan schedule and time zone with dropdowns.
+
 ## Connect in three steps
 1. **Enter your AWS account id** on the **Cloud** page (12 digits) and save. Regions are optional; by default we look at the usual ones.
 2. **Choose "Launch stack in AWS".** It opens the AWS console with our template and the two values it needs already filled in. Check that you are signed in to the right account, tick the box that says it creates an IAM role, and choose **Create stack**. You need permission to create an IAM role.

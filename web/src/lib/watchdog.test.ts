@@ -39,3 +39,22 @@ describe("helpers", () => {
     expect(cleanCloudFilters({ provider: "oracle" }).provider).toBe("");
   });
 });
+
+import { AWS_REGIONS, MAX_REGIONS, regionsFromForm } from "./watchdog";
+
+describe("region checklist", () => {
+  it("offers real, unique region names and marks our two defaults", () => {
+    const codes = AWS_REGIONS.map((r) => r.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes.every((c) => /^[a-z]{2}-[a-z]+-\d$/.test(c))).toBe(true);
+    expect(AWS_REGIONS.filter((r) => r.default).map((r) => r.code).sort()).toEqual(["ap-south-1", "us-east-1"]);
+  });
+  it("accepts up to six ticked regions, removes duplicates, refuses anything else", () => {
+    expect(regionsFromForm(["ap-south-1", "us-east-1", "ap-south-1"])).toEqual(["ap-south-1", "us-east-1"]);
+    expect(regionsFromForm([])).toEqual([]);
+    expect(regionsFromForm(["ap-south-1", "us-east-1", "us-east-2", "eu-west-1", "eu-west-2", "ca-central-1"])).toHaveLength(MAX_REGIONS);
+    expect(regionsFromForm(["ap-south-1", "us-east-1", "us-east-2", "eu-west-1", "eu-west-2", "ca-central-1", "eu-north-1"])).toBeNull();
+    expect(regionsFromForm(["EU!!"])).toBeNull();
+    expect(regionsFromForm(["us-east-1; ls"])).toBeNull();
+  });
+});

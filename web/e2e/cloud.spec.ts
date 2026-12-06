@@ -10,10 +10,12 @@ async function openDetails(page: import("@playwright/test").Page, name: string) 
   await page.locator("details", { has: page.locator("summary", { hasText: name }) }).evaluate((d) => ((d as HTMLDetailsElement).open = true));
 }
 
-async function connect(page: import("@playwright/test").Page, arn: string, regions = "") {
+async function connect(page: import("@playwright/test").Page, arn: string, regions: string[] = []) {
   await page.getByLabel("AWS account number").fill("123456789012");
+  const boxes = page.locator('input[name="regions"]');
+  for (let i = 0; i < (await boxes.count()); i++) await boxes.nth(i).setChecked(false);
+  for (const r of regions) await page.getByRole("checkbox", { name: new RegExp(`\\b${r}\\b`) }).check();
   await openDetails(page, "Advanced");
-  await page.getByLabel(/Regions to check/).fill(regions);
   await page.getByLabel(/Role ARN/).fill(arn);
   await page.getByRole("button", { name: /(Save|Update) connection/ }).click();
 }
@@ -22,7 +24,9 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("cloud watchdog (company admin)", () => {
   test("connect, get rejected for a role that can write, then connect a read-only role", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
+    await expect(page.getByRole("link", { name: "Setup & configuration" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: /^Findings/ })).not.toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Cloud Watchdog" })).toBeVisible();
     await expect(page.getByText(/never changes anything in your account/i)).toBeVisible();
     await expect(page.getByText(/not a guarantee or a certification/i)).toBeVisible();
@@ -30,8 +34,10 @@ test.describe("cloud watchdog (company admin)", () => {
     // input validation
     await connect(page, "not-an-arn");
     await expect(page.locator("main").getByRole("alert")).toContainText("12-digit AWS account number");
-    await connect(page, OK_ARN, "EU!!");
-    await expect(page.locator("main").getByRole("alert")).toContainText("up to six AWS regions");
+    await connect(page, OK_ARN, ["ap-south-1", "us-east-1"]);
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /ap-south-1/ })).toBeChecked();         // the regions are shown back as ticked
+    await expect(page.getByRole("checkbox", { name: /eu-west-1/ })).not.toBeChecked();
 
     // a role that can write is rejected, with the reason in plain words
     await connect(page, BAD_ARN);
@@ -50,7 +56,7 @@ test.describe("cloud watchdog (company admin)", () => {
     expect(page.url()).not.toContain(ext);
 
     // switch to the read-only role
-    await connect(page, OK_ARN, "us-east-1");
+    await connect(page, OK_ARN, ["us-east-1"]);
     await openDetails(page, "Other ways");
     await expect(page.locator("dd code").nth(1)).toHaveText(ext);
     await page.getByRole("button", { name: "Check role now" }).click();
@@ -72,6 +78,8 @@ test.describe("cloud watchdog (company admin)", () => {
 
   test("scan, read the cards, acknowledge", async ({ page }) => {
     await signIn(page, "admin@acme.test", "/cloud");
+    // connected: the page opens on Findings
+    await expect(page.getByRole("link", { name: /^Findings/ })).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Scan now" }).click();
     await expect(page.getByText(/Scan started/)).toBeVisible();
     await page.reload();
@@ -90,18 +98,18 @@ test.describe("cloud watchdog (company admin)", () => {
     await page.goto("/tickets?category=security_alert");
     await expect(page.locator("main").getByText(/Cloud Watchdog found 1 new high-severity issue/).first()).toBeVisible();
 
-    await page.goto("/cloud");
+    await page.goto("/cloud?tab=findings");
     await page.getByLabel("Type").selectOption("cost");
     await page.getByRole("button", { name: "Filter" }).click();
     await expect(page.getByText("Remote login (SSH)")).toHaveCount(0);
-    await page.goto("/cloud");
+    await page.goto("/cloud?tab=findings");
     await page.getByRole("button", { name: /Acknowledge Remote login/ }).click();
     await expect(page.getByText("Marked as acknowledged.")).toBeVisible();
     await expect(card.getByText("Acknowledged")).toBeVisible();
   });
 
   test("only the account number is needed: the role is found and the standard schedules switch on", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     await page.getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();
     await page.getByLabel("AWS account number").fill("123456789012");
@@ -121,11 +129,13 @@ test.describe("cloud watchdog (company admin)", () => {
   });
 
   test("disconnect removes the connection and the findings page", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/cloud");
+    await signIn(page, "admin@acme.test", "/cloud?tab=setup");
     await page.getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText(/delete the role in your AWS account too/)).toBeVisible();
-    await expect(page.getByText("Advisory score")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Save connection" })).toBeVisible();
+    await page.getByRole("link", { name: /^Findings/ }).click();                       // nothing connected: no empty tiles, a clear way to Setup
+    await expect(page.getByRole("heading", { name: "Nothing connected yet" })).toBeVisible();
+    await expect(page.getByText("Advisory score")).toHaveCount(0);
   });
 
   test("employees, staff and companies without the module do not get the page", async ({ page }) => {

@@ -168,19 +168,25 @@ test.describe("axe scans: leaked password pages", () => {
 });
 
 test.describe("axe scans: cloud watchdog", () => {
-  test("setup and findings states", async ({ page }) => {
+  test("setup and findings tabs", async ({ page }) => {
     await signIn(page, "admin@acme.test", "/cloud");
     await expect(page.getByRole("heading", { name: "Cloud Watchdog" })).toBeVisible();
-    await scan(page, "cloud (not connected)");
+    await scan(page, "cloud setup (not connected)");
+    await page.goto("/cloud?tab=findings");
+    await expect(page.getByRole("heading", { name: "Nothing connected yet" })).toBeVisible();
+    await scan(page, "cloud findings (nothing connected)");
+    await page.goto("/cloud?tab=setup");
     await page.getByLabel("AWS account number").fill("123456789012");
     await page.locator("details", { has: page.locator("summary", { hasText: "Advanced" }) }).evaluate((d) => ((d as HTMLDetailsElement).open = true));
     await page.getByLabel(/Role ARN/).fill("arn:aws:iam::123456789012:role/e2e-ok");
     await page.getByRole("button", { name: "Save connection" }).click();
     await page.getByRole("button", { name: "Check role now" }).click();
+    await scan(page, "cloud setup (connected, with schedules)");
+    await page.goto("/cloud?tab=findings");
     await page.getByRole("button", { name: "Scan now" }).click();
-    await page.reload();
+    await page.goto("/cloud?tab=findings");
     await expect(page.getByText("Why it matters").first()).toBeVisible();
-    await scan(page, "cloud (with findings)");
+    await scan(page, "cloud findings");
   });
 });
 

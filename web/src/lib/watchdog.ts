@@ -75,6 +75,36 @@ export function cleanCloudFilters(sp: Record<string, string | string[] | undefin
 
 export const REGION_RE = /^[a-z]{2}(-[a-z]+)+-\d$/;
 
+/** AWS regions offered as a checklist. `default` marks the ones we check when the company chooses none. */
+export const AWS_REGIONS: { code: string; label: string; default?: boolean }[] = [
+  { code: "ap-south-1", label: "Asia Pacific (Mumbai)", default: true },
+  { code: "ap-south-2", label: "Asia Pacific (Hyderabad)" },
+  { code: "ap-southeast-1", label: "Asia Pacific (Singapore)" },
+  { code: "ap-southeast-2", label: "Asia Pacific (Sydney)" },
+  { code: "ap-northeast-1", label: "Asia Pacific (Tokyo)" },
+  { code: "ap-northeast-2", label: "Asia Pacific (Seoul)" },
+  { code: "us-east-1", label: "US East (N. Virginia)", default: true },
+  { code: "us-east-2", label: "US East (Ohio)" },
+  { code: "us-west-1", label: "US West (N. California)" },
+  { code: "us-west-2", label: "US West (Oregon)" },
+  { code: "ca-central-1", label: "Canada (Central)" },
+  { code: "eu-west-1", label: "Europe (Ireland)" },
+  { code: "eu-west-2", label: "Europe (London)" },
+  { code: "eu-west-3", label: "Europe (Paris)" },
+  { code: "eu-central-1", label: "Europe (Frankfurt)" },
+  { code: "eu-north-1", label: "Europe (Stockholm)" },
+  { code: "me-south-1", label: "Middle East (Bahrain)" },
+  { code: "sa-east-1", label: "South America (Sao Paulo)" },
+  { code: "af-south-1", label: "Africa (Cape Town)" },
+];
+export const MAX_REGIONS = 6;
+
+/** The regions ticked in the form: unique, each a real region name, at most six; null if anything is wrong. */
+export function regionsFromForm(values: FormDataEntryValue[]): string[] | null {
+  const list = [...new Set(values.map((v) => String(v).trim()).filter(Boolean))];
+  return list.length <= MAX_REGIONS && list.every((p) => REGION_RE.test(p)) ? list : null;
+}
+
 /** "ap-south-1, us-east-1" -> list, or null if any entry is not a region (or there are too many). */
 export function parseRegions(text: string): string[] | null {
   const parts = text.split(/[\s,]+/).filter(Boolean);
