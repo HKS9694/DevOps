@@ -15,18 +15,20 @@ export function AppNav({ rights }: { rights: NavRights }) {
   const path = usePathname();
   const product = productOf(path) ?? "esyit";
   return (
-    <>
-      <Link href="/" className="inline-flex min-h-11 items-center" aria-label="EsyShapes website"><Mark className="h-9 w-auto" /></Link>
-      <span className="border-l border-slate-300 pl-4 text-lg font-semibold">{PRODUCTS[product].name}</span>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-col lg:items-stretch lg:gap-y-4">
+      <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-2">
+        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="EsyShapes website"><Mark className="h-9 w-auto" /></Link>
+        <span className="border-l border-slate-300 pl-4 text-lg font-semibold lg:border-l-0 lg:pl-0">{PRODUCTS[product].name}</span>
+      </div>
       {product === "esyit" ? (
-        <nav aria-label="Main" className="flex flex-wrap gap-1">
+        <nav aria-label="Main" className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
           <NavLink href="/tickets">Tickets</NavLink>
           {rights.canApprove && <NavLink href="/approvals">Approvals</NavLink>}
           {rights.canSeeQa && <NavLink href="/qa">Quality report</NavLink>}
           {rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
         </nav>
       ) : (
-        <nav aria-label="Main" className="flex flex-wrap gap-1">
+        <nav aria-label="Main" className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
           {rights.canSeeOverview && <NavLink href="/overview">Overview</NavLink>}
           {rights.canSeeSecurity && <NavLink href="/security">Leaked passwords</NavLink>}
           {rights.canSeeCloud && <NavLink href="/cloud">Cloud</NavLink>}
@@ -37,9 +39,9 @@ export function AppNav({ rights }: { rights: NavRights }) {
           {rights.canSeeAgents && <NavLink href="/agents">AI agents</NavLink>}
         </nav>
       )}
-      {product === "esyit" && rights.hasSecurity && <Link href={PRODUCTS.secure.home} className="inline-flex min-h-11 items-center text-sm font-medium underline">Open {PRODUCTS.secure.name}</Link>}
-      {product === "secure" && <Link href={PRODUCTS.esyit.home} className="inline-flex min-h-11 items-center text-sm font-medium underline">Open {PRODUCTS.esyit.name}</Link>}
-    </>
+      {product === "esyit" && rights.hasSecurity && <Link href={PRODUCTS.secure.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.secure.name}</Link>}
+      {product === "secure" && <Link href={PRODUCTS.esyit.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.esyit.name}</Link>}
+    </div>
   );
 }
 

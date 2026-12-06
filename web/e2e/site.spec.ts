@@ -190,3 +190,22 @@ test.describe("company website", () => {
   });
 });
 
+test.describe("dashboard sidebar (desktop)", () => {
+  test("the menu is on the left, the page is on the right, and the account controls are in the sidebar", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await signIn(page, "admin@acme.test", "/cloud");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    const main = page.locator("main");
+    const n = (await nav.boundingBox())!, m = (await main.boundingBox())!;
+    expect(n.x + n.width).toBeLessThanOrEqual(m.x + 1);                 // the menu ends before the page starts
+    expect(m.width).toBeGreaterThan(800);
+    expect(n.height).toBeGreaterThan(150);                              // a vertical list, not one row
+    await expect(nav.getByRole("link", { name: "Cloud" })).toHaveAttribute("aria-current", "page");
+    const out = (await page.getByRole("button", { name: "Sign out" }).boundingBox())!;
+    expect(out.x + out.width).toBeLessThanOrEqual(m.x + 1);             // Sign out lives in the sidebar
+    expect(out.y + out.height).toBeLessThanOrEqual(720);                // and is visible without scrolling
+    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toBeVisible();
+    const noScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(noScroll).toBeLessThanOrEqual(0);
+  });
+});

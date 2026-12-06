@@ -25,36 +25,38 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2">
         Skip to main content
       </a>
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-          <AppNav rights={{ canApprove: rights.canApprove, canSeeQa: rights.canSeeQa, canSeeSettings: rights.canSeeSettings, canSeeOverview: rights.canSeeOverview,
-            canSeeSecurity: rights.canSeeSecurity, canSeeCloud: rights.canSeeCloud, canSeeCompliance: rights.canSeeCompliance, canSeeShadowAi: rights.canSeeShadowAi,
-            canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, hasSecurity }} />
-          <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
-            {me.kind === "staff" ? (
-              <form action={selectTenant} className="flex items-center gap-2">
-                <CurrentPath />
-                <label htmlFor="tenant" className="font-medium">Customer</label>
-                <select id="tenant" name="tenant" defaultValue={tenantId ?? ""} className="min-h-11 rounded border border-slate-500 bg-white px-2">
-                  {me.tenants.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
-                <button type="submit" className="min-h-11 rounded border border-slate-600 px-3 font-medium hover:bg-slate-100">Switch</button>
+      <div className="min-h-screen lg:flex">
+        <header className="border-b border-slate-300 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:mx-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:gap-y-4 lg:px-4 lg:py-5">
+            <AppNav rights={{ canApprove: rights.canApprove, canSeeQa: rights.canSeeQa, canSeeSettings: rights.canSeeSettings, canSeeOverview: rights.canSeeOverview,
+              canSeeSecurity: rights.canSeeSecurity, canSeeCloud: rights.canSeeCloud, canSeeCompliance: rights.canSeeCompliance, canSeeShadowAi: rights.canSeeShadowAi,
+              canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, hasSecurity }} />
+            <div className="ml-auto flex flex-wrap items-center gap-3 text-sm lg:ml-0 lg:mt-auto lg:flex-col lg:items-stretch lg:gap-2 lg:border-t lg:border-slate-200 lg:pt-4">
+              {me.kind === "staff" ? (
+                <form action={selectTenant} className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
+                  <CurrentPath />
+                  <label htmlFor="tenant" className="font-medium">Customer</label>
+                  <select id="tenant" name="tenant" defaultValue={tenantId ?? ""} className="min-h-11 rounded border border-slate-500 bg-white px-2">
+                    {me.tenants.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="min-h-11 rounded border border-slate-600 px-3 font-medium hover:bg-slate-100">Switch</button>
+                </form>
+              ) : (
+                <span className="font-medium">{me.tenant.name}</span>
+              )}
+              <span>
+                {me.name || me.email} <span className="text-slate-700">({me.kind === "staff" ? "IT staff" : me.is_admin ? "Admin" : "Employee"})</span>
+              </span>
+              <form action="/auth/logout" method="post">
+                <button type="submit" className="min-h-11 rounded border border-slate-600 px-3 font-medium hover:bg-slate-100 lg:w-full">Sign out</button>
               </form>
-            ) : (
-              <span className="font-medium">{me.tenant.name}</span>
-            )}
-            <span>
-              {me.name || me.email} <span className="text-slate-700">({me.kind === "staff" ? "IT staff" : me.is_admin ? "Admin" : "Employee"})</span>
-            </span>
-            <form action="/auth/logout" method="post">
-              <button type="submit" className="min-h-11 rounded border border-slate-600 px-3 font-medium hover:bg-slate-100">Sign out</button>
-            </form>
+            </div>
           </div>
-        </div>
-      </header>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+        </header>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 lg:px-8"><div className="mx-auto max-w-6xl">{children}</div></main>
+      </div>
     </>
   );
 }
