@@ -20,7 +20,7 @@ The AWS-managed `SecurityAudit` policy plus a small extra policy, all read-only:
 It cannot read the contents of your files, secrets, parameters or databases, and it has no write permission.
 
 ## How we keep it read-only
-Before connecting **and before every scan** we assume the role and check that (1) every permission in its policies is a read-style action and none reads your data, and (2) a simulation of 28 dangerous actions shows none allowed. If we cannot verify, nothing runs ("fail closed"). If you later widen the role, the next check rejects it and tells you why.
+Before connecting **and before every scan** we assume the role and check that (1) every permission in the policies you added yourself is a read-style action and none reads your data (AWS's own managed `SecurityAudit` policy is recognised by its ARN and trusted as AWS maintains it; it can include a few actions that expose some configuration content, such as CloudFormation templates), and (2) a simulation of 28 dangerous actions shows none allowed. If we cannot verify, nothing runs ("fail closed"). If you later widen the role, the next check rejects it and tells you why.
 This is a safety net, not a proof: it does not model every control (for example organisation-wide service control policies). You stay responsible for what you grant.
 
 ## Updating an older connection

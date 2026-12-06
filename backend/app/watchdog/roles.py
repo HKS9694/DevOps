@@ -1,7 +1,8 @@
 """Is the customer's role read-only? Two independent checks, both must pass, and anything we cannot
 verify is rejected (fail closed):
 1. Policy text: every Allow statement may only grant read-style actions (Get/List/Describe...) from
-   a small set of prefixes, and never actions that read customer data or secrets.
+   a small set of prefixes, and never actions that read customer data or secrets. The one exception is
+   AWS's own managed SecurityAudit policy, recognised by its exact ARN (see TRUSTED_AWS_MANAGED).
 2. IAM policy simulation of a fixed list of dangerous actions must report none as allowed.
 This is a best-effort safety net, not a proof: simulation does not model every control (for example
 service control policies), so the docs say so and the check re-runs before every scan."""
@@ -27,6 +28,10 @@ DATA_READ = [    # read-named actions that expose customer data or secrets: neve
     "logs:GetQueryResults", "cloudformation:GetTemplate", "sqs:ReceiveMessage", "kms:Decrypt",
     "rds-db:connect", "glue:GetTable*", "ssm:GetDocument",
 ]
+# AWS-maintained read-only audit policy. AWS keeps adding actions to it (Check*, Select*, Query*, Validate*...), so its text is not name-scanned.
+# Matched by its exact ARN (account part "aws"): a customer-managed or inline policy with the same NAME has another ARN and is still scanned.
+# The IAM simulation below still has to deny every dangerous action, whatever this policy contains.
+TRUSTED_AWS_MANAGED = frozenset({"arn:aws:iam::aws:policy/SecurityAudit"})
 SIMULATED = [    # one dangerous action per area; none may be allowed
     "iam:CreateUser", "iam:CreateAccessKey", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:PassRole",
     "iam:UpdateAssumeRolePolicy", "sts:AssumeRole", "s3:PutObject", "s3:DeleteObject", "s3:PutBucketPolicy",
@@ -95,6 +100,8 @@ def check_read_only(session: AwsSession) -> RoleCheck:
     try:
         violations: list[str] = []
         for p in session.role_policies():
+            if p.arn in TRUSTED_AWS_MANAGED:
+                continue
             violations += policy_violations(p.document)
         sim = session.simulate(SIMULATED)
     except AwsError as e:

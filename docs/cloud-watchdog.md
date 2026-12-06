@@ -24,6 +24,13 @@ Before connecting **and before every scan** (a customer could widen the role lat
    `Get*/List*/Describe*/BatchGet*/Lookup*/Search*` style actions plus three named read-only extras, and never an
    action that reads customer data or secrets (`s3:GetObject*`, `secretsmanager:GetSecretValue`, `ssm:GetParameter*`,
    `lambda:GetFunction`, ...). `NotAction` and unreadable policies are rejected.
+   **One exception:** AWS's own managed policy `arn:aws:iam::aws:policy/SecurityAudit` is recognised by its exact ARN
+   and its text is not scanned, because AWS keeps adding actions to it (names such as `Check*`, `Select*`, `Query*`,
+   `Validate*`) that a name-based rule cannot tell from writes. A customer-managed or inline policy that merely has
+   the same name is scanned like any other. That AWS policy currently includes a few actions that can expose some
+   configuration content (for example CloudFormation templates and API Gateway configuration): this is AWS's
+   decision, and it is why the template uses `SecurityAudit` and not `ReadOnlyAccess`. The simulation below still has
+   to deny every dangerous action whatever the policy contains.
 2. **Simulation:** IAM policy simulation of 28 dangerous actions (one per area: create users/keys, change policies,
    assume roles, write/delete storage, run/terminate instances, open firewalls, read secrets, stop logging, ...).
    If any is allowed, the role is rejected.
@@ -112,6 +119,7 @@ Set `WATCHDOG_AWS_ACCOUNT_ID` (our account; inert without it) and make Prowler a
   older JSON shapes and skips records it does not understand.
 - **Test data:** the tests use hand-built Prowler-shaped fixtures and botocore stubs, not recordings from a real account.
 - **AWS side:** the boto3 calls (STS AssumeRole, IAM policy reads and simulation, EC2, CloudWatch, Cost Explorer) were
-  tested against botocore's stubber only. Confirm the `SecurityAudit` policy contents and that the role passes the
-  read-only check in a real account.
+  tested against botocore's stubber and, for the role check (assume the role, read its policies, simulate), one real
+  AWS account. The first real run showed that AWS's `SecurityAudit` policy contains actions a name-based rule rejects;
+  it is now trusted by its exact ARN (see above). The scan itself has not been run against a real account.
 - **Operations:** container-per-scan isolation, the schedule, and our own AWS identity and account are Phase 10.

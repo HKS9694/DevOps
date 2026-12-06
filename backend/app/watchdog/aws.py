@@ -17,6 +17,7 @@ class AwsError(Exception):
 class PolicyDoc:
     name: str
     document: dict
+    arn: str = ""          # set for attached managed policies only; inline policies have no ARN
 
 
 class AwsSession(Protocol):
@@ -159,7 +160,7 @@ class BotoSession:
                 for p in page["AttachedPolicies"]:
                     meta = self._iam.get_policy(PolicyArn=p["PolicyArn"])["Policy"]
                     ver = self._iam.get_policy_version(PolicyArn=p["PolicyArn"], VersionId=meta["DefaultVersionId"])
-                    out.append(PolicyDoc(p["PolicyName"], ver["PolicyVersion"]["Document"]))
+                    out.append(PolicyDoc(p["PolicyName"], ver["PolicyVersion"]["Document"], p["PolicyArn"]))
             for page in self._iam.get_paginator("list_role_policies").paginate(RoleName=name):
                 for pname in page["PolicyNames"]:
                     doc = self._iam.get_role_policy(RoleName=name, PolicyName=pname)["PolicyDocument"]

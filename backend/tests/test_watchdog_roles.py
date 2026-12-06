@@ -62,6 +62,39 @@ def test_notaction_and_garbage_are_flagged_and_deny_is_ignored():
     assert policy_violations({"Statement": [{"Effect": "Allow", "Action": "s3:PutObject"}]}) == ["allows:s3:PutObject"]
 
 
+# ---- AWS's own SecurityAudit policy is trusted by its exact ARN, nothing else is
+AWS_SA = "arn:aws:iam::aws:policy/SecurityAudit"
+SA_LIKE = doc("ec2:Describe*", "access-analyzer:CheckAccessNotGranted", "config:SelectResourceConfig", "datapipeline:QueryObjects",
+              "bedrock:ValidateFlowDefinition", "codedeploy:Batch*", "apigateway:GET", "cloudformation:GetTemplate", "config:Deliver*")
+
+
+def test_the_aws_managed_security_audit_policy_is_accepted_by_its_arn():
+    r = check_read_only(FakeAwsSession([PolicyDoc("SecurityAudit", SA_LIKE, AWS_SA)]))
+    assert r.ok and r.violations == () and r.error is None
+
+
+@pytest.mark.parametrize("pol", [
+    PolicyDoc("SecurityAudit", SA_LIKE, "arn:aws:iam::123456789012:policy/SecurityAudit"),   # same name, customer-managed
+    PolicyDoc("SecurityAudit", SA_LIKE),                                                     # same name, inline (no ARN)
+    PolicyDoc("SecurityAudit", SA_LIKE, "arn:aws:iam::aws:policy/SecurityAuditX"),           # near miss
+    PolicyDoc("AdministratorAccess", doc("s3:*"), "arn:aws:iam::aws:policy/AdministratorAccess"),   # another AWS-managed policy
+])
+def test_only_the_exact_aws_arn_is_trusted(pol):
+    r = check_read_only(FakeAwsSession([pol]))
+    assert not r.ok and r.violations
+
+
+@pytest.mark.parametrize("action", ["s3:GetObject", "iam:CreateUser", "kms:Decrypt"])
+def test_the_simulation_still_rejects_when_security_audit_is_attached(action):
+    r = check_read_only(FakeAwsSession([PolicyDoc("SecurityAudit", SA_LIKE, AWS_SA)], allowed={action}))
+    assert not r.ok and f"can:{action}" in r.violations
+
+
+def test_a_custom_policy_next_to_security_audit_is_still_scanned():
+    r = check_read_only(FakeAwsSession([PolicyDoc("SecurityAudit", SA_LIKE, AWS_SA), PolicyDoc("extra", doc("s3:PutObject"))]))
+    assert not r.ok and "allows:s3:PutObject" in r.violations
+
+
 # ---- the combined check
 def test_clean_role_is_ok():
     s = FakeAwsSession([PolicyDoc("SecurityAudit", doc("ec2:Describe*", "iam:Get*"))])
@@ -133,7 +166,9 @@ def test_boto_assume_and_read_policies_and_simulate():
             st.add_response("simulate_principal_policy", {"EvaluationResults": [{"EvalActionName": a, "EvalDecision": "implicitDeny"} for a in SIMULATED[:100]]},
                             {"PolicySourceArn": ARN, "ActionNames": SIMULATED[:100], "ResourceArns": ["*"]})
     s = BotoConnector(factory(stubs)).assume("123456789012", ARN, "ext")
-    assert [p.name for p in s.role_policies()] == ["SecurityAudit", "inline"]
+    pols = s.role_policies()
+    assert [p.name for p in pols] == ["SecurityAudit", "inline"]
+    assert [p.arn for p in pols] == ["arn:aws:iam::aws:policy/SecurityAudit", ""]      # managed policies carry their ARN, inline ones do not
     assert set(s.simulate(SIMULATED)) == set(SIMULATED)
 
 
