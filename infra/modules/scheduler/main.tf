@@ -50,6 +50,8 @@ variable "schedules" {
     purge          = { cron = "cron(0 4 * * ? *)", command = ["python", "-m", "app.jobs", "purge"] }
     qa             = { cron = "cron(30 4 * * ? *)", command = ["python", "-m", "app.jobs", "qa"] }
     security       = { cron = "cron(30 5 * * ? *)", command = ["python", "-m", "app.jobs", "security-daily"] }
+    # Monthly: refresh the public AWS price list used by the cost estimate (the estimate works from a bundled list until this has run once).
+    prices = { cron = "cron(0 3 1 * ? *)", command = ["python", "-m", "app.jobs", "refresh-prices"] }
   }
   description = "Schedules in UTC (EventBridge cron or rate expressions). Each job is idempotent and safe to run twice."
 }

@@ -256,6 +256,12 @@ data "aws_iam_policy_document" "worker_task" {
     actions   = ["sts:AssumeRole"]
     resources = ["arn:aws:iam::*:role/${var.watchdog_role_name_prefix}*"]
   }
+  # The monthly price refresh for the cost estimate reads AWS's public price list (free). It touches no customer account.
+  statement {
+    sid       = "ReadPublicPriceList"
+    actions   = ["pricing:GetProducts"]
+    resources = ["*"]
+  }
   statement {
     sid       = "ScanHandoff"
     actions   = ["s3:PutObject", "s3:GetObject"]

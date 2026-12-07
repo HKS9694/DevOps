@@ -207,6 +207,9 @@ def test_each_service_has_its_own_task_role_and_the_worker_is_limited_to_prefixe
     role = dict(blocks(ecs, "resource", "aws_iam_role"))["task"]
     assert "for_each" in role and "api" in role and "clamav" in role
     worker = dict(blocks(ecs, "data", "aws_iam_policy_document"))["worker_task"]
+    # The one wildcard is the public price list: pricing:GetProducts has no resource-level permissions and reads no customer data.
+    assert 'sid       = "ReadPublicPriceList"\n    actions   = ["pricing:GetProducts"]\n    resources = ["*"]' in worker
+    worker = worker.replace('sid       = "ReadPublicPriceList"\n    actions   = ["pricing:GetProducts"]\n    resources = ["*"]', "")
     assert 'arn:aws:iam::*:role/${var.watchdog_role_name_prefix}*' in worker and 'resources = ["*"]' not in worker
     execp = dict(blocks(ecs, "data", "aws_iam_policy_document"))["execution_extra"]
     assert 'resources = ["*"]' not in execp

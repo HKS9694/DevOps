@@ -802,3 +802,29 @@ class AlertDelivery(Base):
     next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PriceEntry(Base):
+    """One public list price (not customer data). Filled by the monthly `refresh-prices` job from the AWS Pricing API."""
+    __tablename__ = "price_entries"
+    __table_args__ = (UniqueConstraint("provider", "region", "sku"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(8), default="aws")
+    region: Mapped[str] = mapped_column(String(24))
+    sku: Mapped[str] = mapped_column(String(80))                           # ec2:<type>:linux | ebs:<volume type> | eip:address
+    unit: Mapped[str] = mapped_column(String(10))                          # Hrs | GB-Mo
+    usd: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(20), default="aws_pricing_api")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PriceRefresh(Base):
+    """One run of the monthly price refresh: what worked, what failed (reason codes only)."""
+    __tablename__ = "price_refreshes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(8), default="aws")
+    status: Mapped[str] = mapped_column(String(8))                         # ok | partial | failed
+    regions_ok: Mapped[str] = mapped_column(String(400), default="")
+    regions_failed: Mapped[str] = mapped_column(String(400), default="")
+    prices_stored: Mapped[int] = mapped_column(default=0)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -102,6 +102,14 @@ def get_alert_connectors() -> dict:
     return build_connectors()
 
 
+def get_price_source():
+    """The AWS Pricing API (free, public prices) with this deployment's own AWS identity."""
+    import boto3
+
+    from app.watchdog.prices import PricingApiSource
+    return PricingApiSource(boto3.client("pricing", region_name="us-east-1"))
+
+
 def get_aws_connector():
     """Connector that assumes customers' read-only roles, or None unless WATCHDOG_AWS_ACCOUNT_ID
     (our AWS account, which the customer's role trusts) is configured."""

@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-01",
+  "note": "Approximate US East (N. Virginia) on-demand list prices, used only until the first monthly refresh from the AWS Pricing API has run. Other regions have no seed: their lines say \"price unknown\" until the refresh.",
+  "prices": [
+    {"region": "us-east-1", "sku": "ec2:t3.micro:linux", "unit": "Hrs", "usd": 0.0104},
+    {"region": "us-east-1", "sku": "ec2:t3.small:linux", "unit": "Hrs", "usd": 0.0208},
+    {"region": "us-east-1", "sku": "ec2:t3.medium:linux", "unit": "Hrs", "usd": 0.0416},
+    {"region": "us-east-1", "sku": "ec2:t3.large:linux", "unit": "Hrs", "usd": 0.0832},
+    {"region": "us-east-1", "sku": "ec2:t3.xlarge:linux", "unit": "Hrs", "usd": 0.1664},
+    {"region": "us-east-1", "sku": "ec2:t2.micro:linux", "unit": "Hrs", "usd": 0.0116},
+    {"region": "us-east-1", "sku": "ec2:t2.small:linux", "unit": "Hrs", "usd": 0.023},
+    {"region": "us-east-1", "sku": "ec2:t2.medium:linux", "unit": "Hrs", "usd": 0.0464},
+    {"region": "us-east-1", "sku": "ec2:m5.large:linux", "unit": "Hrs", "usd": 0.096},
+    {"region": "us-east-1", "sku": "ec2:m5.xlarge:linux", "unit": "Hrs", "usd": 0.192},
+    {"region": "us-east-1", "sku": "ec2:m6i.large:linux", "unit": "Hrs", "usd": 0.096},
+    {"region": "us-east-1", "sku": "ec2:c5.large:linux", "unit": "Hrs", "usd": 0.085},
+    {"region": "us-east-1", "sku": "ec2:c5.xlarge:linux", "unit": "Hrs", "usd": 0.17},
+    {"region": "us-east-1", "sku": "ec2:r5.large:linux", "unit": "Hrs", "usd": 0.126},
+    {"region": "us-east-1", "sku": "ebs:gp3", "unit": "GB-Mo", "usd": 0.08},
+    {"region": "us-east-1", "sku": "ebs:gp2", "unit": "GB-Mo", "usd": 0.10},
+    {"region": "us-east-1", "sku": "ebs:io1", "unit": "GB-Mo", "usd": 0.125},
+    {"region": "us-east-1", "sku": "ebs:io2", "unit": "GB-Mo", "usd": 0.125},
+    {"region": "us-east-1", "sku": "ebs:st1", "unit": "GB-Mo", "usd": 0.045},
+    {"region": "us-east-1", "sku": "ebs:sc1", "unit": "GB-Mo", "usd": 0.015},
+    {"region": "us-east-1", "sku": "ebs:standard", "unit": "GB-Mo", "usd": 0.05},
+    {"region": "us-east-1", "sku": "eip:address", "unit": "Hrs", "usd": 0.005}
+  ]
+}

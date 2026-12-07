@@ -48,6 +48,14 @@ def main(argv: list[str]) -> int:
             print(security_notify.deliver_queued(db, get_email_sender()))
             alert_delivery.run(db)
         return 0
+    if argv and argv[0] == "refresh-prices":
+        from app.deps import get_price_source
+        from app.watchdog import prices
+        from app.watchdog.service import default_regions
+        with SessionLocal() as db:
+            out = prices.refresh(db, get_price_source(), prices.regions_in_use(db, default_regions()))
+        print(out)
+        return 0 if out["status"] != "failed" else 1
     if argv and argv[0] == "deliver-alerts":
         with SessionLocal() as db:
             print(alert_delivery.run(db))
@@ -144,7 +152,7 @@ def main(argv: list[str]) -> int:
             out["schedule_runs_deleted"] = cloud_scheduler.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | deliver-alerts | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | deliver-alerts | refresh-prices | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 
