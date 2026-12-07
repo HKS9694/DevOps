@@ -1,0 +1,215 @@
+import boto3
+import pytest
+from botocore.stub import Stubber
+from sqlalchemy import select
+
+from app import crypto
+from app import models as m
+from app.watchdog import estimate_store as store
+from app.watchdog.aws import AwsError, FakeAwsConnector, FakeAwsSession, PolicyDoc
+from app.watchdog.cost import AddressInv, BotoCostData, FakeCostData, InstanceInv, VolumeInv
+from app.watchdog.estimate import Estimate, Line, estimate_region
+from app.watchdog.prices import PriceBook, load_book
+from app.watchdog.service import run_scan
+from tests.conftest import hdr, make_tenant, tenant_id_of
+from tests.fake_scanner import FakeScanRunner
+
+ARN = "arn:aws:iam::123456789012:role/ro"
+OK = [PolicyDoc("p", {"Statement": [{"Effect": "Allow", "Action": ["ec2:Describe*", "ce:GetCostAndUsage"], "Resource": "*"}]})]
+
+
+def book(**usd):
+    from app.watchdog.prices import Price
+    return PriceBook({("r1", k): Price("r1", k, "x", v) for k, v in usd.items()}, "2026-12-01")
+
+
+# ---- the maths
+def test_servers_disks_and_addresses_are_priced_from_the_list():
+    b = book(**{"ec2:m5.large:linux": 0.1, "ebs:gp3": 0.08, "ebs:gp2": 0.10, "eip:address": 0.005})
+    lines = estimate_region(
+        "r1",
+        [InstanceInv("i-1", "m5.large", "running"), InstanceInv("i-2", "m5.large", "running"), InstanceInv("i-3", "m5.large", "stopped"), InstanceInv("i-4", "m5.large", "pending")],
+        [VolumeInv("v-1", 100, "gp3", True), VolumeInv("v-2", 50, "gp3", False), VolumeInv("v-3", 20, "gp2", True)],
+        [AddressInv("a-1", True), AddressInv("a-2", False)], b)
+    by = {(ln.service, ln.basis.split(":")[0] if ln.service.startswith("Amazon") else ""): ln for ln in lines}
+    ec2 = by[("Amazon EC2 (running servers)", "m5.large")]
+    assert ec2.count == 2 and ec2.monthly_usd == round(2 * 0.1 * 730, 2) == 146.0           # the stopped and the starting server are not counted
+    assert ec2.items == ("i-1", "i-2")
+    gp3 = by[("Amazon EBS (disks)", "gp3")]
+    assert gp3.count == 2 and gp3.monthly_usd == 12.0 and "150 GB" in gp3.basis and "1 not attached" in gp3.basis      # a stopped server still pays for its disks
+    assert by[("Amazon EBS (disks)", "gp2")].monthly_usd == 2.0
+    eip = [ln for ln in lines if ln.service == "Elastic IP addresses"][0]
+    assert eip.count == 2 and eip.monthly_usd == round(2 * 0.005 * 730, 2) == 7.3
+    est = Estimate(lines=lines)
+    assert est.total == round(146 + 12 + 2 + 7.3, 2) and est.unknown == 0
+
+
+def test_an_unknown_price_is_unknown_never_zero():
+    lines = estimate_region("r1", [InstanceInv("i-1", "x9.mega", "running")], [VolumeInv("v-1", 10, "gp9", True)], [AddressInv("a", False)], book())
+    assert [ln.monthly_usd for ln in lines] == [None, None, None]
+    assert all("not in our list yet" in ln.basis for ln in lines)
+    est = Estimate(lines=lines + [Line("x", "r1", 1, 5.0, "b")])
+    assert est.total == 5.0 and est.unknown == 3                                              # unknown lines are counted, not added as zero
+
+
+def test_nothing_running_is_an_empty_estimate():
+    assert estimate_region("r1", [], [], [], book()) == []
+    assert Estimate().total == 0.0
+
+
+def test_item_ids_are_capped_and_the_biggest_disks_come_first():
+    vols = [VolumeInv(f"v-{n}", n + 1, "gp3", True) for n in range(20)]
+    (ln,) = estimate_region("r1", [], vols, [], book(**{"ebs:gp3": 0.1}))
+    assert ln.count == 20 and ln.items == ("v-19", "v-18", "v-17", "v-16", "v-15")
+
+
+# ---- the boto3 inventory (botocore stubber, no network)
+def client(service, stub):
+    c = boto3.client(service, region_name="us-east-1", aws_access_key_id="AKIAFAKE", aws_secret_access_key="x")
+    st = Stubber(c)
+    stub(st)
+    st.activate()
+    return c
+
+
+def test_boto_inventory_reads_all_states_and_never_writes():
+    def ec2(st):
+        st.add_response("describe_instances", {"Reservations": [{"Instances": [{"InstanceId": "i-1", "InstanceType": "t3.micro", "State": {"Name": "running"}},
+                                                                                {"InstanceId": "i-2", "InstanceType": "t3.micro", "State": {"Name": "stopped"}}]}]},
+                        {"Filters": [{"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}]})
+        st.add_response("describe_volumes", {"Volumes": [{"VolumeId": "vol-1", "Size": 8, "VolumeType": "gp3", "State": "in-use"},
+                                                           {"VolumeId": "vol-2", "Size": 9, "State": "available"}]})
+        st.add_response("describe_addresses", {"Addresses": [{"AllocationId": "a1"}, {"AllocationId": "a2", "AssociationId": "x"}, {"PublicIp": "1.1.1.1"}]})
+    made = {}
+    d = BotoCostData(lambda s, r=None: made.setdefault(s, client(s, ec2)))
+    assert d.all_instances("us-east-1") == [InstanceInv("i-1", "t3.micro", "running"), InstanceInv("i-2", "t3.micro", "stopped")]
+    assert d.all_volumes("us-east-1") == [VolumeInv("vol-1", 8, "gp3", True), VolumeInv("vol-2", 9, "gp2", False)]
+    assert d.all_addresses("us-east-1") == [AddressInv("a1", False), AddressInv("a2", True)]
+
+
+def test_boto_inventory_errors_are_codes():
+    def ec2(st):
+        st.add_client_error("describe_volumes", "UnauthorizedOperation", "not authorized for account 123456789012")
+    with pytest.raises(AwsError) as e:
+        BotoCostData(lambda s, r=None: client("ec2", ec2)).all_volumes("us-east-1")
+    assert "123456789012" not in repr(e.value)
+
+
+# ---- through the scan service
+@pytest.fixture()
+def world(Session):
+    with Session() as db:
+        t = m.Tenant(name="A", api_key_hash="h", watchdog_enabled=True)
+        db.add(t)
+        db.flush()
+        db.add(m.AwsConnection(tenant_id=t.id, account_id="123456789012", role_arn=ARN, external_id_enc=crypto.encrypt("ext"), regions="us-east-1"))
+        db.commit()
+        tid = t.id
+    cost = FakeCostData(inv_instances={"us-east-1": [InstanceInv("i-1", "m5.large", "running")]}, inv_volumes={"us-east-1": [VolumeInv("v-1", 100, "gp3", True)]},
+                        inv_addresses={"us-east-1": [AddressInv("a-1", False)]})
+    sess = FakeAwsSession(OK, cost=cost)
+    return type("W", (), {"Session": Session, "tid": tid, "aws": FakeAwsConnector(sessions={ARN: sess}), "cost": cost, "runner": FakeScanRunner()})
+
+
+def go(w, **kw):
+    with w.Session() as db:
+        return run_scan(db, w.tid, w.aws, w.runner, enforce_interval=False, **kw)
+
+
+def snaps(w):
+    with w.Session() as db:
+        return [(s, [(ln.service, ln.monthly_usd) for ln in db.scalars(select(m.CostLine).where(m.CostLine.snapshot_id == s.id).order_by(m.CostLine.id))])
+                for s in db.scalars(select(m.CostSnapshot).order_by(m.CostSnapshot.id))]
+
+
+def test_a_cost_scan_saves_the_estimate_from_the_seed_prices(world):
+    go(world)
+    (s, lines), = snaps(world)
+    assert (s.tenant_id, s.provider, s.account_ref, s.estimate_total, s.unknown_lines, s.reason) == (world.tid, "aws", "123456789012", 0.0 + 70.08 + 8.0 + 3.65, 0, None)
+    assert lines == [("Amazon EC2 (running servers)", 70.08), ("Amazon EBS (disks)", 8.0), ("Elastic IP addresses", 3.65)]
+    assert s.price_date == "2026-12-01"
+    with world.Session() as db:
+        assert any(a.event == "watchdog.estimate_saved" and a.tenant_id == world.tid for a in db.scalars(select(m.AuditLog)))
+
+
+def test_refreshed_prices_beat_the_seed(world):
+    from app.watchdog.prices import FakePriceSource, Price, refresh
+    with world.Session() as db:
+        refresh(db, FakePriceSource({"us-east-1": [Price("us-east-1", "ec2:m5.large:linux", "Hrs", 0.2)]}), ["us-east-1"])
+    go(world)
+    (s, lines), = snaps(world)
+    assert lines[0] == ("Amazon EC2 (running servers)", 146.0) and s.price_date != "2026-12-01"
+
+
+def test_a_security_only_scan_does_not_make_an_estimate(world):
+    go(world, kinds=("security",))
+    assert snaps(world) == []
+
+
+def test_a_region_that_cannot_be_read_marks_the_estimate_incomplete_but_the_scan_finishes(world):
+    world.cost.fail_on = {"all_volumes": "access_denied"}
+    scan, _ = go(world)
+    assert scan.status == "done"
+    (s, lines), = snaps(world)
+    assert s.reason == "inventory:us-east-1:access_denied" and lines == []
+
+
+def test_when_the_cost_scan_fails_there_is_no_estimate(world):
+    world.cost.fail = "throttled"
+    scan, _ = go(world)
+    assert scan.reason and snaps(world) == []
+
+
+def test_only_the_last_twelve_snapshots_are_kept(world):
+    for _ in range(14):
+        go(world)
+    ss = snaps(world)
+    assert len(ss) == 12
+    with world.Session() as db:
+        assert len(db.scalars(select(m.CostLine)).all()) == 12 * 3                 # old lines go with their snapshot
+
+
+def test_pure_save_and_latest_are_per_tenant(Session):
+    with Session() as db:
+        a, b = m.Tenant(name="A", api_key_hash="1"), m.Tenant(name="B", api_key_hash="2")
+        db.add_all([a, b])
+        db.flush()
+        store.save(db, a.id, "aws", "111", None, Estimate(lines=[Line("s", "r", 1, 1.0, "b")]))
+        store.save(db, a.id, "aws", "111", None, Estimate(lines=[Line("s", "r", 1, 2.0, "b")]))
+        store.save(db, b.id, "aws", "111", None, Estimate(lines=[Line("s", "r", 1, 9.0, "b")]))
+        db.commit()
+        got = store.latest(db, a.id)
+        assert len(got) == 1 and got[0][0].estimate_total == 2.0 and got[0][1][0].tenant_id == a.id
+        assert store.latest(db, b.id)[0][0].estimate_total == 9.0
+
+
+# ---- the API
+def test_api_gate_content_and_isolation(client, Session):
+    from tests.conftest import ADMIN
+    keys = {}
+    for name in ("A", "B"):
+        keys[name] = make_tenant(client, name)
+        client.put(f"/admin/tenants/{tenant_id_of(Session, name)}/watchdog", json={"enabled": True}, headers=ADMIN)
+    free_key = make_tenant(client, "F")
+    ha, hb, hf = hdr(keys["A"], "admin@A.com"), hdr(keys["B"], "admin@B.com"), hdr(free_key, "admin@F.com")
+    assert client.get("/security/cloud/cost", headers=ha).json() == {"snapshots": [], "not_included": client.get("/security/cloud/cost", headers=ha).json()["not_included"]}
+    with Session() as db:
+        e = Estimate(lines=[Line("Amazon EC2 (running servers)", "r1", 2, 140.16, "m5.large: $0.096 an hour x 730 hours", ("i-1", "i-2")), Line("Amazon EBS (disks)", "r1", 1, None, "gp9: price not in our list yet")],
+                     price_date="2026-12-01", last_month=300.0, forecast=320.5, reason="forecast:denied")
+        store.save(db, tenant_id_of(Session, "A"), "aws", "123456789012", None, e)
+        db.commit()
+    got = client.get("/security/cloud/cost", headers=ha).json()
+    (s,) = got["snapshots"]
+    assert s["provider_label"] == "AWS" and s["estimate_total"] == 140.16 and s["unknown_lines"] == 1 and s["last_month"] == 300.0 and s["forecast"] == 320.5
+    assert [ln["monthly"] for ln in s["lines"]] == [None, 140.16] and s["lines"][1]["items"] == ["i-1", "i-2"]
+    assert s["reasons"] == [{"kind": "forecast", "detail": "denied", "text": "The cloud's own forecast could not be read."}]
+    assert any("Data transfer" in x for x in got["not_included"])
+    assert client.get("/security/cloud/cost", headers=hb).json()["snapshots"] == []             # another company sees nothing
+    assert client.get("/security/cloud/cost", headers=hdr(keys["A"], "emp@x.com")).status_code == 403
+    assert client.get("/security/cloud/cost", headers=hf).status_code == 403                   # Cloud Watchdog not switched on
+    assert client.get("/security/cloud/cost").status_code in (401, 403)
+
+
+def test_load_book_is_usable_without_any_refresh(Session):
+    with Session() as db:
+        assert load_book(db).usd("us-east-1", "ebs:gp3") == 0.08

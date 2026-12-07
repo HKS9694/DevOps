@@ -828,3 +828,35 @@ class PriceRefresh(Base):
     regions_failed: Mapped[str] = mapped_column(String(400), default="")
     prices_stored: Mapped[int] = mapped_column(default=0)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CostSnapshot(Base):
+    """The expected monthly cost of what was running at one cost scan (an estimate from list prices, with AWS's own figures beside it)."""
+    __tablename__ = "cost_snapshots"
+    __table_args__ = (Index("ix_costsnap_tenant", "tenant_id", "provider", "account_ref", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(8))
+    account_ref: Mapped[str] = mapped_column(String(80), default="")
+    scan_id: Mapped[int | None] = mapped_column(nullable=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    estimate_total: Mapped[float] = mapped_column(Float, default=0.0)
+    unknown_lines: Mapped[int] = mapped_column(default=0)
+    last_month: Mapped[float | None] = mapped_column(Float, nullable=True)
+    forecast: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_date: Mapped[str] = mapped_column(String(10), default="")
+    reason: Mapped[str | None] = mapped_column(String(200), nullable=True)        # codes for parts that could not be read
+
+
+class CostLine(Base):
+    __tablename__ = "cost_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("cost_snapshots.id"), index=True)
+    service: Mapped[str] = mapped_column(String(60))
+    region: Mapped[str] = mapped_column(String(24), default="")
+    count: Mapped[int] = mapped_column(default=0)
+    monthly_usd: Mapped[float | None] = mapped_column(Float, nullable=True)       # empty = price not known
+    basis: Mapped[str] = mapped_column(String(200), default="")
+    items: Mapped[str] = mapped_column(String(400), default="")                    # a few resource ids, comma separated

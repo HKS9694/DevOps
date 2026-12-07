@@ -2,7 +2,7 @@
 works on normalised findings and does not know which cloud they came from. Phase 1 has one real provider
 (AWS, wrapping the existing connector, runner and cost code unchanged) and a fake for tests.
 Every provider is read-only: it may look, it may never change a customer account."""
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,9 @@ from app.watchdog.aws import AwsConnector, AwsError, AwsSession
 from app.watchdog.catalogue import CURATED_CHECKS
 from app.watchdog.cost import cost_findings
 from app.watchdog.scanner import RawFinding, ScanError, ScanRunner, ScanTarget
+
+if TYPE_CHECKING:
+    from app.watchdog.estimate import Estimate
 
 
 class ProviderError(Exception):
@@ -75,6 +78,21 @@ class AwsProvider:
             return cost_findings(session.cost_data(), regions)
         except AwsError as e:
             raise ProviderError(e.reason) from None
+
+
+    def estimate_cost(self, session: AwsSession, conn: m.AwsConnection, regions: list[str], book) -> "Estimate":
+        """The expected monthly cost of what runs now. A region that cannot be read makes the estimate incomplete (a reason code), never silently low."""
+        from app.watchdog.estimate import Estimate, estimate_region
+        data = session.cost_data()
+        est = Estimate(price_date=book.dated)
+        failed: list[str] = []
+        for region in regions:
+            try:
+                est.lines += estimate_region(region, data.all_instances(region), data.all_volumes(region), data.all_addresses(region), book)
+            except AwsError as e:
+                failed.append(f"{region}:{e.reason}")
+        est.reason = ("inventory:" + ";".join(failed)) if failed else None
+        return est
 
 
 class FakeProvider:

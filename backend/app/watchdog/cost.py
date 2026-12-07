@@ -33,7 +33,34 @@ class Instance:
     type: str
 
 
+@dataclass(frozen=True)
+class InstanceInv:
+    id: str
+    type: str
+    state: str                  # pending | running | stopping | stopped
+
+
+@dataclass(frozen=True)
+class VolumeInv:
+    id: str
+    size_gb: int
+    type: str
+    attached: bool
+
+
+@dataclass(frozen=True)
+class AddressInv:
+    id: str
+    associated: bool
+
+
+MAX_INVENTORY = 2000            # per kind and region: bounds the answer we read
+
+
 class CostData(Protocol):
+    def all_instances(self, region: str) -> list[InstanceInv]: ...
+    def all_volumes(self, region: str) -> list[VolumeInv]: ...
+    def all_addresses(self, region: str) -> list[AddressInv]: ...
     def unattached_volumes(self, region: str) -> list[Volume]: ...
     def unassociated_ips(self, region: str) -> list[str]: ...
     def running_instances(self, region: str) -> list[Instance]: ...
@@ -50,11 +77,29 @@ class FakeCostData:
     instances: dict[str, list[Instance]] = field(default_factory=dict)
     cpu: dict[str, tuple[float, int]] = field(default_factory=dict)
     bills: dict[str, dict[str, float]] = field(default_factory=dict)
+    inv_instances: dict[str, list[InstanceInv]] = field(default_factory=dict)
+    inv_volumes: dict[str, list[VolumeInv]] = field(default_factory=dict)
+    inv_addresses: dict[str, list[AddressInv]] = field(default_factory=dict)
     fail: str | None = None
+    fail_on: dict[str, str] = field(default_factory=dict)       # call name -> reason code (only that call fails)
     calls: list[str] = field(default_factory=list)
+
+    def all_instances(self, region):
+        self._go("all_instances")
+        return self.inv_instances.get(region, [])
+
+    def all_volumes(self, region):
+        self._go("all_volumes")
+        return self.inv_volumes.get(region, [])
+
+    def all_addresses(self, region):
+        self._go("all_addresses")
+        return self.inv_addresses.get(region, [])
 
     def _go(self, name):
         self.calls.append(name)
+        if name in self.fail_on:
+            raise AwsError(self.fail_on[name])
         if self.fail:
             raise AwsError(self.fail)
 
@@ -94,6 +139,37 @@ class BotoCostData:
             raise AwsError("invalid_response") from None
         except Exception as e:  # noqa: BLE001
             raise map_error(e) from None
+
+    def all_instances(self, region):
+        def go():
+            ec2 = self._make("ec2", region)
+            out = []
+            flt = [{"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}]
+            for page in ec2.get_paginator("describe_instances").paginate(Filters=flt):
+                for r in page["Reservations"]:
+                    out += [InstanceInv(i["InstanceId"], i.get("InstanceType", ""), i.get("State", {}).get("Name", "")) for i in r["Instances"]]
+                if len(out) >= MAX_INVENTORY:
+                    break
+            return out[:MAX_INVENTORY]
+        return self._call(go)
+
+    def all_volumes(self, region):
+        def go():
+            ec2 = self._make("ec2", region)
+            out = []
+            for page in ec2.get_paginator("describe_volumes").paginate():
+                out += [VolumeInv(v["VolumeId"], int(v["Size"]), v.get("VolumeType", "gp2"), v.get("State") == "in-use") for v in page["Volumes"]]
+                if len(out) >= MAX_INVENTORY:
+                    break
+            return out[:MAX_INVENTORY]
+        return self._call(go)
+
+    def all_addresses(self, region):
+        def go():
+            addrs = self._make("ec2", region).describe_addresses()["Addresses"]
+            return [AddressInv(a["AllocationId"], bool(a.get("AssociationId") or a.get("InstanceId") or a.get("NetworkInterfaceId")))
+                    for a in addrs if "AllocationId" in a][:MAX_INVENTORY]
+        return self._call(go)
 
     def unattached_volumes(self, region):
         def go():

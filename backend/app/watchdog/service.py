@@ -151,6 +151,18 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: Scan
     return next((s for s in scans if s.status != "failed"), scans[0]), new_all
 
 
+def _save_estimate(db: Session, tenant_id: int, prov, session, conn, regions: list[str], refs: list[str], scan_id: int, actor: str) -> bool:
+    """The expected monthly cost of what runs now. It never fails the scan: if it cannot be made, the scan still finishes without it."""
+    from app.watchdog import estimate_store
+    from app.watchdog.prices import load_book
+    try:
+        est = prov.estimate_cost(session, conn, regions, load_book(db))
+    except (ProviderError, AwsError):
+        return False
+    estimate_store.save(db, tenant_id, prov.name, refs[0] if refs else "", scan_id, est, actor)
+    return True
+
+
 def _scan_one(db: Session, tenant_id: int, prov: CloudProvider, conn: object, kinds: tuple[str, ...],
               actor: str) -> tuple[m.WatchdogScan, list[m.WatchdogFinding]] | None:
     """One cloud. None when the access is not acceptable (nothing was scanned)."""
@@ -183,6 +195,8 @@ def _scan_one(db: Session, tenant_id: int, prov: CloudProvider, conn: object, ki
             raw = raw + cost_raw
         except ProviderError as e:
             errors.append(f"cost:{e.reason}")
+    if "cost" in kinds and not any(e.startswith("cost:") for e in errors) and hasattr(prov, "estimate_cost"):
+        _save_estimate(db, tenant_id, prov, session, conn, regions, refs, scan.id, actor)
     if len(errors) == len(kinds):
         scan.status, scan.reason, scan.finished_at = "failed", ",".join(errors)[:80], m.now()
         audit(db, tenant_id, actor, "watchdog.scan_failed", "watchdog_scan", scan.id, scan.reason)
