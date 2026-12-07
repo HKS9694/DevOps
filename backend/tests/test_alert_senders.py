@@ -151,5 +151,111 @@ def test_dns_failure_and_connection_failure_are_codes():
     assert e.value.code == "timeout"
 
 
-def test_connectors_for_slack_teams_webhook_are_registered():
-    assert set(senders.build_connectors(FakeHttp())) == {"slack", "teams", "webhook"}
+def test_every_destination_kind_has_a_connector():
+    assert set(senders.build_connectors(FakeHttp())) == {"slack", "teams", "webhook", "jira", "servicenow", "zoho_desk"}
+
+
+# ---- ticketing tools
+JIRA = Config("jira", {"site_url": "https://acme.atlassian.net/", "email": "bot@acme.com", "project_key": "SEC", "issue_type": "Bug"}, {"api_token": "jira-secret-token"})
+SNOW = Config("servicenow", {"instance_url": "https://acme.service-now.com", "username": "svc"}, {"password": "snow-secret-pass"})
+ZOHO = Config("zoho_desk", {"region": "in", "org_id": "777", "department_id": "888", "client_id": "cid"}, {"client_secret": "zoho-secret", "refresh_token": "zoho-refresh"})
+
+
+def test_jira_creates_an_issue_and_returns_its_key():
+    h = FakeHttp()
+    h.replies = [Response(201, b'{"id":"1","key":"SEC-42"}')]
+    ref = senders.JiraConnector(h).send(JIRA, A)
+    assert ref == "SEC-42"
+    c = h.calls[0]
+    assert c["url"] == "https://acme.atlassian.net/rest/api/3/issue" and c["hosts"] == ("atlassian.net",)
+    import base64
+    assert base64.b64decode(c["headers"]["Authorization"].split()[1]) == b"bot@acme.com:jira-secret-token"
+    f = json.loads(c["body"])["fields"]
+    assert f["project"] == {"key": "SEC"} and f["issuetype"] == {"name": "Bug"} and f["summary"].startswith("[EsySecure Watch] HIGH: Key <unused>")
+    assert "esysecure-watch" in f["labels"] and "keys" in f["labels"]
+    assert "jira-secret-token" not in c["body"].decode() and "https://app.example.test/security" in c["body"].decode()
+
+
+def test_jira_default_issue_type_and_test_ticket():
+    h = FakeHttp()
+    cfg = Config("jira", {"site_url": "https://acme.atlassian.net", "email": "b@a.c", "project_key": "SEC"}, {"api_token": "t"})
+    senders.JiraConnector(h).send(cfg, T)
+    f = json.loads(h.calls[0]["body"])["fields"]
+    assert f["issuetype"] == {"name": "Task"} and "test" in f["labels"] and "Severity" not in json.dumps(f)
+
+
+def test_jira_errors_become_codes():
+    for status, code in ((401, "auth_failed"), (404, "not_found"), (400, "bad_request"), (500, "server_error")):
+        h = FakeHttp()
+        h.replies = [Response(status, b'{"errorMessages":["Project SEC secret"]}')]
+        with pytest.raises(SendError) as e:
+            senders.JiraConnector(h).send(JIRA, A)
+        assert e.value.code == code and "secret" not in str(e.value)
+
+
+def test_servicenow_creates_an_incident_with_urgency_from_severity():
+    h = FakeHttp()
+    h.replies = [Response(201, b'{"result":{"number":"INC0010007","sys_id":"abc"}}')]
+    assert senders.ServiceNowConnector(h).send(SNOW, Alert("critical", "Root has no MFA", "cloud", "", "", 3)) == "INC0010007"
+    c = h.calls[0]
+    assert c["url"] == "https://acme.service-now.com/api/now/table/incident" and c["hosts"] == ("service-now.com",)
+    body = json.loads(c["body"])
+    assert body["urgency"] == "1" and body["impact"] == "1" and body["short_description"].startswith("[EsySecure Watch] CRITICAL: Root has no MFA")
+    assert "snow-secret-pass" not in c["body"].decode()
+    h2 = FakeHttp()
+    senders.ServiceNowConnector(h2).send(SNOW, Alert("low", "x", "keys", "", "", 1))
+    assert json.loads(h2.calls[0]["body"])["urgency"] == "3"
+
+
+def test_servicenow_auth_failure():
+    h = FakeHttp()
+    h.replies = [Response(401, b"{}")]
+    with pytest.raises(SendError) as e:
+        senders.ServiceNowConnector(h).send(SNOW, A)
+    assert e.value.code == "auth_failed"
+
+
+def zoho_replies(h, *extra):
+    h.replies = [Response(200, b'{"access_token":"tok-1","expires_in":3600}'), *extra]
+
+
+def test_zoho_gets_a_token_then_creates_a_ticket_and_reuses_the_token():
+    h, now = FakeHttp(), [1000.0]
+    z = senders.ZohoDeskConnector(h, clock=lambda: now[0])
+    zoho_replies(h, Response(201, b'{"ticketNumber":"101"}'), Response(201, b'{"ticketNumber":"102"}'))
+    assert z.send(ZOHO, A) == "101"
+    tok, ticket = h.calls
+    assert tok["url"] == "https://accounts.zoho.in/oauth/v2/token" and b"grant_type=refresh_token" in tok["body"] and tok["hosts"] == ("accounts.zoho.in",)
+    assert ticket["url"] == "https://desk.zoho.in/api/v1/tickets" and ticket["headers"]["Authorization"] == "Zoho-oauthtoken tok-1"
+    assert ticket["headers"]["orgId"] == "777" and ticket["hosts"] == ("desk.zoho.in",)
+    body = json.loads(ticket["body"])
+    assert body["departmentId"] == "888" and body["priority"] == "High" and "zoho-secret" not in ticket["body"].decode()
+    assert z.send(ZOHO, A) == "102" and len(h.calls) == 3                      # same token, no second token request
+    now[0] += 3600
+    zoho_replies(h, Response(201, b'{"ticketNumber":"103"}'))
+    z.send(ZOHO, A)
+    assert h.calls[3]["url"].endswith("/oauth/v2/token")                         # expired: a new token
+
+
+def test_zoho_bad_refresh_token_and_refused_ticket_token():
+    h = FakeHttp()
+    h.replies = [Response(400, b'{"error":"invalid_code"}')]
+    with pytest.raises(SendError) as e:
+        senders.ZohoDeskConnector(h).send(ZOHO, A)
+    assert e.value.code == "auth_failed"
+    h2 = FakeHttp()
+    z = senders.ZohoDeskConnector(h2)
+    zoho_replies(h2, Response(401, b"{}"))
+    with pytest.raises(SendError):
+        z.send(ZOHO, A)
+    zoho_replies(h2, Response(201, b'{"ticketNumber":"1"}'))
+    z.send(ZOHO, A)
+    assert sum(c["url"].endswith("/oauth/v2/token") for c in h2.calls) == 2      # the refused token was dropped: the next send made a new one
+
+
+def test_zoho_token_without_access_token_is_auth_failed():
+    h = FakeHttp()
+    h.replies = [Response(200, b'{"error":"x"}')]
+    with pytest.raises(SendError) as e:
+        senders.ZohoDeskConnector(h).send(ZOHO, A)
+    assert e.value.code == "auth_failed"

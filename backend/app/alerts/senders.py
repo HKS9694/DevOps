@@ -2,10 +2,12 @@
 
 Every connector sends only what an admin may see (severity, title, area, the first line of "why it matters", our link).
 Secrets are used to authenticate and are never put in a message, an error or a log line."""
+import base64
 import hashlib
 import hmac
 import json
 import time
+from urllib.parse import urlencode
 
 from app.alerts import destinations as D
 from app.alerts.http import Http, SafeHttp, check_status
@@ -82,6 +84,107 @@ class WebhookConnector:
         return None
 
 
+def _basic(user: str, password: str) -> str:
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def ticket_text(a: Alert) -> tuple[str, str]:
+    """Subject and body for a ticket: severity, area, title, why-it-matters first line and our link. Nothing else."""
+    subject = ("[EsySecure Watch] " + (f"{a.severity.upper()}: " if not a.test else "") + a.title)[:240]
+    lines = [f"Area: {AREA.get(a.module, a.module)}", f"Severity: {a.severity}"] if not a.test else []
+    if a.why:
+        lines.append(a.why)
+    if a.link:
+        lines.append(f"Details and the fix steps: {a.link}")
+    lines.append("Advisory information from automated checks. Created by EsySecure Watch.")
+    return subject, "\n".join(lines)
+
+
+def _ref(r, *path) -> str | None:
+    d = r.json()
+    for k in path:
+        d = d.get(k) if isinstance(d, dict) else None
+    return str(d)[:80] if d else None
+
+
+class JiraConnector:
+    def __init__(self, http: Http):
+        self.http = http
+
+    def send(self, cfg: Config, a: Alert) -> str | None:
+        site = cfg.public.get("site_url", "").rstrip("/")
+        subject, text = ticket_text(a)
+        adf = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": line}]} for line in text.split("\n")]}
+        fields = {"project": {"key": cfg.public.get("project_key", "")}, "issuetype": {"name": cfg.public.get("issue_type") or "Task"},
+                  "summary": subject[:250], "description": adf, "labels": ["esysecure-watch"] + ([a.module] if not a.test else ["test"])}
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "Authorization": _basic(cfg.public.get("email", ""), cfg.secret.get("api_token", ""))}
+        r = check_status(self.http.request("POST", site + "/rest/api/3/issue", headers, _json({"fields": fields}), D.KINDS["jira"].hosts))
+        return _ref(r, "key")
+
+
+class ServiceNowConnector:
+    URGENCY = {"critical": "1", "high": "2", "medium": "3", "low": "3"}
+
+    def __init__(self, http: Http):
+        self.http = http
+
+    def send(self, cfg: Config, a: Alert) -> str | None:
+        base = cfg.public.get("instance_url", "").rstrip("/")
+        subject, text = ticket_text(a)
+        u = self.URGENCY.get(a.severity, "3")
+        body = {"short_description": subject, "description": text, "urgency": u, "impact": u}
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "Authorization": _basic(cfg.public.get("username", ""), cfg.secret.get("password", ""))}
+        r = check_status(self.http.request("POST", base + "/api/now/table/incident", headers, _json(body), D.KINDS["servicenow"].hosts))
+        return _ref(r, "result", "number")
+
+
+class ZohoDeskConnector:
+    """Zoho Desk needs a short-lived access token made from the refresh token. Zoho limits how often tokens may be made,
+    so a token is kept in memory (never stored) until shortly before it expires."""
+    PRIORITY = {"critical": "High", "high": "High", "medium": "Medium", "low": "Low"}
+
+    def __init__(self, http: Http, clock=time.time):
+        self.http, self.clock = http, clock
+        self._tokens: dict[tuple[str, str], tuple[str, float]] = {}
+
+    def _token(self, cfg: Config) -> str:
+        region = cfg.public.get("region", "com")
+        key = (region, cfg.secret.get("client_id") or cfg.public.get("client_id", ""))
+        cached = self._tokens.get(key)
+        if cached and cached[1] > self.clock():
+            return cached[0]
+        form = urlencode({"refresh_token": cfg.secret.get("refresh_token", ""), "client_id": cfg.public.get("client_id", ""),
+                          "client_secret": cfg.secret.get("client_secret", ""), "grant_type": "refresh_token"}).encode()
+        r = self.http.request("POST", f"https://accounts.zoho.{region}/oauth/v2/token", {"Content-Type": "application/x-www-form-urlencoded"}, form,
+                              (f"accounts.zoho.{region}",))
+        if r.status in (400, 401):
+            raise SendError("auth_failed")
+        data = check_status(r).json()
+        tok = data.get("access_token") if isinstance(data, dict) else None
+        if not tok:
+            raise SendError("auth_failed")
+        self._tokens[key] = (tok, self.clock() + 50 * 60)
+        return tok
+
+    def send(self, cfg: Config, a: Alert) -> str | None:
+        region = cfg.public.get("region", "com")
+        subject, text = ticket_text(a)
+        body = {"subject": subject, "description": text.replace("\n", "<br>"), "departmentId": cfg.public.get("department_id", ""),
+                "priority": self.PRIORITY.get(a.severity, "Medium"), "contact": {"lastName": "EsySecure Watch"}, "channel": "Web"}
+        tok = self._token(cfg)
+        headers = {"Content-Type": "application/json", "Authorization": f"Zoho-oauthtoken {tok}", "orgId": cfg.public.get("org_id", "")}
+        try:
+            r = check_status(self.http.request("POST", f"https://desk.zoho.{region}/api/v1/tickets", headers, _json(body), (f"desk.zoho.{region}",)))
+        except SendError as e:
+            if e.code == "auth_failed":
+                self._tokens.pop((region, cfg.public.get("client_id", "")), None)       # a refused token is dropped
+            raise
+        return _ref(r, "ticketNumber")
+
+
 def build_connectors(http: Http | None = None) -> dict[str, Connector]:
     http = http or SafeHttp()
-    return {"slack": SlackConnector(http), "teams": TeamsConnector(http), "webhook": WebhookConnector(http)}
+    return {"slack": SlackConnector(http), "teams": TeamsConnector(http), "webhook": WebhookConnector(http), "jira": JiraConnector(http),
+            "servicenow": ServiceNowConnector(http), "zoho_desk": ZohoDeskConnector(http)}
