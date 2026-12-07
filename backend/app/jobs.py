@@ -4,6 +4,7 @@ import sys
 
 from app import enquiry, freescan, qa
 from app.agents import findings as agent_findings
+from app.alerts import delivery as alert_delivery
 from app.db import SessionLocal
 from app.deps import (
     get_ai,
@@ -34,6 +35,7 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6"))))
             print(security_notify.deliver_queued(db, get_email_sender()))
+            alert_delivery.run(db)
         return 0
     if argv and argv[0] == "watchdog":
         from app.deps import get_cloud_providers
@@ -44,6 +46,11 @@ def main(argv: list[str]) -> int:
         with SessionLocal() as db:
             print(watchdog_scan_all(db, None, None, providers=providers))
             print(security_notify.deliver_queued(db, get_email_sender()))
+            alert_delivery.run(db)
+        return 0
+    if argv and argv[0] == "deliver-alerts":
+        with SessionLocal() as db:
+            print(alert_delivery.run(db))
         return 0
     if argv and argv[0] == "schedule-tick":
         from app.cloud import scheduler
@@ -52,6 +59,7 @@ def main(argv: list[str]) -> int:
         queue = get_queue()
         with SessionLocal() as db:
             print(scheduler.tick(db, lambda tid, kinds, ids: queue.enqueue(run_scheduled_scan, tid, kinds, ids)))
+            alert_delivery.run(db)             # also retries alerts that failed for a temporary reason
         return 0
     if argv and argv[0] == "keys":
         from sqlalchemy import select
@@ -73,6 +81,7 @@ def main(argv: list[str]) -> int:
                     out[tid] = "failed"
             print(out)
             print(security_notify.deliver_queued(db, get_email_sender()))
+            alert_delivery.run(db)
         return 0
     if argv and argv[0] == "backups":
         from sqlalchemy import select
@@ -97,6 +106,7 @@ def main(argv: list[str]) -> int:
                     out[tid] = "failed"
             print(out)
             print(security_notify.deliver_queued(db, get_email_sender()))
+            alert_delivery.run(db)
         return 0
     if argv and argv[0] == "security-daily":
         from app.security_core.daily import run_daily
@@ -134,7 +144,7 @@ def main(argv: list[str]) -> int:
             out["schedule_runs_deleted"] = cloud_scheduler.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | deliver-alerts | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 

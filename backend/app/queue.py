@@ -4,6 +4,8 @@ import os
 from collections.abc import Callable
 from typing import Protocol
 
+from app.alerts import delivery as alert_delivery
+
 
 class JobQueue(Protocol):
     def enqueue(self, func: Callable, *args) -> str: ...
@@ -50,6 +52,7 @@ def run_leak_scan() -> dict:
     with SessionLocal() as db:
         result = scan_all(db, source, get_dns(), pace=float(os.environ.get("LEAKS_PACE_SECONDS", "1.6")))
         notify.deliver_queued(db, get_email_sender())
+        alert_delivery.run(db)
         return result
 
 
@@ -67,6 +70,7 @@ def run_scheduled_scan(tenant_id: int, kinds: list, schedule_ids: list) -> dict:
         status = scheduler.run_due(db, tenant_id, list(kinds), list(schedule_ids),
                                    lambda d, tid, ks: run_scan(d, tid, None, None, actor="schedule", kinds=ks, providers=providers)[0])
         notify.deliver_queued(db, get_email_sender())
+        alert_delivery.run(db)
     return {"status": status}
 
 
@@ -86,4 +90,5 @@ def run_watchdog_scan(tenant_id: int) -> dict:
         except ScanRefused as e:
             return {"skipped": e.reason}
         notify.deliver_queued(db, get_email_sender())
+        alert_delivery.run(db)
     return {"status": scan.status, "new_findings": len(new)}

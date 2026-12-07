@@ -96,6 +96,12 @@ def get_email_sender() -> EmailSender | None:
                       os.environ.get("SMTP_PASSWORD", ""), os.environ.get("SMTP_FROM", ""))
 
 
+def get_alert_connectors() -> dict:
+    """Connectors for the alert destinations, by kind (tests replace this with fakes)."""
+    from app.alerts.senders import build_connectors
+    return build_connectors()
+
+
 def get_aws_connector():
     """Connector that assumes customers' read-only roles, or None unless WATCHDOG_AWS_ACCOUNT_ID
     (our AWS account, which the customer's role trusts) is configured."""

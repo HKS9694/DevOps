@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app.agents import findings as agent_findings
+from app.alerts import delivery as alert_delivery
 from app.emailer import EmailSender
 from app.security_core import notify, scoring
 from app.security_core.plans import enabled_modules
@@ -33,4 +34,5 @@ def run_daily(db: Session, sender: EmailSender | None) -> dict:
             db.rollback()
             out["failed"] += 1
     out["delivery"] = notify.deliver_queued(db, sender)
+    out["alerts"] = alert_delivery.run(db)
     return out

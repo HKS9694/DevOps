@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
+from app.alerts import delivery as alert_delivery
 from app.emailer import EmailError, EmailSender
 from app.security_core import scoring
 from app.security_core.findings import ACTIVE
@@ -38,6 +39,7 @@ def _enabled(db: Session, tenant_id: int, findings: list[m.SecurityFinding]) -> 
 
 def queue_instant(db: Session, tenant_id: int, findings: list[m.SecurityFinding]) -> int:
     """Queue alerts for new (or reopened) high/critical findings. Returns how many findings were queued."""
+    alert_delivery.queue_for_findings(db, tenant_id, findings)       # tickets / chat / webhook destinations, by their own rules
     todo = [f for f in _enabled(db, tenant_id, findings) if f.severity in INSTANT and f.alerted_at is None]
     admins = _admins(db, tenant_id)
     if not todo or not admins:

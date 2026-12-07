@@ -4,6 +4,7 @@ Company admin only, with at least one Secure Watch module on. Every query filter
 and never returned, logged or written to the audit log (the audit text names the destination and what changed, nothing more)."""
 import json
 import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,9 +13,10 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
+from app.alerts import delivery as D2
 from app.alerts import destinations as D
 from app.auth import current_user
-from app.deps import get_db
+from app.deps import get_alert_connectors, get_db
 from app.security_core.plans import enabled_modules
 from app.services import audit
 
@@ -153,3 +155,39 @@ def remove_destination(dest_id: int, user: m.User = Depends(alerts_admin), db: S
     db.delete(d)
     db.commit()
     return {"removed": True}
+
+
+TEST_MIN_GAP = timedelta(seconds=10)
+
+
+@router.post("/destinations/{dest_id}/test")
+def test_destination(dest_id: int, user: m.User = Depends(alerts_admin), db: Session = Depends(get_db),
+                     connectors: dict = Depends(get_alert_connectors)):
+    """Send one clearly marked test message (for a ticketing tool: a test ticket) right now and say what happened."""
+    d = _mine(db, user, dest_id)
+    now = m.now()
+    last = db.scalar(select(m.AlertDelivery.created_at).where(m.AlertDelivery.tenant_id == user.tenant_id, m.AlertDelivery.destination_id == d.id,
+                                                              m.AlertDelivery.mode == "test").order_by(m.AlertDelivery.id.desc()).limit(1))
+    if last and now - (last if last.tzinfo else last.replace(tzinfo=now.tzinfo)) < TEST_MIN_GAP:
+        raise HTTPException(429, "please wait a moment before testing again")
+    row = m.AlertDelivery(tenant_id=user.tenant_id, destination_id=d.id, finding_id=None, mode="test")
+    db.add(row)
+    db.flush()
+    ok = D2.attempt(db, row, connectors, now)
+    if not ok and row.status == "queued":               # a test never waits for a retry: report it as failed
+        row.status = "failed"
+    audit(db, user.tenant_id, user.email, "alert_destination.tested", "alert_destination", d.id, f"{d.kind}: {'ok' if ok else row.reason}"[:200])
+    db.commit()
+    return {"ok": ok, "reason": row.reason, "external_ref": row.external_ref} | _out(d)
+
+
+@router.get("/destinations/{dest_id}/deliveries")
+def deliveries(dest_id: int, user: m.User = Depends(alerts_admin), db: Session = Depends(get_db)):
+    d = _mine(db, user, dest_id)
+    rows = db.execute(select(m.AlertDelivery, m.SecurityFinding.title, m.SecurityFinding.severity)
+                      .outerjoin(m.SecurityFinding, (m.SecurityFinding.id == m.AlertDelivery.finding_id) & (m.SecurityFinding.tenant_id == m.AlertDelivery.tenant_id))
+                      .where(m.AlertDelivery.tenant_id == user.tenant_id, m.AlertDelivery.destination_id == d.id)
+                      .order_by(m.AlertDelivery.id.desc()).limit(20)).all()
+    return [{"id": r.id, "mode": r.mode, "status": r.status, "attempts": r.attempts, "reason": r.reason, "external_ref": r.external_ref,
+             "finding_id": r.finding_id, "title": title, "severity": sev, "created_at": r.created_at.isoformat(),
+             "sent_at": r.sent_at.isoformat() if r.sent_at else None} for r, title, sev in rows]
