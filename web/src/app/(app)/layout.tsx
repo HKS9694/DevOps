@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:mx-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:gap-y-4 lg:px-4 lg:py-5">
             <AppNav rights={{ canApprove: rights.canApprove, canSeeQa: rights.canSeeQa, canSeeSettings: rights.canSeeSettings, canSeeOverview: rights.canSeeOverview,
               canSeeSecurity: rights.canSeeSecurity, canSeeCloud: rights.canSeeCloud, canSeeCompliance: rights.canSeeCompliance, canSeeShadowAi: rights.canSeeShadowAi,
-              canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, hasSecurity }} />
+              canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, canSeeAlerts: rights.canSeeAlerts, hasSecurity }} />
             <div className="ml-auto flex flex-wrap items-center gap-3 text-sm lg:ml-0 lg:mt-auto lg:flex-col lg:items-stretch lg:gap-2 lg:border-t lg:border-slate-200 lg:pt-4">
               {me.kind === "staff" ? (
                 <form action={selectTenant} className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">

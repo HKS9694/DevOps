@@ -73,6 +73,11 @@ cd backend && python -m app.jobs purge     # daily purge of free-check data
 Data handling, retention, limits, what is unverified and what needs legal review: `docs/leaks.md`.
 Dashboard: admins get a Security page; the public check is at `/free-scan`.
 
+## Alert destinations
+Company admins can send the findings they choose to Jira, ServiceNow or Zoho Desk (one ticket per finding), to Slack or Microsoft Teams, or to
+a signed webhook, with a rule per destination (areas and lowest severity), a test button and a pause switch. Page: **Alerts** in EsySecure Watch.
+Setup, safety rules and what is not verified against the real services: `docs/alert-destinations.md`. Job: `python -m app.jobs deliver-alerts`.
+
 ## Cloud Watchdog (Phase 8)
 Read-only AWS and Azure checks (Prowler subset + cost checks) turned into plain-language cards. Azure: `docs/connect-azure.md` (never run against a real subscription yet). Customers create a
 read-only role from `docs/aws-readonly-role.yaml` / `.tf`; we verify it is read-only before every scan. Never

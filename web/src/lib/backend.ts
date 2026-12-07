@@ -10,7 +10,8 @@ import { readSession } from "./session";
  * only sent for staff, from a value the caller has already validated against /me.
  */
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
+  /** `detail` is set when the API names the field that was wrong, for example { name: "give this destination a name" } (our own text, no secrets). */
+  constructor(public status: number, public code: string, public detail: Record<string, string> | null = null) {
     super(`${status} ${code}`);
   }
 }
@@ -51,15 +52,20 @@ export async function apiRaw(path: string, opts: Opts = {}): Promise<Response> {
   if (res.status >= 500) throw new ApiError(502, "backend_unavailable");
   if (!res.ok) {
     let code = "error";
+    let detail: Record<string, string> | null = null;
     try {
       const j = (await res.json()) as { detail?: unknown };
       if (typeof j.detail === "string") code = j.detail.slice(0, 100);
+      else if (j.detail && typeof j.detail === "object" && !Array.isArray(j.detail)) {
+        const entries = Object.entries(j.detail as Record<string, unknown>).filter(([, v]) => typeof v === "string").slice(0, 4);
+        if (entries.length) detail = Object.fromEntries(entries.map(([k, v]) => [k.slice(0, 40), String(v).slice(0, 160)]));
+      }
     } catch {
       /* non-JSON error body */
     }
     if (res.status === 401 && code === "reauth_required") throw new ApiError(401, code);
     if (res.status === 401) redirect(`/auth/login${opts.returnTo ? `?returnTo=${encodeURIComponent(opts.returnTo)}` : ""}`);
-    throw new ApiError(res.status, code);
+    throw new ApiError(res.status, code, detail);
   }
   return res;
 }

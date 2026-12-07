@@ -6,7 +6,7 @@ export const PRODUCTS: Record<Product, { name: string; slug: string; home: strin
   secure: { name: "EsySecure Watch", slug: "esysecure-watch", home: "/overview", tagline: "Security checks that say what to fix" },
 };
 
-const SECURE = /^\/(overview|security|cloud|compliance|shadow-ai|keys|backups|agents)(\/|$)/;
+const SECURE = /^\/(overview|security|cloud|compliance|shadow-ai|keys|backups|agents|alerts)(\/|$)/;
 const ESYIT = /^\/(tickets|approvals|qa|settings)(\/|$)/;
 
 /** Which product a dashboard path belongs to (null for anything else, such as the public site). */

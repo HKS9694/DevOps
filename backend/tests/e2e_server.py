@@ -105,6 +105,24 @@ scanner.azure_results = [RawFinding("network_ssh_internet_access_restricted", "/
 main.app.dependency_overrides[deps.get_azure_arm_factory] = lambda: (lambda cfg: azure_arm)
 deps.get_azure_arm_factory = lambda: (lambda cfg: azure_arm)
 
+# Alert destinations: a connector that accepts everything, except an address or name that contains "refuse".
+from app.alerts.model import SendError
+
+
+class E2eAlertConnector:
+    n = 0
+
+    def send(self, cfg, alert):
+        if "refuse" in " ".join(list(cfg.public.values()) + list(cfg.secret.values())):
+            raise SendError("auth_failed")
+        E2eAlertConnector.n += 1
+        return f"E2E-{E2eAlertConnector.n}" if cfg.kind in ("jira", "servicenow", "zoho_desk") else None
+
+
+ALERT_CONNECTORS = {k: E2eAlertConnector() for k in ("jira", "servicenow", "zoho_desk", "webhook", "slack", "teams")}
+main.app.dependency_overrides[deps.get_alert_connectors] = lambda: ALERT_CONNECTORS
+deps.get_alert_connectors = lambda: ALERT_CONNECTORS
+
 # Readiness module: in-memory evidence store, a scanner that flags the EICAR test marker, MFA counts.
 provider.mfa = MfaSummary(45, 50)
 from datetime import datetime, timedelta, timezone  # noqa: E402

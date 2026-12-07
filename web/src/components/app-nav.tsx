@@ -7,7 +7,7 @@ import { PRODUCTS, productOf } from "@/lib/product";
 
 export type NavRights = {
   canApprove: boolean; canSeeQa: boolean; canSeeSettings: boolean; canSeeOverview: boolean; canSeeSecurity: boolean; canSeeCloud: boolean;
-  canSeeCompliance: boolean; canSeeShadowAi: boolean; canSeeKeys: boolean; canSeeBackups: boolean; canSeeAgents: boolean; hasSecurity: boolean;
+  canSeeCompliance: boolean; canSeeShadowAi: boolean; canSeeKeys: boolean; canSeeBackups: boolean; canSeeAgents: boolean; canSeeAlerts: boolean; hasSecurity: boolean;
 };
 
 /** Client side, so the menu follows the page when the person moves between the two products without a full reload. */
@@ -37,6 +37,7 @@ export function AppNav({ rights }: { rights: NavRights }) {
           {rights.canSeeKeys && <NavLink href="/keys">API keys</NavLink>}
           {rights.canSeeBackups && <NavLink href="/backups">Backups</NavLink>}
           {rights.canSeeAgents && <NavLink href="/agents">AI agents</NavLink>}
+          {rights.canSeeAlerts && <NavLink href="/alerts">Alerts</NavLink>}
         </nav>
       )}
       {product === "esyit" && rights.hasSecurity && <Link href={PRODUCTS.secure.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.secure.name}</Link>}
