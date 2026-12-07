@@ -79,6 +79,12 @@ Each cost scan also answers "what will my bill be with what is running now?" (Cl
   (`app/watchdog/prices_seed.json`) is used, other regions show "price not in our list yet". A failed refresh keeps the previous prices. The
   worker needs `pricing:GetProducts` (public data, no customer access; `infra/modules/ecs`).
 - **Existing customers** must update their role stack once to add `ce:GetCostForecast`, `ec2:DescribeNatGateways` and `elasticloadbalancing:DescribeLoadBalancers` and `lambda:ListFunctions` (new templates have them; `SecurityAudit` already allows the describes and list, so only the forecast is likely to be missing).
+- **Azure:** the same tab shows one estimate per subscription: running virtual machines (size x hourly price x 730 hours; deallocated ones pay for disks only),
+  managed disks by size band (P10, E20, S30...: one monthly price each, attached or not) and static or Standard public IP addresses, from the public Azure retail price
+  list (no sign-in; `python -m app.jobs refresh-prices` reads it for a starter list of regions plus every region an earlier estimate found resources in). There is no bundled
+  Azure list: until the first refresh the lines say "price not in our list yet". Last month's bill comes from Cost Management; a bill in a currency other than US dollars
+  is not put beside the dollar estimate, and there is no Azure forecast yet. Spot, Reservations, Hybrid Benefit, traffic and other services are not included.
+  **Not verified against the live Azure APIs** (field names follow Microsoft's documentation).
 - Stored in `cost_snapshots` / `cost_lines` (last 12 per account); API `GET /security/cloud/cost`.
 - **Not verified against real AWS:** the Pricing API response shapes and Cost Explorer/forecast answers are tested against fakes of the documented
   formats. After the first deploy, run `refresh-prices`, then compare a few numbers with the AWS Pricing Calculator and the Billing console.

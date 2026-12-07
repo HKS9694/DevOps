@@ -127,11 +127,13 @@ def test_regions_in_use_are_the_defaults_plus_what_companies_ticked(Session):
 def test_the_refresh_job_runs_with_a_fake_source(Session, monkeypatch):
     from app import deps, jobs
     monkeypatch.setattr(deps, "get_price_source", lambda: P.FakePriceSource({"us-east-1": [P.Price("us-east-1", "ebs:gp3", "GB-Mo", 0.08)], "ap-south-1": [P.Price("ap-south-1", "ebs:gp3", "GB-Mo", 0.09)]}))
+    monkeypatch.setattr(deps, "get_azure_price_source", lambda: P.FakePriceSource())
     monkeypatch.setattr(jobs, "SessionLocal", Session)
     assert jobs.main(["refresh-prices"]) == 0
     with Session() as db:
         assert P.load_book(db).usd("ap-south-1", "ebs:gp3") == 0.09
     monkeypatch.setattr(deps, "get_price_source", lambda: P.FakePriceSource(fail={"us-east-1": "timeout", "ap-south-1": "timeout"}))
+    monkeypatch.setattr(deps, "get_azure_price_source", lambda: P.FakePriceSource(fail={r: "timeout" for r in P.AZURE_DEFAULT_REGIONS}))
     assert jobs.main(["refresh-prices"]) == 1
 
 

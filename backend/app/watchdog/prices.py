@@ -281,22 +281,24 @@ class PriceBook:
         return p.usd if p else None
 
 
-def _seed() -> tuple[dict[tuple[str, str], Price], str]:
+def _seed(provider: str = "aws") -> tuple[dict[tuple[str, str], Price], str]:
+    if provider != "aws":
+        return {}, "no list yet"                                  # no bundled Azure list: its prices appear after the first refresh
     data = json.loads(SEED_PATH.read_text())
     return ({(p["region"], p["sku"]): Price(p["region"], p["sku"], p["unit"], float(p["usd"])) for p in data["prices"]}, data["date"])
 
 
-def load_book(db: Session) -> PriceBook:
-    prices, dated = _seed()
+def load_book(db: Session, provider: str = "aws") -> PriceBook:
+    prices, dated = _seed(provider)
     newest: datetime | None = None
-    for e in db.scalars(select(m.PriceEntry).where(m.PriceEntry.provider == "aws")):
+    for e in db.scalars(select(m.PriceEntry).where(m.PriceEntry.provider == provider)):
         prices[(e.region, e.sku)] = Price(e.region, e.sku, e.unit, e.usd)
         if newest is None or e.fetched_at > newest:
             newest = e.fetched_at
     return PriceBook(prices, newest.date().isoformat() if newest else dated)
 
 
-def refresh(db: Session, source: PriceSource, regions: list[str], now: datetime | None = None) -> dict:
+def refresh(db: Session, source: PriceSource, regions: list[str], now: datetime | None = None, provider: str = "aws") -> dict:
     """Store fresh prices for each region. A region that fails keeps its old prices; nothing is ever emptied. One summary row is kept."""
     now = now or m.now()
     ok: list[str] = []
@@ -311,20 +313,32 @@ def refresh(db: Session, source: PriceSource, regions: list[str], now: datetime 
         if not got:
             failed[region] = "empty"                                 # an empty answer is not trusted: keep what we have
             continue
-        have = {(e.region, e.sku): e for e in db.scalars(select(m.PriceEntry).where(m.PriceEntry.provider == "aws", m.PriceEntry.region == region))}
+        have = {(e.region, e.sku): e for e in db.scalars(select(m.PriceEntry).where(m.PriceEntry.provider == provider, m.PriceEntry.region == region))}
         for p in got:
             row = have.get((p.region, p.sku))
             if row is None:
-                db.add(m.PriceEntry(provider="aws", region=p.region, sku=p.sku, unit=p.unit, usd=p.usd, source="aws_pricing_api", fetched_at=now))
+                db.add(m.PriceEntry(provider=provider, region=p.region, sku=p.sku, unit=p.unit, usd=p.usd,
+                                    source="aws_pricing_api" if provider == "aws" else "azure_retail_prices", fetched_at=now))
             else:
-                row.unit, row.usd, row.source, row.fetched_at = p.unit, p.usd, "aws_pricing_api", now
+                row.unit, row.usd, row.fetched_at = p.unit, p.usd, now
             stored += 1
         ok.append(region)
     status = "ok" if ok and not failed else "partial" if ok else "failed"
-    db.add(m.PriceRefresh(provider="aws", status=status, regions_ok=",".join(ok), regions_failed=",".join(f"{r}:{c}" for r, c in failed.items())[:400],
+    db.add(m.PriceRefresh(provider=provider, status=status, regions_ok=",".join(ok), regions_failed=",".join(f"{r}:{c}" for r, c in failed.items())[:400],
                           prices_stored=stored, at=now))
     db.commit()
     return {"status": status, "stored": stored, "ok": ok, "failed": failed}
+
+
+def azure_regions_in_use(db: Session, default: list[str]) -> list[str]:
+    """Azure regions worth pricing: a starter list plus every region an earlier Azure estimate found resources in."""
+    out = list(default)
+    out += [r for (r,) in db.execute(select(m.CostLine.region).join(m.CostSnapshot, m.CostSnapshot.id == m.CostLine.snapshot_id)
+                                      .where(m.CostSnapshot.provider == "azure").distinct()) if r]
+    return [r for r in dict.fromkeys(out) if r.isalnum() and r.islower()][:40]
+
+
+AZURE_DEFAULT_REGIONS = ["eastus", "westeurope", "uksouth", "centralindia", "southindia"]
 
 
 def regions_in_use(db: Session, default: list[str]) -> list[str]:

@@ -78,3 +78,43 @@ class AzureProvider:
             return azure_cost_findings(session.cost_data(), tuple(refs_of(conn)))
         except AzureError as e:
             raise ProviderError(_code(e)) from None
+
+
+def _estimate_azure(self, session, conn: m.CloudConnection, regions: list[str], book):
+    """One estimate per subscription (each subscription is its own account in the snapshots)."""
+    from app.watchdog.estimate import Estimate
+    data = session.cost_data()
+    out: dict[str, Estimate] = {}
+    for sub in refs_of(conn):
+        est = Estimate(price_date=book.dated)
+        failed: list[str] = []
+        try:
+            vms, disks, ips = [], [], []
+            for name, fn in (("vm", lambda: data.all_vms(sub)), ("disk", lambda: data.all_disks(sub)), ("ip", lambda: data.all_public_ips(sub))):
+                try:
+                    got = fn()
+                except AzureError as e:
+                    failed.append(f"{name}:{_code(e)[:30]}")
+                    continue
+                {"vm": vms, "disk": disks, "ip": ips}[name].extend(got)
+            from app.cloud.azure_estimate import azure_lines
+            est.lines = azure_lines(sub, vms, disks, ips, book)
+        except AzureError:
+            failed.append("inventory")
+        reasons = [("inventory:" + ";".join(failed))] if failed else []
+        try:
+            bills = data.monthly_cost(sub, 2)
+            if bills:
+                last = bills[sorted(bills)[-1]]
+                if {c for _, c in last.values()} <= {"USD"}:
+                    est.last_month = round(sum(a for a, _ in last.values()), 2)
+                else:
+                    reasons.append("currency:" + ",".join(sorted({c for _, c in last.values()}))[:20])
+        except AzureError as e:
+            reasons.append(f"last_month:{_code(e)[:30]}")
+        est.reason = ",".join(reasons) or None
+        out[sub] = est
+    return out
+
+
+AzureProvider.estimate_cost = _estimate_azure

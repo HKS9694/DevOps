@@ -110,6 +110,12 @@ def get_price_source():
     return PricingApiSource(boto3.client("pricing", region_name="us-east-1"))
 
 
+def get_azure_price_source():
+    """Azure's public retail price list (no sign-in)."""
+    from app.cloud.azure_prices import AzurePriceSource
+    return AzurePriceSource()
+
+
 def get_aws_connector():
     """Connector that assumes customers' read-only roles, or None unless WATCHDOG_AWS_ACCOUNT_ID
     (our AWS account, which the customer's role trusts) is configured."""

@@ -52,3 +52,8 @@ tags, invoices or raw scanner output. Audit rows (`azure.*`, `watchdog.*`) carry
   Management query body and its column names.
 - Whether Reader exposes anything sensitive in a particular subscription.
 - Cost Management Reader granted at management-group or billing scope is not looked for.
+
+## Expected monthly cost
+The Cost tab also shows an estimate of the monthly cost of the virtual machines, managed disks and public IP addresses in each subscription, from public Azure
+retail prices. It needs no extra role: Reader and Cost Management Reader already cover it. How it is worked out, what it leaves out and what is not verified:
+`docs/cloud-watchdog.md`, section "Expected monthly cost".

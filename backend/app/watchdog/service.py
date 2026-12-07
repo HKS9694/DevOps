@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import crypto
 from app import models as m
 from app.cloud.provider import PROVIDER_LABEL, CloudProvider, ProviderError, build_registry
+from app.integrations import ProviderError as AzureProviderError
 from app.security_core import adapters
 from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
@@ -154,12 +155,14 @@ def run_scan(db: Session, tenant_id: int, aws: AwsConnector | None, runner: Scan
 def _save_estimate(db: Session, tenant_id: int, prov, session, conn, regions: list[str], refs: list[str], scan_id: int, actor: str) -> bool:
     """The expected monthly cost of what runs now. It never fails the scan: if it cannot be made, the scan still finishes without it."""
     from app.watchdog import estimate_store
+    from app.watchdog.estimate import Estimate
     from app.watchdog.prices import load_book
     try:
-        est = prov.estimate_cost(session, conn, regions, load_book(db))
-    except (ProviderError, AwsError):
+        got = prov.estimate_cost(session, conn, regions, load_book(db, prov.name))
+    except (ProviderError, AwsError, AzureProviderError):
         return False
-    estimate_store.save(db, tenant_id, prov.name, refs[0] if refs else "", scan_id, est, actor)
+    for ref, est in ({refs[0] if refs else "": got} if isinstance(got, Estimate) else got).items():     # one per account (Azure: per subscription)
+        estimate_store.save(db, tenant_id, prov.name, ref, scan_id, est, actor)
     return True
 
 

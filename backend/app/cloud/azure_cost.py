@@ -42,7 +42,36 @@ class Advice:
     currency: str = "USD"
 
 
+@dataclass(frozen=True)
+class VmInv:
+    id: str
+    location: str
+    size: str                   # Standard_D2s_v3
+    os: str                     # linux | windows
+    running: bool               # a deallocated or stopped-and-deallocated VM pays for its disks only
+
+
+@dataclass(frozen=True)
+class DiskInv:
+    id: str
+    location: str
+    sku: str                    # Premium_LRS | StandardSSD_LRS | Standard_LRS | ...
+    size_gb: int
+    attached: bool
+
+
+@dataclass(frozen=True)
+class IpInv:
+    id: str
+    location: str
+    sku: str                    # Basic | Standard
+    static: bool
+
+
 class AzureCostData(Protocol):
+    def all_vms(self, subscription_id: str) -> list[VmInv]: ...
+    def all_disks(self, subscription_id: str) -> list[DiskInv]: ...
+    def all_public_ips(self, subscription_id: str) -> list[IpInv]: ...
     def unattached_disks(self, subscription_id: str) -> list[Disk]: ...
     def unassociated_ips(self, subscription_id: str) -> list[PublicIp]: ...
     def underused_vms(self, subscription_id: str) -> list[Advice]: ...
@@ -56,11 +85,29 @@ class FakeAzureCostData:
     ips: dict[str, list[PublicIp]] = field(default_factory=dict)
     vms: dict[str, list[Advice]] = field(default_factory=dict)
     bills: dict[str, dict[str, dict[str, tuple[float, str]]]] = field(default_factory=dict)
+    inv_vms: dict[str, list[VmInv]] = field(default_factory=dict)
+    inv_disks: dict[str, list[DiskInv]] = field(default_factory=dict)
+    inv_ips: dict[str, list[IpInv]] = field(default_factory=dict)
     fail: str | None = None
+    fail_on: dict[str, str] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
+
+    def all_vms(self, subscription_id):
+        self._go("all_vms")
+        return self.inv_vms.get(subscription_id, [])
+
+    def all_disks(self, subscription_id):
+        self._go("all_disks")
+        return self.inv_disks.get(subscription_id, [])
+
+    def all_public_ips(self, subscription_id):
+        self._go("all_ips")
+        return self.inv_ips.get(subscription_id, [])
 
     def _go(self, name: str) -> None:
         self.calls.append(name)
+        if name in self.fail_on:
+            raise ProviderError(self.fail_on[name])
         if self.fail:
             raise ProviderError(self.fail)
 

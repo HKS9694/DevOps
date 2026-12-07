@@ -49,13 +49,14 @@ def main(argv: list[str]) -> int:
             alert_delivery.run(db)
         return 0
     if argv and argv[0] == "refresh-prices":
-        from app.deps import get_price_source
+        from app import deps
         from app.watchdog import prices
         from app.watchdog.service import default_regions
         with SessionLocal() as db:
-            out = prices.refresh(db, get_price_source(), prices.regions_in_use(db, default_regions()))
-        print(out)
-        return 0 if out["status"] != "failed" else 1
+            out = prices.refresh(db, deps.get_price_source(), prices.regions_in_use(db, default_regions()))
+            az = prices.refresh(db, deps.get_azure_price_source(), prices.azure_regions_in_use(db, prices.AZURE_DEFAULT_REGIONS), provider="azure")
+        print(out, az)
+        return 0 if out["status"] != "failed" or az["status"] != "failed" else 1
     if argv and argv[0] == "deliver-alerts":
         with SessionLocal() as db:
             print(alert_delivery.run(db))

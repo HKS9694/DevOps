@@ -25,7 +25,16 @@ from typing import Protocol
 
 import httpx
 
-from app.cloud.azure_cost import VM_FIELD, Advice, Disk, PublicIp, months_window
+from app.cloud.azure_cost import (
+    VM_FIELD,
+    Advice,
+    Disk,
+    DiskInv,
+    IpInv,
+    PublicIp,
+    VmInv,
+    months_window,
+)
 from app.integrations import ProviderError
 from app.provider_http import HttpProvider, safe_code
 
@@ -237,6 +246,53 @@ class HttpAzureArm(HttpProvider):
         return [PublicIp(str(r.get("id", "")), str(r.get("location", ""))) for r in rows
                 if r.get("id") and not _prop(r, "ipConfiguration") and not _prop(r, "natGateway")
                 and _prop(r, "publicIPAllocationMethod") == "Static"]
+
+    def all_vms(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Compute/virtualMachines", {"api-version": "2023-09-01"})
+        status = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Compute/virtualMachines", {"api-version": "2023-09-01", "statusOnly": "true"})
+        power: dict[str, str] = {}
+        for r in status:
+            iv = _prop(r, "instanceView")
+            codes = [str(x.get("code", "")) for x in (iv.get("statuses", []) if isinstance(iv, dict) else []) if isinstance(x, dict)]
+            power[str(r.get("id", "")).lower()] = next((c.split("/", 1)[1].lower() for c in codes if c.startswith("PowerState/")), "unknown")
+        out = []
+        for r in rows:
+            rid = str(r.get("id", ""))
+            hw = _prop(r, "hardwareProfile")
+            size = str(hw.get("vmSize", "")) if isinstance(hw, dict) else ""
+            sp = _prop(r, "storageProfile")
+            od = sp.get("osDisk") if isinstance(sp, dict) else None
+            osn = str(od.get("osType", "")).lower() if isinstance(od, dict) else ""
+            if rid and size:
+                # "starting" and "stopping" are counted as running; only deallocated or stopped VMs are left out of compute
+                out.append(VmInv(rid, str(r.get("location", "")), size, "windows" if osn == "windows" else "linux",
+                                 power.get(rid.lower(), "unknown") not in ("deallocated", "deallocating", "stopped")))
+        return out
+
+    def all_disks(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Compute/disks", {"api-version": "2023-04-02"})
+        out = []
+        for r in rows:
+            sku = r.get("sku") if isinstance(r.get("sku"), dict) else {}
+            try:
+                gb = int(_prop(r, "diskSizeGB") or 0)
+            except (TypeError, ValueError):
+                gb = 0
+            if r.get("id"):
+                out.append(DiskInv(str(r["id"]), str(r.get("location", "")), str(sku.get("name", "")), gb, bool(r.get("managedBy"))))
+        return out
+
+    def all_public_ips(self, sub: str):
+        self._guid(sub)
+        rows = self._pages(f"{ARM}/subscriptions/{sub}/providers/Microsoft.Network/publicIPAddresses", {"api-version": "2023-09-01"})
+        out = []
+        for r in rows:
+            sku = r.get("sku") if isinstance(r.get("sku"), dict) else {}
+            if r.get("id"):
+                out.append(IpInv(str(r["id"]), str(r.get("location", "")), str(sku.get("name", "")), _prop(r, "publicIPAllocationMethod") == "Static"))
+        return out
 
     def underused_vms(self, sub: str):
         self._guid(sub)
