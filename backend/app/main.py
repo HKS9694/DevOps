@@ -13,6 +13,7 @@ from app import models as m
 from app.agents.api import router as agents_admin_router
 from app.agents.gateway import router as agent_gateway_router
 from app.ai import TicketAI
+from app.alerts_api import router as alerts_router
 from app.auth import Actor, Authn, current_actor, current_user, get_authn
 from app.backups.api import router as backups_router
 from app.bot_api import router as bot_router
@@ -81,6 +82,7 @@ app.include_router(watchdog_router)
 app.include_router(watchdog_admin_router)
 app.include_router(cloud_schedule_router)
 app.include_router(cloud_azure_router)
+app.include_router(alerts_router)
 app.include_router(owner_router)
 
 

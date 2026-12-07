@@ -766,3 +766,39 @@ class Enquiry(Base):
     status: Mapped[str] = mapped_column(String(8), default="new", server_default="new")      # new | handled
     notified: Mapped[bool] = mapped_column(default=False, server_default=false())            # the email to our team went out
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class AlertDestination(Base):
+    """Where a company wants alerts sent: a ticketing tool, a chat channel or a webhook (see app/alerts/destinations.py).
+    `public_json` holds the non-secret settings; `secret_enc` holds the encrypted secrets (tokens, passwords, webhook addresses)."""
+    __tablename__ = "alert_destinations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))                         # jira | servicenow | zoho_desk | webhook | slack | teams
+    name: Mapped[str] = mapped_column(String(80))
+    public_json: Mapped[str] = mapped_column(Text, default="{}")
+    secret_enc: Mapped[str] = mapped_column(Text, default="")
+    min_severity: Mapped[str] = mapped_column(String(8), default="high")
+    modules: Mapped[str] = mapped_column(String(200), default="")         # comma separated module names
+    enabled: Mapped[bool] = mapped_column(default=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(40), nullable=True)   # reason code only
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AlertDelivery(Base):
+    """One alert for one finding to one destination (an outbox row: queued, then sent or failed). Holds ids and a reason code only."""
+    __tablename__ = "alert_deliveries"
+    __table_args__ = (Index("ix_alertdel_status", "status", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    destination_id: Mapped[int] = mapped_column(ForeignKey("alert_destinations.id"), index=True)
+    finding_id: Mapped[int | None] = mapped_column(ForeignKey("security_findings.id"), nullable=True)   # empty for a test message
+    mode: Mapped[str] = mapped_column(String(8), default="instant")      # instant | digest | test
+    status: Mapped[str] = mapped_column(String(8), default="queued")     # queued | sent | failed
+    attempts: Mapped[int] = mapped_column(default=0)
+    external_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)   # e.g. the ticket number
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
