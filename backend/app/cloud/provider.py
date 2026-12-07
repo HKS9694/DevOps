@@ -82,15 +82,29 @@ class AwsProvider:
 
     def estimate_cost(self, session: AwsSession, conn: m.AwsConnection, regions: list[str], book) -> "Estimate":
         """The expected monthly cost of what runs now. A region that cannot be read makes the estimate incomplete (a reason code), never silently low."""
-        from app.watchdog.estimate import Estimate, estimate_region
+        from app.watchdog.estimate import (
+            Estimate,
+            ebs_lines,
+            ec2_lines,
+            eip_lines,
+            elb_lines,
+            nat_lines,
+            rds_lines,
+        )
         data = session.cost_data()
         est = Estimate(price_date=book.dated)
         failed: list[str] = []
+        # Each kind of resource is read on its own: one that cannot be read (for example a role that is not updated yet) marks the
+        # estimate incomplete for that kind and does not cost us the others.
+        parts = (("ec2", lambda r: ec2_lines(r, data.all_instances(r), book)), ("ebs", lambda r: ebs_lines(r, data.all_volumes(r), book)),
+                 ("eip", lambda r: eip_lines(r, data.all_addresses(r), book)), ("rds", lambda r: rds_lines(r, data.all_databases(r), book)),
+                 ("elb", lambda r: elb_lines(r, data.all_load_balancers(r), book)), ("nat", lambda r: nat_lines(r, data.all_nat_gateways(r), book)))
         for region in regions:
-            try:
-                est.lines += estimate_region(region, data.all_instances(region), data.all_volumes(region), data.all_addresses(region), book)
-            except AwsError as e:
-                failed.append(f"{region}:{e.reason}")
+            for name, fn in parts:
+                try:
+                    est.lines += fn(region)
+                except AwsError as e:
+                    failed.append(f"{region}/{name}:{e.reason}")
         reasons = [("inventory:" + ";".join(failed))] if failed else []
         # AWS's own figures (Cost Explorer: three requests, about $0.03). Each part may fail alone without losing the estimate.
         cur = getattr(data, "currency", "USD")

@@ -151,7 +151,7 @@ def test_a_region_that_cannot_be_read_marks_the_estimate_incomplete_but_the_scan
     scan, _ = go(world)
     assert scan.status == "done"
     (s, lines), = snaps(world)
-    assert s.reason == "inventory:us-east-1:access_denied" and lines == []
+    assert s.reason == "inventory:us-east-1/ebs:access_denied" and len(lines) == 2        # only the disks are missing: servers and addresses are still counted
 
 
 def test_when_the_cost_scan_fails_there_is_no_estimate(world):
@@ -318,3 +318,75 @@ def test_api_shows_the_gap_and_hides_it_for_other_currencies(client, Session):
         db.commit()
     got = {s["provider"]: s for s in client.get("/security/cloud/cost", headers=hdr(key, "admin@G.com")).json()["snapshots"]}
     assert got["aws"]["gap"]["amount"] == 80.0 and got["azure"]["gap"] is None
+
+
+# ---- databases, load balancers, NAT gateways
+def test_databases_load_balancers_and_nat_are_priced():
+    from app.watchdog.cost import DbInv, LbInv, NatInv
+    from app.watchdog.estimate import elb_lines, nat_lines, rds_lines
+    b = book(**{"rds:db.m5.large:postgresql:single": 0.2, "rds:db.m5.large:postgresql:multi": 0.4, "rds-storage:gp:single": 0.1, "rds-storage:gp:multi": 0.2,
+                "elb:alb": 0.025, "elb:classic": 0.03, "nat:gateway": 0.05})
+    dbs = [DbInv("a", "db.m5.large", "postgres", False, 100, "gp2", "available"), DbInv("b", "db.m5.large", "postgres", True, 50, "gp3", "available"),
+           DbInv("c", "db.m5.large", "postgres", False, 20, "gp2", "stopped"), DbInv("d", "db.r5.large", "aurora-mysql", False, 1, "aurora", "available")]
+    lines = {(ln.service, ln.basis.split(":")[0].split(" x $")[0]): ln for ln in rds_lines("r1", dbs, b)}
+    assert lines[("Amazon RDS (databases)", "db.m5.large postgresql, Single-AZ")].count == 1                       # the stopped one pays no instance charge
+    assert lines[("Amazon RDS (databases)", "db.m5.large postgresql, Single-AZ")].monthly_usd == round(0.2 * 730, 2)
+    assert lines[("Amazon RDS (databases)", "db.m5.large postgresql, Multi-AZ")].monthly_usd == round(0.4 * 730, 2)
+    assert lines[("Amazon RDS (databases)", "db.r5.large auroramysql, Single-AZ")].monthly_usd is None             # no price: unknown
+    gp_single = lines[("Amazon RDS (database storage)", "gp2, 120 GB, Single-AZ")]                                 # storage counts even when stopped
+    assert gp_single.monthly_usd == 12.0 and gp_single.count == 2
+    assert lines[("Amazon RDS (database storage)", "gp3, 50 GB, Multi-AZ")].monthly_usd == 10.0
+    assert not any("aurora" in k[1] and "storage" in k[0] for k in lines)                                           # Aurora storage is not modelled
+    lb = elb_lines("r1", [LbInv("app1", "alb"), LbInv("app2", "alb"), LbInv("old", "classic"), LbInv("n", "nlb")], b)
+    assert [(ln.count, ln.monthly_usd) for ln in lb] == [(2, round(2 * 0.025 * 730, 2)), (1, round(0.03 * 730, 2)), (1, None)]      # alb, classic, nlb (no price for nlb here)
+    assert "fixed charge only" in lb[0].basis
+    nat = nat_lines("r1", [NatInv("nat-1"), NatInv("nat-2")], b)
+    assert nat[0].monthly_usd == round(2 * 0.05 * 730, 2) and nat_lines("r1", [], b) == []
+
+
+def test_engine_families():
+    from app.watchdog.estimate import engine_family
+    assert [engine_family(e) for e in ("postgres", "PostgreSQL", "mysql", "aurora-mysql", "Aurora PostgreSQL", "sqlserver-se", "SQL Server", "oracle-ee", "mariadb", "")] == \
+        ["postgresql", "postgresql", "mysql", "auroramysql", "aurorapostgresql", "sqlserver", "sqlserver", "oracle", "mariadb", "unknown"]
+
+
+def test_boto_inventory_for_databases_load_balancers_and_nat():
+    def rds(st):
+        st.add_response("describe_db_instances", {"DBInstances": [{"DBInstanceIdentifier": "orders", "DBInstanceClass": "db.t3.small", "Engine": "postgres", "MultiAZ": True,
+                                                                  "AllocatedStorage": 100, "StorageType": "gp3", "DBInstanceStatus": "available"}]})
+
+    def elbv2(st):
+        st.add_response("describe_load_balancers", {"LoadBalancers": [{"LoadBalancerName": "web", "Type": "application"}, {"LoadBalancerName": "tcp", "Type": "network"}]})
+
+    def elb(st):
+        st.add_response("describe_load_balancers", {"LoadBalancerDescriptions": [{"LoadBalancerName": "legacy"}]})
+
+    def ec2(st):
+        st.add_response("describe_nat_gateways", {"NatGateways": [{"NatGatewayId": "nat-1"}]}, {"Filter": [{"Name": "state", "Values": ["available", "pending"]}]})
+    stubs = {"rds": rds, "elbv2": elbv2, "elb": elb, "ec2": ec2}
+    made = {}
+    d = BotoCostData(lambda s, r=None: made.setdefault(s, client(s, stubs[s])))
+    from app.watchdog.cost import DbInv, LbInv, NatInv
+    assert d.all_databases("us-east-1") == [DbInv("orders", "db.t3.small", "postgres", True, 100, "gp3", "available")]
+    assert d.all_load_balancers("us-east-1") == [LbInv("web", "alb"), LbInv("tcp", "nlb"), LbInv("legacy", "classic")]
+    assert d.all_nat_gateways("us-east-1") == [NatInv("nat-1")]
+
+
+def test_a_kind_that_cannot_be_read_does_not_cost_the_others(world):
+    world.cost.fail_on = {"all_databases": "access_denied", "all_nat_gateways": "access_denied"}
+    go(world)
+    (s, lines), = snaps(world)
+    assert s.reason == "inventory:us-east-1/rds:access_denied;us-east-1/nat:access_denied"
+    assert [ln[0] for ln in lines] == ["Amazon EC2 (running servers)", "Amazon EBS (disks)", "Elastic IP addresses"]
+
+
+def test_the_scan_includes_databases_load_balancers_and_nat(world):
+    from app.watchdog.cost import DbInv, LbInv, NatInv
+    world.cost.inv_dbs = {"us-east-1": [DbInv("orders", "db.t3.medium", "postgres", False, 100, "gp2", "available")]}
+    world.cost.inv_lbs = {"us-east-1": [LbInv("web", "alb")]}
+    world.cost.inv_nats = {"us-east-1": [NatInv("nat-1")]}
+    go(world)
+    (s, lines), = snaps(world)
+    assert dict(lines)["Amazon RDS (databases)"] == round(0.072 * 730, 2) and dict(lines)["Amazon RDS (database storage)"] == 11.5
+    assert dict(lines)["Elastic Load Balancing"] == round(0.0225 * 730, 2) and dict(lines)["NAT gateways"] == round(0.045 * 730, 2)
+    assert s.unknown_lines == 0 and s.reason is None

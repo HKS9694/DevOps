@@ -113,6 +113,69 @@ def parse_eip(items: list[str], region: str) -> list[Price]:
     return [Price(region, "eip:address", "Hrs", min(vals))] if vals else []
 
 
+def _attrs(raw: str):
+    try:
+        it = json.loads(raw)
+        return it, it["product"]["attributes"]
+    except (ValueError, KeyError, TypeError):
+        return None, None
+
+
+def parse_rds(items: list[str], region: str) -> list[Price]:
+    """Database instances by class, engine family and Single/Multi-AZ; storage by kind and Single/Multi-AZ. The lowest of several
+    licence variants is kept, so Oracle and SQL Server (licence included or your own) are approximate."""
+    from app.watchdog.estimate import engine_family
+    best: dict[str, tuple[float, str]] = {}
+    for raw in items:
+        it, a = _attrs(raw)
+        if a is None:
+            continue
+        az = {"Single-AZ": "single", "Multi-AZ": "multi"}.get(a.get("deploymentOption", ""))
+        if az is None:
+            continue
+        if a.get("instanceType") and a.get("databaseEngine"):
+            usd = _on_demand_usd(it, "Hrs")
+            fam = engine_family(a["databaseEngine"].replace(" ", "-").lower())          # "Aurora PostgreSQL" -> aurora-postgresql
+            sku, unit = f"rds:{a['instanceType']}:{fam}:{az}", "Hrs"
+        elif a.get("volumeType"):
+            usd = _on_demand_usd(it, "GB-Mo")
+            kind = {"General Purpose": "gp", "Provisioned IOPS": "io", "Magnetic": "magnetic"}.get(a["volumeType"])
+            if kind is None:
+                continue
+            sku, unit = f"rds-storage:{kind}:{az}", "GB-Mo"
+        else:
+            continue
+        if usd is not None and (sku not in best or usd < best[sku][0]):
+            best[sku] = (usd, unit)
+    return [Price(region, k, unit, usd) for k, (usd, unit) in sorted(best.items())]
+
+
+def parse_elb(items: list[str], region: str) -> list[Price]:
+    fam = {"Load Balancer-Application": "alb", "Load Balancer-Network": "nlb", "Load Balancer-Gateway": "gwlb", "Load Balancer": "classic"}
+    best: dict[str, float] = {}
+    for raw in items:
+        it, a = _attrs(raw)
+        if a is None or "LoadBalancerUsage" not in a.get("usagetype", ""):
+            continue
+        kind = fam.get(a.get("productFamily", ""))
+        usd = _on_demand_usd(it, "Hrs")
+        if kind and usd is not None:
+            best[kind] = min(usd, best.get(kind, usd))
+    return [Price(region, f"elb:{k}", "Hrs", u) for k, u in sorted(best.items())]
+
+
+def parse_nat(items: list[str], region: str) -> list[Price]:
+    vals = []
+    for raw in items:
+        it, a = _attrs(raw)
+        if a is None or "NatGateway-Hours" not in a.get("usagetype", ""):
+            continue
+        u = _on_demand_usd(it, "Hrs")
+        if u is not None:
+            vals.append(u)
+    return [Price(region, "nat:gateway", "Hrs", min(vals))] if vals else []
+
+
 class PricingApiSource:
     """The real source. `client` is a boto3 'pricing' client (the API lives in us-east-1 and ap-south-1); it uses OUR identity,
     never a customer's role. Only GetProducts is called."""
@@ -143,11 +206,16 @@ class PricingApiSource:
                                              ("preInstalledSw", "NA"), ("capacitystatus", "Used")])
             ebs = self._items("AmazonEC2", [("location", loc), ("productFamily", "Storage")])
             eip = self._items("AmazonEC2", [("location", loc), ("productFamily", "IP Address")])
+            rds = self._items("AmazonRDS", [("location", loc), ("productFamily", "Database Instance")]) + \
+                self._items("AmazonRDS", [("location", loc), ("productFamily", "Database Storage")])
+            elb = self._items("AWSELB", [("location", loc)])
+            nat = self._items("AmazonEC2", [("location", loc), ("productFamily", "NAT Gateway")])
         except AwsError:
             raise
         except Exception as e:  # noqa: BLE001
             raise map_error(e) from None
-        return parse_ec2(ec2, region) + parse_ebs(ebs, region) + parse_eip(eip, region)
+        return (parse_ec2(ec2, region) + parse_ebs(ebs, region) + parse_eip(eip, region) + parse_rds(rds, region) + parse_elb(elb, region)
+                + parse_nat(nat, region))
 
 
 # ---- the stored list

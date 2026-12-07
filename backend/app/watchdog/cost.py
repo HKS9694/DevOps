@@ -54,6 +54,28 @@ class AddressInv:
     associated: bool
 
 
+@dataclass(frozen=True)
+class DbInv:
+    id: str
+    cls: str                    # db.m5.large
+    engine: str                 # the API's engine name, e.g. postgres, aurora-mysql, sqlserver-se
+    multi_az: bool
+    storage_gb: int
+    storage_type: str           # gp2 | gp3 | io1 | standard | aurora ...
+    status: str
+
+
+@dataclass(frozen=True)
+class LbInv:
+    id: str
+    kind: str                   # alb | nlb | gwlb | classic
+
+
+@dataclass(frozen=True)
+class NatInv:
+    id: str
+
+
 MAX_INVENTORY = 2000            # per kind and region: bounds the answer we read
 
 
@@ -61,6 +83,9 @@ class CostData(Protocol):
     def all_instances(self, region: str) -> list[InstanceInv]: ...
     def all_volumes(self, region: str) -> list[VolumeInv]: ...
     def all_addresses(self, region: str) -> list[AddressInv]: ...
+    def all_databases(self, region: str) -> list[DbInv]: ...
+    def all_load_balancers(self, region: str) -> list[LbInv]: ...
+    def all_nat_gateways(self, region: str) -> list[NatInv]: ...
     def unattached_volumes(self, region: str) -> list[Volume]: ...
     def unassociated_ips(self, region: str) -> list[str]: ...
     def running_instances(self, region: str) -> list[Instance]: ...
@@ -88,6 +113,9 @@ class FakeCostData:
     inv_instances: dict[str, list[InstanceInv]] = field(default_factory=dict)
     inv_volumes: dict[str, list[VolumeInv]] = field(default_factory=dict)
     inv_addresses: dict[str, list[AddressInv]] = field(default_factory=dict)
+    inv_dbs: dict[str, list[DbInv]] = field(default_factory=dict)
+    inv_lbs: dict[str, list[LbInv]] = field(default_factory=dict)
+    inv_nats: dict[str, list[NatInv]] = field(default_factory=dict)
     fail: str | None = None
     fail_on: dict[str, str] = field(default_factory=dict)       # call name -> reason code (only that call fails)
     calls: list[str] = field(default_factory=list)
@@ -103,6 +131,18 @@ class FakeCostData:
     def all_addresses(self, region):
         self._go("all_addresses")
         return self.inv_addresses.get(region, [])
+
+    def all_databases(self, region):
+        self._go("all_databases")
+        return self.inv_dbs.get(region, [])
+
+    def all_load_balancers(self, region):
+        self._go("all_load_balancers")
+        return self.inv_lbs.get(region, [])
+
+    def all_nat_gateways(self, region):
+        self._go("all_nat_gateways")
+        return self.inv_nats.get(region, [])
 
     def _go(self, name):
         self.calls.append(name)
@@ -187,6 +227,37 @@ class BotoCostData:
             addrs = self._make("ec2", region).describe_addresses()["Addresses"]
             return [AddressInv(a["AllocationId"], bool(a.get("AssociationId") or a.get("InstanceId") or a.get("NetworkInterfaceId")))
                     for a in addrs if "AllocationId" in a][:MAX_INVENTORY]
+        return self._call(go)
+
+    def all_databases(self, region):
+        def go():
+            out = []
+            for page in self._make("rds", region).get_paginator("describe_db_instances").paginate():
+                out += [DbInv(d["DBInstanceIdentifier"], d.get("DBInstanceClass", ""), d.get("Engine", ""), bool(d.get("MultiAZ")),
+                              int(d.get("AllocatedStorage") or 0), d.get("StorageType", "gp2"), d.get("DBInstanceStatus", "")) for d in page["DBInstances"]]
+                if len(out) >= MAX_INVENTORY:
+                    break
+            return out[:MAX_INVENTORY]
+        return self._call(go)
+
+    def all_load_balancers(self, region):
+        def go():
+            out = []
+            kinds = {"application": "alb", "network": "nlb", "gateway": "gwlb"}
+            for page in self._make("elbv2", region).get_paginator("describe_load_balancers").paginate():
+                out += [LbInv(b["LoadBalancerName"], kinds.get(b.get("Type", "application"), "alb")) for b in page["LoadBalancers"]]
+            for page in self._make("elb", region).get_paginator("describe_load_balancers").paginate():
+                out += [LbInv(b["LoadBalancerName"], "classic") for b in page["LoadBalancerDescriptions"]]
+            return out[:MAX_INVENTORY]
+        return self._call(go)
+
+    def all_nat_gateways(self, region):
+        def go():
+            out = []
+            flt = [{"Name": "state", "Values": ["available", "pending"]}]
+            for page in self._make("ec2", region).get_paginator("describe_nat_gateways").paginate(Filter=flt):
+                out += [NatInv(n["NatGatewayId"]) for n in page["NatGateways"]]
+            return out[:MAX_INVENTORY]
         return self._call(go)
 
     def unattached_volumes(self, region):

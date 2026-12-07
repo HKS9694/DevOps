@@ -49,6 +49,8 @@ Resources:
                   - cloudwatch:GetMetricStatistics
                   - ce:GetCostAndUsage
                   - ce:GetCostForecast
+                  - ec2:DescribeNatGateways
+                  - elasticloadbalancing:DescribeLoadBalancers
                   # Backup Restore Verifier (read-only: which backups exist and how they are protected)
                   - backup:List*
                   - backup:Describe*

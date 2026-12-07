@@ -50,7 +50,7 @@ resource "aws_iam_role_policy" "extras" {
       Action = [
         "iam:Get*", "iam:List*", "iam:SimulatePrincipalPolicy",
         "ec2:DescribeVolumes", "ec2:DescribeAddresses", "ec2:DescribeInstances",
-        "cloudwatch:GetMetricStatistics", "ce:GetCostAndUsage", "ce:GetCostForecast",
+        "cloudwatch:GetMetricStatistics", "ce:GetCostAndUsage", "ce:GetCostForecast", "ec2:DescribeNatGateways", "elasticloadbalancing:DescribeLoadBalancers",
         # Backup Restore Verifier (read-only: which backups exist and how they are protected)
         "backup:List*", "backup:Describe*", "rds:DescribeDBInstances", "rds:DescribeDBSnapshots", "ec2:DescribeSnapshots",
         "dynamodb:ListTables", "dynamodb:DescribeTable", "elasticfilesystem:DescribeFileSystems",

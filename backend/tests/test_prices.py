@@ -55,9 +55,9 @@ def test_pricing_api_source_uses_display_names_pages_and_reads_only():
     c = FakeClient()
     got = P.PricingApiSource(c).prices("ap-south-1")
     assert {p.sku for p in got} == {"ec2:m5.large:linux", "ec2:t3.micro:linux", "ebs:gp3", "eip:address"}
-    assert {kw["ServiceCode"] for kw in c.calls} == {"AmazonEC2"}
+    assert {kw["ServiceCode"] for kw in c.calls} == {"AmazonEC2", "AmazonRDS", "AWSELB"}      # only price lookups, nothing else
     assert all({f["Value"] for f in kw["Filters"] if f["Field"] == "location"} == {"Asia Pacific (Mumbai)"} for kw in c.calls)
-    assert len(c.calls) == 4                                               # two pages of instances, storage, address
+    assert len(c.calls) == 8                                               # instances (2 pages), disks, address, 2 database lookups, load balancers, NAT
 
 
 def test_pricing_api_errors_become_codes():
@@ -133,3 +133,35 @@ def test_the_refresh_job_runs_with_a_fake_source(Session, monkeypatch):
         assert P.load_book(db).usd("ap-south-1", "ebs:gp3") == 0.09
     monkeypatch.setattr(deps, "get_price_source", lambda: P.FakePriceSource(fail={"us-east-1": "timeout", "ap-south-1": "timeout"}))
     assert jobs.main(["refresh-prices"]) == 1
+
+
+def rds_item(**attrs):
+    unit = attrs.pop("unit", "Hrs")
+    usd = attrs.pop("usd")
+    return json.dumps({"product": {"attributes": attrs}, "terms": {"OnDemand": {"A": {"priceDimensions": {"A.1": {"unit": unit, "pricePerUnit": {"USD": str(usd)}}}}}}})
+
+
+def test_rds_parse_keeps_the_lowest_licence_variant_and_maps_engines_and_storage():
+    items = [rds_item(instanceType="db.m5.large", databaseEngine="PostgreSQL", deploymentOption="Single-AZ", usd=0.178),
+             rds_item(instanceType="db.m5.large", databaseEngine="PostgreSQL", deploymentOption="Multi-AZ", usd=0.356),
+             rds_item(instanceType="db.m5.large", databaseEngine="SQL Server", deploymentOption="Single-AZ", usd=0.9),
+             rds_item(instanceType="db.m5.large", databaseEngine="SQL Server", deploymentOption="Single-AZ", usd=0.4),
+             rds_item(instanceType="db.m5.large", databaseEngine="Aurora PostgreSQL", deploymentOption="Single-AZ", usd=0.29),
+             rds_item(instanceType="db.m5.large", databaseEngine="MySQL", deploymentOption="Multi-AZ (readable standbys)", usd=1),
+             rds_item(volumeType="General Purpose", deploymentOption="Single-AZ", unit="GB-Mo", usd=0.115),
+             rds_item(volumeType="Provisioned IOPS", deploymentOption="Multi-AZ", unit="GB-Mo", usd=0.25),
+             rds_item(volumeType="Weird", deploymentOption="Single-AZ", unit="GB-Mo", usd=1), "bad"]
+    got = {p.sku: p.usd for p in P.parse_rds(items, "r")}
+    assert got == {"rds:db.m5.large:postgresql:single": 0.178, "rds:db.m5.large:postgresql:multi": 0.356, "rds:db.m5.large:sqlserver:single": 0.4,
+                   "rds:db.m5.large:aurorapostgresql:single": 0.29, "rds-storage:gp:single": 0.115, "rds-storage:io:multi": 0.25}
+
+
+def test_elb_and_nat_parse():
+    elb = [rds_item(productFamily="Load Balancer-Application", usagetype="USE1-LoadBalancerUsage", usd=0.0225),
+           rds_item(productFamily="Load Balancer-Application", usagetype="USE1-LCUUsage", usd=0.008),
+           rds_item(productFamily="Load Balancer-Network", usagetype="USE1-LoadBalancerUsage", usd=0.0225),
+           rds_item(productFamily="Load Balancer", usagetype="USE1-LoadBalancerUsage", usd=0.025),
+           rds_item(productFamily="Load Balancer-Gateway", usagetype="USE1-LoadBalancerUsage", usd=0.0125)]
+    assert {p.sku: p.usd for p in P.parse_elb(elb, "r")} == {"elb:alb": 0.0225, "elb:nlb": 0.0225, "elb:classic": 0.025, "elb:gwlb": 0.0125}
+    nat = [rds_item(usagetype="USE1-NatGateway-Hours", usd=0.045), rds_item(usagetype="USE1-NatGateway-Bytes", unit="GB", usd=0.045)]
+    assert [(p.sku, p.usd) for p in P.parse_nat(nat, "r")] == [("nat:gateway", 0.045)] and P.parse_nat([], "r") == []
