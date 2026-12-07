@@ -88,8 +88,10 @@ class AwsProvider:
             ec2_lines,
             eip_lines,
             elb_lines,
+            lambda_lines,
             nat_lines,
             rds_lines,
+            s3_lines,
         )
         data = session.cost_data()
         est = Estimate(price_date=book.dated)
@@ -98,7 +100,8 @@ class AwsProvider:
         # estimate incomplete for that kind and does not cost us the others.
         parts = (("ec2", lambda r: ec2_lines(r, data.all_instances(r), book)), ("ebs", lambda r: ebs_lines(r, data.all_volumes(r), book)),
                  ("eip", lambda r: eip_lines(r, data.all_addresses(r), book)), ("rds", lambda r: rds_lines(r, data.all_databases(r), book)),
-                 ("elb", lambda r: elb_lines(r, data.all_load_balancers(r), book)), ("nat", lambda r: nat_lines(r, data.all_nat_gateways(r), book)))
+                 ("elb", lambda r: elb_lines(r, data.all_load_balancers(r), book)), ("nat", lambda r: nat_lines(r, data.all_nat_gateways(r), book)),
+                 ("s3", lambda r: s3_lines(r, data.all_buckets(r), book)), ("lambda", lambda r: lambda_lines(r, data.all_functions(r), book)))
         for region in regions:
             for name, fn in parts:
                 try:

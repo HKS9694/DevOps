@@ -390,3 +390,57 @@ def test_the_scan_includes_databases_load_balancers_and_nat(world):
     assert dict(lines)["Amazon RDS (databases)"] == round(0.072 * 730, 2) and dict(lines)["Amazon RDS (database storage)"] == 11.5
     assert dict(lines)["Elastic Load Balancing"] == round(0.0225 * 730, 2) and dict(lines)["NAT gateways"] == round(0.045 * 730, 2)
     assert s.unknown_lines == 0 and s.reason is None
+
+
+# ---- storage buckets and functions
+def test_s3_and_lambda_lines():
+    from app.watchdog.cost import BucketInv, FunctionInv
+    from app.watchdog.estimate import GB, lambda_lines, s3_lines
+    b = book(**{"s3:standard": 0.02, "lambda:request": 0.0000002, "lambda:gbsecond": 0.00002})
+    (ln,) = s3_lines("r1", [BucketInv("big", 100 * GB), BucketInv("small", 50 * GB), BucketInv("new", None)], b)
+    assert ln.count == 3 and ln.monthly_usd == 3.0 and "150.0 GB" in ln.basis and "1 bucket(s) with no size reading yet" in ln.basis and ln.items == ("big", "small")
+    assert s3_lines("r1", [], b) == [] and s3_lines("r1", [BucketInv("x", 1)], book())[0].monthly_usd is None
+    fns = [FunctionInv("api", 512, 1_000_000, 200.0), FunctionInv("idle", 128, 0, 0.0), FunctionInv("cron", 1024, 100, 1000.0)]
+    (lf,) = lambda_lines("r1", fns, b)
+    gbs = 1_000_000 * 0.2 * 0.5 + 100 * 1.0 * 1.0
+    assert lf.count == 2 and lf.monthly_usd == round(1_000_100 * 0.0000002 + gbs * 0.00002, 2) and lf.items == ("api", "cron")      # an idle function costs nothing
+    assert lambda_lines("r1", [FunctionInv("idle", 128, 0, 0.0)], b) == [] and lambda_lines("r1", fns, book())[0].monthly_usd is None
+
+
+def test_boto_inventory_for_buckets_and_functions():
+    import datetime as dt
+    ts = dt.datetime.now(dt.timezone.utc)
+
+    def s3(st):
+        st.add_response("list_buckets", {"Buckets": [{"Name": "a"}, {"Name": "b"}, {"Name": "c"}]})
+        st.add_response("get_bucket_location", {"LocationConstraint": "ap-south-1"}, {"Bucket": "a"})
+        st.add_response("get_bucket_location", {"LocationConstraint": ""}, {"Bucket": "b"})
+        st.add_response("get_bucket_location", {"LocationConstraint": "EU"}, {"Bucket": "c"})
+
+    def cw(st):
+        st.add_response("get_metric_statistics", {"Datapoints": [{"Timestamp": ts - dt.timedelta(days=2), "Average": 1.0}, {"Timestamp": ts, "Average": 2048.0}]})   # a (ap-south-1): newest point
+        for v in (500.0, 2000.0):                                                                                                                                      # then lambda: invocations, duration
+            st.add_response("get_metric_statistics", {"Datapoints": [{"Timestamp": ts, "Sum": v, "Average": v}]})
+
+    def lam(st):
+        st.add_response("list_functions", {"Functions": [{"FunctionName": "api", "MemorySize": 256}]})
+    stubs = {"s3": s3, "cloudwatch": cw, "lambda": lam}
+    made = {}
+    d = BotoCostData(lambda s, r=None: made.setdefault(s, client(s, stubs[s])))
+    from app.watchdog.cost import BucketInv, FunctionInv
+    assert d.all_buckets("ap-south-1") == [BucketInv("a", 2048)]
+    assert d.all_functions("ap-south-1") == [FunctionInv("api", 256, 500, 2000.0)]
+
+
+def test_the_scan_includes_buckets_and_functions(world):
+    from app.watchdog.cost import BucketInv, FunctionInv
+    from app.watchdog.estimate import GB
+    world.cost.inv_buckets = {"us-east-1": [BucketInv("logs", 200 * GB)]}
+    world.cost.inv_functions = {"us-east-1": [FunctionInv("api", 512, 2_000_000, 100.0)]}
+    go(world)
+    (s, lines), = snaps(world)
+    d = dict(lines)
+    assert d["Amazon S3 (storage)"] == 4.6 and d["AWS Lambda (functions)"] == round(2_000_000 * 0.0000002 + 100_000 * 0.0000166667, 2)
+    world.cost.fail_on = {"all_buckets": "access_denied"}
+    go(world)
+    assert snaps(world)[1][0].reason == "inventory:us-east-1/s3:access_denied" and "AWS Lambda (functions)" in dict(snaps(world)[1][1])

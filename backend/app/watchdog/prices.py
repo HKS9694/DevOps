@@ -164,6 +164,52 @@ def parse_elb(items: list[str], region: str) -> list[Price]:
     return [Price(region, f"elb:{k}", "Hrs", u) for k, u in sorted(best.items())]
 
 
+def _first_tier_usd(item: dict, unit: str) -> float | None:
+    """Tiered prices (S3, Lambda) list several tiers; the first one (from 0) is the headline price."""
+    best = None
+    for term in (item.get("terms", {}).get("OnDemand") or {}).values():
+        for dim in term.get("priceDimensions", {}).values():
+            if dim.get("unit") != unit:
+                continue
+            try:
+                begin, v = float(dim.get("beginRange", "0") or 0), float(dim["pricePerUnit"]["USD"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if v > 0 and (best is None or begin < best[0]):
+                best = (begin, v)
+    return best[1] if best else None
+
+
+def parse_s3(items: list[str], region: str) -> list[Price]:
+    vals = []
+    for raw in items:
+        it, a = _attrs(raw)
+        if a is None or a.get("volumeType") != "Standard":
+            continue
+        u = _first_tier_usd(it, "GB-Mo")
+        if u is not None:
+            vals.append(u)
+    return [Price(region, "s3:standard", "GB-Mo", min(vals))] if vals else []
+
+
+def parse_lambda(items: list[str], region: str) -> list[Price]:
+    out: dict[str, Price] = {}
+    for raw in items:
+        it, a = _attrs(raw)
+        if a is None:
+            continue
+        group = a.get("group", "")
+        if group == "AWS-Lambda-Requests":
+            u, sku, unit = _first_tier_usd(it, "Requests"), "lambda:request", "Requests"
+        elif group == "AWS-Lambda-Duration":
+            u, sku, unit = _first_tier_usd(it, "Lambda-GB-Second"), "lambda:gbsecond", "GB-Sec"
+        else:
+            continue
+        if u is not None:
+            out[sku] = Price(region, sku, unit, u)
+    return [out[k] for k in sorted(out)]
+
+
 def parse_nat(items: list[str], region: str) -> list[Price]:
     vals = []
     for raw in items:
@@ -210,12 +256,14 @@ class PricingApiSource:
                 self._items("AmazonRDS", [("location", loc), ("productFamily", "Database Storage")])
             elb = self._items("AWSELB", [("location", loc)])
             nat = self._items("AmazonEC2", [("location", loc), ("productFamily", "NAT Gateway")])
+            s3 = self._items("AmazonS3", [("location", loc), ("productFamily", "Storage")])
+            lam = self._items("AWSLambda", [("location", loc)])
         except AwsError:
             raise
         except Exception as e:  # noqa: BLE001
             raise map_error(e) from None
         return (parse_ec2(ec2, region) + parse_ebs(ebs, region) + parse_eip(eip, region) + parse_rds(rds, region) + parse_elb(elb, region)
-                + parse_nat(nat, region))
+                + parse_nat(nat, region) + parse_s3(s3, region) + parse_lambda(lam, region))
 
 
 # ---- the stored list

@@ -283,6 +283,24 @@
       "sku": "rds-storage:io:multi",
       "unit": "GB-Mo",
       "usd": 0.25
+    },
+    {
+      "region": "us-east-1",
+      "sku": "s3:standard",
+      "unit": "GB-Mo",
+      "usd": 0.023
+    },
+    {
+      "region": "us-east-1",
+      "sku": "lambda:request",
+      "unit": "Requests",
+      "usd": 2e-07
+    },
+    {
+      "region": "us-east-1",
+      "sku": "lambda:gbsecond",
+      "unit": "GB-Sec",
+      "usd": 1.66667e-05
     }
   ]
 }

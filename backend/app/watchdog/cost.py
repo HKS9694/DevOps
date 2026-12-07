@@ -76,7 +76,24 @@ class NatInv:
     id: str
 
 
-MAX_INVENTORY = 2000            # per kind and region: bounds the answer we read
+@dataclass(frozen=True)
+class BucketInv:
+    name: str
+    standard_bytes: int | None      # None = size not known (no metric yet)
+
+
+@dataclass(frozen=True)
+class FunctionInv:
+    name: str
+    memory_mb: int
+    invocations: int                # over the last 30 days
+    avg_ms: float
+
+
+MAX_INVENTORY = 2000
+MAX_BUCKETS = 200
+MAX_FUNCTIONS = 100                 # bounds the CloudWatch calls (two per function)
+USAGE_DAYS = 30            # per kind and region: bounds the answer we read
 
 
 class CostData(Protocol):
@@ -86,6 +103,8 @@ class CostData(Protocol):
     def all_databases(self, region: str) -> list[DbInv]: ...
     def all_load_balancers(self, region: str) -> list[LbInv]: ...
     def all_nat_gateways(self, region: str) -> list[NatInv]: ...
+    def all_buckets(self, region: str) -> list[BucketInv]: ...
+    def all_functions(self, region: str) -> list[FunctionInv]: ...
     def unattached_volumes(self, region: str) -> list[Volume]: ...
     def unassociated_ips(self, region: str) -> list[str]: ...
     def running_instances(self, region: str) -> list[Instance]: ...
@@ -116,6 +135,8 @@ class FakeCostData:
     inv_dbs: dict[str, list[DbInv]] = field(default_factory=dict)
     inv_lbs: dict[str, list[LbInv]] = field(default_factory=dict)
     inv_nats: dict[str, list[NatInv]] = field(default_factory=dict)
+    inv_buckets: dict[str, list[BucketInv]] = field(default_factory=dict)
+    inv_functions: dict[str, list[FunctionInv]] = field(default_factory=dict)
     fail: str | None = None
     fail_on: dict[str, str] = field(default_factory=dict)       # call name -> reason code (only that call fails)
     calls: list[str] = field(default_factory=list)
@@ -143,6 +164,14 @@ class FakeCostData:
     def all_nat_gateways(self, region):
         self._go("all_nat_gateways")
         return self.inv_nats.get(region, [])
+
+    def all_buckets(self, region):
+        self._go("all_buckets")
+        return self.inv_buckets.get(region, [])
+
+    def all_functions(self, region):
+        self._go("all_functions")
+        return self.inv_functions.get(region, [])
 
     def _go(self, name):
         self.calls.append(name)
@@ -185,6 +214,7 @@ class BotoCostData:
 
     def __init__(self, make):
         self._make = make
+        self._bucket_regions: dict[str, str] | None = None
         self._bills: dict[int, dict[str, dict[str, float]]] = {}        # a bill read once is reused: Cost Explorer charges per request
         self.currency = "USD"
 
@@ -258,6 +288,53 @@ class BotoCostData:
             for page in self._make("ec2", region).get_paginator("describe_nat_gateways").paginate(Filter=flt):
                 out += [NatInv(n["NatGatewayId"]) for n in page["NatGateways"]]
             return out[:MAX_INVENTORY]
+        return self._call(go)
+
+    def _regions_of_buckets(self) -> dict[str, str]:
+        """bucket name -> region, read once per scan (the bucket list is account-wide)."""
+        if self._bucket_regions is None:
+            s3 = self._make("s3", "us-east-1")
+            out = {}
+            for b in s3.list_buckets().get("Buckets", [])[:MAX_BUCKETS]:
+                loc = s3.get_bucket_location(Bucket=b["Name"]).get("LocationConstraint") or "us-east-1"
+                out[b["Name"]] = "eu-west-1" if loc == "EU" else loc
+            self._bucket_regions = out
+        return self._bucket_regions
+
+    def all_buckets(self, region):
+        def go():
+            cw = self._make("cloudwatch", region)
+            end = datetime.now(timezone.utc)
+            out = []
+            for name, reg in sorted(self._regions_of_buckets().items()):
+                if reg != region:
+                    continue
+                pts = cw.get_metric_statistics(
+                    Namespace="AWS/S3", MetricName="BucketSizeBytes", Dimensions=[{"Name": "BucketName", "Value": name}, {"Name": "StorageType", "Value": "StandardStorage"}],
+                    StartTime=end - timedelta(days=3), EndTime=end, Period=86400, Statistics=["Average"])["Datapoints"]
+                latest = max(pts, key=lambda p: p["Timestamp"]) if pts else None
+                out.append(BucketInv(name, int(latest["Average"]) if latest else None))
+            return out
+        return self._call(go)
+
+    def all_functions(self, region):
+        def go():
+            lam, cw = self._make("lambda", region), self._make("cloudwatch", region)
+            end = datetime.now(timezone.utc)
+            start = end - timedelta(days=USAGE_DAYS)
+            fns = []
+            for page in lam.get_paginator("list_functions").paginate():
+                fns += [(f["FunctionName"], int(f.get("MemorySize") or 128)) for f in page["Functions"]]
+            out = []
+            for name, mem in fns[:MAX_FUNCTIONS]:
+                dim = [{"Name": "FunctionName", "Value": name}]
+
+                def stat(metric, stat_name):
+                    pts = cw.get_metric_statistics(Namespace="AWS/Lambda", MetricName=metric, Dimensions=dim, StartTime=start, EndTime=end,
+                                                   Period=USAGE_DAYS * 86400, Statistics=[stat_name])["Datapoints"]
+                    return sum(float(p[stat_name]) for p in pts) / (1 if stat_name == "Sum" else max(len(pts), 1)) if pts else 0.0
+                out.append(FunctionInv(name, mem, int(stat("Invocations", "Sum")), stat("Duration", "Average")))
+            return out
         return self._call(go)
 
     def unattached_volumes(self, region):

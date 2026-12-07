@@ -54,6 +54,7 @@ Resources:
                   - ce:GetCostForecast
                   - ec2:DescribeNatGateways
                   - elasticloadbalancing:DescribeLoadBalancers
+                  - lambda:ListFunctions
                   # Backup Restore Verifier (read-only: which backups exist and how they are protected)
                   - backup:List*
                   - backup:Describe*

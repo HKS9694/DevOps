@@ -65,19 +65,20 @@ Each cost scan also answers "what will my bill be with what is running now?" (Cl
 - **Estimate from current resources:** running EC2 servers (type x hourly price x 730 hours), all EBS disks (GB x price per GB-month, attached or not,
   so a stopped server still pays for its disks), Elastic IP addresses ($0.005 an hour each), RDS databases (class x engine x Single/Multi-AZ x 730 hours, plus
   storage; stopped databases pay storage only; Aurora storage is not modelled), load balancers (the fixed hourly charge by type) and NAT gateways (the fixed hourly
-  charge). On-demand list prices in US dollars; Oracle and SQL Server use the lowest licence variant, so they are approximate. Each kind is read on its own: one that
+  charge), S3 buckets (Standard storage only, size from the CloudWatch storage metric, 1-3 days old) and Lambda functions (the last 30 days of calls and
+  run time from CloudWatch, before the free allowance). On-demand list prices in US dollars; Oracle and SQL Server use the lowest licence variant, so they are approximate. Each kind is read on its own: one that
   cannot be read (for example a role that is not updated yet) is named as missing and the others still count.
   A resource whose price is not known is shown as "price not in our list yet" and is never counted as zero.
 - **AWS's own figures beside it:** last complete month's bill and the forecast for this month (month so far + Cost Explorer's forecast for the rest),
   with one sentence on the gap. A forecast that cannot be read (role not updated, or an account too new) leaves the estimate in place and says why.
   Accounts billed in a currency other than US dollars get the estimate only.
 - **Not included** (stated next to the number): data transfer, requests, snapshots, extra disk speed, support, taxes, credits, Savings Plans,
-  Reserved Instances, Spot, and per-use charges (load balancer capacity units, NAT data processed, database backups) and services this estimate does not cover yet (buckets, functions...).
+  Reserved Instances, Spot, and per-use charges (load balancer capacity units, NAT data processed, database backups) and services this estimate does not cover yet (queues, caches, container and data services...).
 - **Prices:** `python -m app.jobs refresh-prices` (monthly, EventBridge `prices` in `infra/modules/scheduler`) reads the free AWS Pricing API for the
   regions customers use and stores the prices in `price_entries`; scans never call it. Until the first refresh a small bundled **US East** list
   (`app/watchdog/prices_seed.json`) is used, other regions show "price not in our list yet". A failed refresh keeps the previous prices. The
   worker needs `pricing:GetProducts` (public data, no customer access; `infra/modules/ecs`).
-- **Existing customers** must update their role stack once to add `ce:GetCostForecast`, `ec2:DescribeNatGateways` and `elasticloadbalancing:DescribeLoadBalancers` (new templates have them; `SecurityAudit` already allows the two describes, so only the forecast is likely to be missing).
+- **Existing customers** must update their role stack once to add `ce:GetCostForecast`, `ec2:DescribeNatGateways` and `elasticloadbalancing:DescribeLoadBalancers` and `lambda:ListFunctions` (new templates have them; `SecurityAudit` already allows the describes and list, so only the forecast is likely to be missing).
 - Stored in `cost_snapshots` / `cost_lines` (last 12 per account); API `GET /security/cloud/cost`.
 - **Not verified against real AWS:** the Pricing API response shapes and Cost Explorer/forecast answers are tested against fakes of the documented
   formats. After the first deploy, run `refresh-prices`, then compare a few numbers with the AWS Pricing Calculator and the Billing console.

@@ -6,7 +6,16 @@ listed in NOT_INCLUDED and shown to the customer next to the number.
 """
 from dataclasses import dataclass, field
 
-from app.watchdog.cost import AddressInv, DbInv, InstanceInv, LbInv, NatInv, VolumeInv
+from app.watchdog.cost import (
+    AddressInv,
+    BucketInv,
+    DbInv,
+    FunctionInv,
+    InstanceInv,
+    LbInv,
+    NatInv,
+    VolumeInv,
+)
 from app.watchdog.prices import HOURS_PER_MONTH, PriceBook
 
 MAX_ITEM_IDS = 5            # resource ids kept per line (they are not secrets; the findings already show ids)
@@ -16,7 +25,9 @@ NOT_INCLUDED = (
     "Extra disk speed (IOPS and throughput above the free level)",
     "Support plans, taxes, credits and discounts (Savings Plans, Reserved Instances, Spot)",
     "Charges by use: load balancer capacity units, NAT gateway data processed, database backups and extra database speed",
-    "Services this estimate does not cover yet (storage buckets, functions and others)",
+    "Storage buckets: only Standard storage is counted (other storage classes, requests and transfer are not)",
+    "Functions: Lambda is worked out from the last 30 days of use and ignores the free allowance",
+    "Services this estimate does not cover yet (queues, caches, container and data services, and others)",
 )
 
 
@@ -174,3 +185,34 @@ def nat_lines(region: str, nats: list[NatInv], book: PriceBook) -> list[Line]:
         return [Line("NAT gateways", region, len(nats), None, "price not in our list yet", ids)]
     return [Line("NAT gateways", region, len(nats), round(len(nats) * hourly * HOURS_PER_MONTH, 2),
                  f"${hourly:g} an hour each (the fixed charge only; data processed is billed on top)", ids)]
+
+
+GB = 1024 ** 3
+
+
+def s3_lines(region: str, buckets: list[BucketInv], book: PriceBook) -> list[Line]:
+    if not buckets:
+        return []
+    known = [b for b in buckets if b.standard_bytes is not None]
+    gb = sum(b.standard_bytes or 0 for b in known) / GB
+    per_gb = book.usd(region, "s3:standard")
+    ids = tuple(b.name for b in sorted(known, key=lambda b: -(b.standard_bytes or 0))[:MAX_ITEM_IDS])
+    unsized = len(buckets) - len(known)
+    note = f"{gb:,.1f} GB in Standard storage" + (f"; {unsized} bucket(s) with no size reading yet" if unsized else "")
+    if per_gb is None:
+        return [Line("Amazon S3 (storage)", region, len(buckets), None, f"{note}: price not in our list yet", ids)]
+    return [Line("Amazon S3 (storage)", region, len(buckets), round(gb * per_gb, 2), f"{note} x ${per_gb:g} per GB a month", ids)]
+
+
+def lambda_lines(region: str, fns: list[FunctionInv], book: PriceBook) -> list[Line]:
+    used = [f for f in fns if f.invocations > 0]
+    if not used:
+        return []
+    per_req, per_gbs = book.usd(region, "lambda:request"), book.usd(region, "lambda:gbsecond")
+    inv = sum(f.invocations for f in used)
+    gbs = sum(f.invocations * (f.avg_ms / 1000.0) * (f.memory_mb / 1024.0) for f in used)
+    ids = tuple(f.name for f in sorted(used, key=lambda f: -f.invocations)[:MAX_ITEM_IDS])
+    note = f"{inv:,} calls and {gbs:,.0f} GB-seconds in the last 30 days"
+    if per_req is None or per_gbs is None:
+        return [Line("AWS Lambda (functions)", region, len(used), None, f"{note}: price not in our list yet", ids)]
+    return [Line("AWS Lambda (functions)", region, len(used), round(inv * per_req + gbs * per_gbs, 2), f"{note}, before the free allowance", ids)]

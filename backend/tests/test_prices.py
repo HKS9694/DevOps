@@ -55,9 +55,9 @@ def test_pricing_api_source_uses_display_names_pages_and_reads_only():
     c = FakeClient()
     got = P.PricingApiSource(c).prices("ap-south-1")
     assert {p.sku for p in got} == {"ec2:m5.large:linux", "ec2:t3.micro:linux", "ebs:gp3", "eip:address"}
-    assert {kw["ServiceCode"] for kw in c.calls} == {"AmazonEC2", "AmazonRDS", "AWSELB"}      # only price lookups, nothing else
+    assert {kw["ServiceCode"] for kw in c.calls} == {"AmazonEC2", "AmazonRDS", "AWSELB", "AmazonS3", "AWSLambda"}      # only price lookups, nothing else
     assert all({f["Value"] for f in kw["Filters"] if f["Field"] == "location"} == {"Asia Pacific (Mumbai)"} for kw in c.calls)
-    assert len(c.calls) == 8                                               # instances (2 pages), disks, address, 2 database lookups, load balancers, NAT
+    assert len(c.calls) == 10                                              # instances (2 pages), disks, address, 2 database lookups, load balancers, NAT, S3, Lambda
 
 
 def test_pricing_api_errors_become_codes():
@@ -165,3 +165,17 @@ def test_elb_and_nat_parse():
     assert {p.sku: p.usd for p in P.parse_elb(elb, "r")} == {"elb:alb": 0.0225, "elb:nlb": 0.0225, "elb:classic": 0.025, "elb:gwlb": 0.0125}
     nat = [rds_item(usagetype="USE1-NatGateway-Hours", usd=0.045), rds_item(usagetype="USE1-NatGateway-Bytes", unit="GB", usd=0.045)]
     assert [(p.sku, p.usd) for p in P.parse_nat(nat, "r")] == [("nat:gateway", 0.045)] and P.parse_nat([], "r") == []
+
+
+def tier_item(unit, tiers, **attrs):
+    dims = {f"d{i}": {"unit": unit, "beginRange": str(b), "pricePerUnit": {"USD": str(u)}} for i, (b, u) in enumerate(tiers)}
+    return json.dumps({"product": {"attributes": attrs}, "terms": {"OnDemand": {"A": {"priceDimensions": dims}}}})
+
+
+def test_s3_and_lambda_parse_use_the_first_tier():
+    s3 = [tier_item("GB-Mo", [(0, 0.023), (51200, 0.022), (512000, 0.021)], volumeType="Standard"), tier_item("GB-Mo", [(0, 0.0125)], volumeType="Standard - Infrequent Access")]
+    assert [(p.sku, p.usd) for p in P.parse_s3(s3, "r")] == [("s3:standard", 0.023)]
+    lam = [tier_item("Requests", [(0, 0.0000002)], group="AWS-Lambda-Requests"), tier_item("Lambda-GB-Second", [(0, 0.0000166667), (6000000000, 0.000015)], group="AWS-Lambda-Duration"),
+           tier_item("Lambda-GB-Second", [(0, 0.0000133334)], group="AWS-Lambda-Duration-ARM"), tier_item("Requests", [(0, 0.1)], group="Other")]
+    assert [(p.sku, p.usd) for p in P.parse_lambda(lam, "r")] == [("lambda:gbsecond", 0.0000166667), ("lambda:request", 0.0000002)]
+    assert P.parse_s3([], "r") == [] and P.parse_lambda(["bad"], "r") == []
