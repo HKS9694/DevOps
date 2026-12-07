@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app import deps, main
 from app import models as m
+from app.alerts.model import SendError
 from app.breach import Breach
 from app.db import SessionLocal
 from app.domains import RECORD_PREFIX, VALUE_PREFIX
@@ -106,9 +107,6 @@ main.app.dependency_overrides[deps.get_azure_arm_factory] = lambda: (lambda cfg:
 deps.get_azure_arm_factory = lambda: (lambda cfg: azure_arm)
 
 # Alert destinations: a connector that accepts everything, except an address or name that contains "refuse".
-from app.alerts.model import SendError
-
-
 class E2eAlertConnector:
     n = 0
 
