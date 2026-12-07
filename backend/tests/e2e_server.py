@@ -58,11 +58,23 @@ OK_ARN = "arn:aws:iam::123456789012:role/e2e-ok"
 BAD_ARN = "arn:aws:iam::123456789012:role/e2e-admin"
 _ro = [PolicyDoc("ro", {"Statement": [{"Effect": "Allow", "Action": ["ec2:Describe*", "iam:Get*"], "Resource": "*"}]})]
 _rw = [PolicyDoc("rw", {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]})]
+from app.watchdog.cost import AddressInv, InstanceInv, VolumeInv  # noqa: E402
+
+
+def _cost():
+    return FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]},
+                        inv_instances={"us-east-1": [InstanceInv("i-e2e-web", "m5.large", "running"), InstanceInv("i-e2e-old", "t3.micro", "stopped"),
+                                                     InstanceInv("i-e2e-odd", "x9.mega", "running")]},
+                        inv_volumes={"us-east-1": [VolumeInv("vol-e2e", 100, "gp3", False), VolumeInv("vol-web", 50, "gp3", True)]},
+                        inv_addresses={"us-east-1": [AddressInv("eipalloc-e2e", False)]},
+                        bills={"2026-10": {"EC2": 90.0}, "2026-11": {"EC2": 120.0, "S3": 5.0}}, mtd=40.0, forecast_rest=110.0)
+
+
 aws = FakeAwsConnector(sessions={
-    OK_ARN: FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]})),
+    OK_ARN: FakeAwsSession(_ro, cost=_cost()),
     BAD_ARN: FakeAwsSession(_rw),
     # what a customer who only typed the account number gets: the role ARN is worked out from the account id
-    "arn:aws:iam::123456789012:role/EsySecureWatch-ReadOnly": FakeAwsSession(_ro, cost=FakeCostData(volumes={"us-east-1": [Volume("vol-e2e", 100, "gp3")]}))})
+    "arn:aws:iam::123456789012:role/EsySecureWatch-ReadOnly": FakeAwsSession(_ro, cost=_cost())})
 import datetime as _d  # noqa: E402
 
 from app.backups.records import BackupRec, Inventory, ResourceRec  # noqa: E402

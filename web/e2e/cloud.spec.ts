@@ -108,6 +108,26 @@ test.describe("cloud watchdog (company admin)", () => {
     await expect(card.getByText("Acknowledged")).toBeVisible();
   });
 
+  test("the Cost tab shows the estimate from what runs now, AWS's own figures and what is left out", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/cloud?tab=cost");
+    await expect(page.getByRole("link", { name: "Cost" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: /^AWS · 123456789012$/ })).toBeVisible();
+    const table = page.getByRole("table", { name: /Estimated monthly cost/ });
+    // seed prices (US East): m5.large 1 x 0.096 x 730 = 70.08; disks 150 GB gp3 = 12.00; one Elastic IP = 3.65; the unknown server type is not in the total
+    await expect(table.getByRole("row", { name: /Amazon EC2.*m5\.large.*\$70\.08/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Amazon EBS.*150 GB, 1 not attached.*\$12\.00/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Elastic IP.*\$3\.65/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /x9\.mega.*Price unknown/ })).toBeVisible();
+    await expect(page.getByText("$85.73")).toBeVisible();                                         // 70.08 + 12.00 + 3.65
+    await expect(page.getByText(/1 item without a known price/)).toBeVisible();
+    await expect(page.getByText("$125.00")).toBeVisible();                                        // last complete month: 120 + 5
+    await expect(page.getByText("$150.00")).toBeVisible();                                        // 40 so far + 110 forecast for the rest
+    await expect(page.getByTestId("cost-gap")).toContainText("more than this estimate");
+    await expect(page.getByRole("heading", { name: "What this estimate leaves out" })).toBeVisible();
+    await expect(page.getByText(/Data transfer, requests and snapshots/)).toBeVisible();
+    await expect(page.getByText(/100% secure|guaranteed secure/i)).toHaveCount(0);
+  });
+
   test("only the account number is needed: the role is found and the standard schedules switch on", async ({ page }) => {
     await signIn(page, "admin@acme.test", "/cloud?tab=setup&open=connection,schedule");
     await page.getByRole("button", { name: "Disconnect" }).click();

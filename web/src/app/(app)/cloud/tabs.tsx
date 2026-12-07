@@ -1,10 +1,10 @@
 import Link from "next/link";
 
-export type CloudTab = "findings" | "setup";
+export type CloudTab = "findings" | "cost" | "setup";
 
-/** The two tabs of the Cloud page, as links (works without scripts; the current one is marked for screen readers). */
+/** The tabs of the Cloud page, as links (works without scripts; the current one is marked for screen readers). */
 export function CloudTabs({ tab, openCount }: { tab: CloudTab; openCount: number | null }) {
-  const items: [CloudTab, string, string][] = [["findings", "Findings", "/cloud?tab=findings"], ["setup", "Setup & configuration", "/cloud?tab=setup"]];
+  const items: [CloudTab, string, string][] = [["findings", "Findings", "/cloud?tab=findings"], ["cost", "Cost", "/cloud?tab=cost"], ["setup", "Setup & configuration", "/cloud?tab=setup"]];
   return (
     <nav aria-label="Cloud sections" className="mt-6 flex gap-1 border-b border-slate-300">
       {items.map(([id, label, href]) => (

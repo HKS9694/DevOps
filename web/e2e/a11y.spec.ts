@@ -188,6 +188,10 @@ test.describe("axe scans: cloud watchdog", () => {
     await scan(page, "cloud setup (schedule open)");
     await page.goto("/cloud?tab=findings");
     await page.getByRole("button", { name: "Scan now" }).click();
+    await page.goto("/cloud?tab=cost");
+    await expect(page.getByRole("heading", { name: "What this estimate leaves out" })).toBeVisible();
+    await scan(page, "cloud cost tab");
+    await page.goto("/cloud?tab=findings");
     await page.goto("/cloud?tab=findings");
     await expect(page.getByText("Why it matters").first()).toBeVisible();
     await scan(page, "cloud findings");

@@ -5,7 +5,9 @@ import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
 import { type ScheduleList, type ScheduleRun } from "@/lib/schedule";
 import { type AzureConnection } from "@/lib/azure";
+import { type CostView } from "@/lib/cost";
 import { cleanCloudFilters, type Connection, type Finding, type Scan, type Summary } from "@/lib/watchdog";
+import { CostTab } from "./cost-tab";
 import { FindingsTab } from "./findings-tab";
 import { NOTICES } from "./notices";
 import { SetupTab } from "./setup-tab";
@@ -40,7 +42,7 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
   const anyConnected = conn.status === "connected" || (azureSet && azure.status === "connected");
   // Findings once something is connected, Setup until then. The tab can also be chosen in the address.
   const asked = one(sp.tab);
-  const tab: CloudTab = asked === "setup" || asked === "findings" ? asked : hasConnection ? "findings" : "setup";
+  const tab: CloudTab = asked === "setup" || asked === "findings" || asked === "cost" ? asked : hasConnection ? "findings" : "setup";
   const cloud: "aws" | "azure" = one(sp.cloud) === "azure" ? "azure" : "aws";
 
   let summary: Summary | null = null, scans: Scan[] = [], findings: Finding[] = [], total = 0;
@@ -54,6 +56,15 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
     }
   }
   const openCount = summary ? summary.open_security.high + summary.open_security.medium + summary.open_security.low + summary.open_cost : null;
+
+  let costView: CostView | null = null;
+  if (tab === "cost" && hasConnection) {
+    try {
+      costView = (await api<CostView>("/security/cloud/cost", { returnTo: "/cloud" })).data;
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+    }
+  }
 
   let sched: ScheduleList | null = null, runs: ScheduleRun[] = [];
   if (tab === "setup") {
@@ -88,7 +99,8 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
           {notice.text}
         </p>
       )}
-      {tab === "findings"
+      {tab === "cost" ? <CostTab view={costView} hasConnection={hasConnection} anyConnected={anyConnected} />
+        : tab === "findings"
         ? <FindingsTab summary={summary} scans={scans} findings={findings} total={total} f={f} lastPage={lastPage} link={link} anyConnected={anyConnected} hasConnection={hasConnection} />
         : <SetupTab conn={conn} azure={azure} cloud={cloud} cloudAsked={one(sp.cloud) !== undefined} sched={sched} runs={runs} anyConnected={anyConnected} notice={one(sp.notice) ?? ""} openParam={one(sp.open) ?? ""} />}
     </section>
