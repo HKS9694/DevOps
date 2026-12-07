@@ -107,7 +107,7 @@ _CODES = {
     "AccessDenied": "cannot_assume", "AccessDeniedException": "access_denied",
     "ExpiredToken": "cannot_assume", "InvalidClientTokenId": "cannot_assume",
     "Throttling": "throttled", "ThrottlingException": "throttled", "RequestLimitExceeded": "throttled",
-    "ServiceUnavailable": "unavailable", "InternalFailure": "unavailable",
+    "DataUnavailableException": "no_data", "ServiceUnavailable": "unavailable", "InternalFailure": "unavailable",
     "NoSuchEntity": "access_denied", "MalformedPolicyDocument": "invalid_response",
 }
 
@@ -140,7 +140,9 @@ class BotoSession:
         from app.watchdog.cost import BotoCostData
         if self._make is None:
             raise AwsError("unavailable")
-        return BotoCostData(self._make)
+        if getattr(self, "_cost", None) is None:               # one per session, so a bill read once in a scan is not read (and billed) twice
+            self._cost = BotoCostData(self._make)
+        return self._cost
 
     def __repr__(self) -> str:   # never show credentials
         return "BotoSession()"

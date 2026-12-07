@@ -51,6 +51,7 @@ Resources:
                   - ec2:DescribeInstances
                   - cloudwatch:GetMetricStatistics
                   - ce:GetCostAndUsage
+                  - ce:GetCostForecast
                   # Backup Restore Verifier (read-only: which backups exist and how they are protected)
                   - backup:List*
                   - backup:Describe*

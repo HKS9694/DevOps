@@ -91,7 +91,24 @@ class AwsProvider:
                 est.lines += estimate_region(region, data.all_instances(region), data.all_volumes(region), data.all_addresses(region), book)
             except AwsError as e:
                 failed.append(f"{region}:{e.reason}")
-        est.reason = ("inventory:" + ";".join(failed)) if failed else None
+        reasons = [("inventory:" + ";".join(failed))] if failed else []
+        # AWS's own figures (Cost Explorer: three requests, about $0.03). Each part may fail alone without losing the estimate.
+        cur = getattr(data, "currency", "USD")
+        try:
+            bills = data.monthly_cost_by_service(2)
+            cur = getattr(data, "currency", "USD")
+            if bills and cur == "USD":
+                est.last_month = round(sum(bills[sorted(bills)[-1]].values()), 2)
+            elif bills:
+                reasons.append(f"currency:{cur}")
+        except AwsError as e:
+            reasons.append(f"last_month:{e.reason}")
+        if cur == "USD":
+            try:
+                est.forecast = round(data.month_to_date() + data.forecast_rest_of_month(), 2)
+            except AwsError as e:
+                reasons.append(f"forecast:{e.reason}")
+        est.reason = ",".join(reasons) or None
         return est
 
 

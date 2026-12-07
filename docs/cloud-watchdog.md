@@ -14,7 +14,7 @@ anything in a customer's AWS account: there is no auto-fix and no write path.
 4. They paste the role ARN, press **Check role now**, then **Scan now**.
 
 The role = AWS-managed `SecurityAudit` + a small inline policy (`iam:Get*/List*`, `iam:SimulatePrincipalPolicy`,
-EC2 `Describe*` for volumes/addresses/instances, `cloudwatch:GetMetricStatistics`, `ce:GetCostAndUsage`).
+EC2 `Describe*` for volumes/addresses/instances, `cloudwatch:GetMetricStatistics`, `ce:GetCostAndUsage`, `ce:GetCostForecast`).
 We deliberately do **not** use `ViewOnlyAccess` or `ReadOnlyAccess`: they include actions that read data (for
 example object contents) that the checks do not need.
 
@@ -54,10 +54,30 @@ environment only; they are never stored or logged. Our own AWS identity needs `s
 - **Cost checks** (read-only EC2/CloudWatch/Cost Explorer): unattached EBS volumes, unassociated Elastic IPs, EC2
   instances with under 5% CPU for 14 days, and services whose bill rose by at least 50% and $100 versus the previous
   complete month (`WATCHDOG_BILL_JUMP_PCT`, `WATCHDOG_BILL_JUMP_MIN_USD`). Savings are rough estimates from US
-  list prices. **AWS bills about $0.01 per Cost Explorer API request;** we make one per scan.
+  list prices. **AWS bills about $0.01 per Cost Explorer API request;** a cost scan makes three (the last two months' bill by service, this
+  month so far, and AWS's forecast for the rest of the month), so about $0.03 per cost scan.
 - A scan is queued (`POST /security/aws/scan`; RQ when `REDIS_URL` is set, inline in local development) and
   limited to one scan of each kind per tenant per `WATCHDOG_MIN_SCAN_HOURS` (default 6). `python -m app.jobs watchdog` scans every
   enabled tenant once, by hand; scheduled scans use the schedules below.
+
+## Expected monthly cost (estimate)
+Each cost scan also answers "what will my bill be with what is running now?" (Cloud page, Cost tab):
+- **Estimate from current resources:** running EC2 servers (type x hourly price x 730 hours), all EBS disks (GB x price per GB-month, attached or not,
+  so a stopped server still pays for its disks), and Elastic IP addresses ($0.005 an hour each). On-demand Linux list prices in US dollars.
+  A resource whose price is not known is shown as "price not in our list yet" and is never counted as zero.
+- **AWS's own figures beside it:** last complete month's bill and the forecast for this month (month so far + Cost Explorer's forecast for the rest),
+  with one sentence on the gap. A forecast that cannot be read (role not updated, or an account too new) leaves the estimate in place and says why.
+  Accounts billed in a currency other than US dollars get the estimate only.
+- **Not included** (stated next to the number): data transfer, requests, snapshots, extra disk speed, support, taxes, credits, Savings Plans,
+  Reserved Instances, Spot, and services this estimate does not cover yet (databases, load balancers, NAT gateways, buckets, functions...).
+- **Prices:** `python -m app.jobs refresh-prices` (monthly, EventBridge `prices` in `infra/modules/scheduler`) reads the free AWS Pricing API for the
+  regions customers use and stores the prices in `price_entries`; scans never call it. Until the first refresh a small bundled **US East** list
+  (`app/watchdog/prices_seed.json`) is used, other regions show "price not in our list yet". A failed refresh keeps the previous prices. The
+  worker needs `pricing:GetProducts` (public data, no customer access; `infra/modules/ecs`).
+- **Existing customers** must update their role stack once to add `ce:GetCostForecast` (new templates have it); until then only the forecast is missing.
+- Stored in `cost_snapshots` / `cost_lines` (last 12 per account); API `GET /security/cloud/cost`.
+- **Not verified against real AWS:** the Pricing API response shapes and Cost Explorer/forecast answers are tested against fakes of the documented
+  formats. After the first deploy, run `refresh-prices`, then compare a few numbers with the AWS Pricing Calculator and the Billing console.
 
 ## Azure (second cloud)
 Azure is a second provider behind the same scan service: setup, roles, checks, limits and what is not verified are in

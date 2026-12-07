@@ -213,3 +213,108 @@ def test_api_gate_content_and_isolation(client, Session):
 def test_load_book_is_usable_without_any_refresh(Session):
     with Session() as db:
         assert load_book(db).usd("us-east-1", "ebs:gp3") == 0.08
+
+
+# ---- AWS's own figures (Cost Explorer) beside the estimate
+def test_the_scan_adds_last_month_and_the_forecast(world):
+    world.cost.bills = {"2026-10": {"EC2": 90.0}, "2026-11": {"EC2": 200.0, "S3": 50.55}}
+    world.cost.mtd, world.cost.forecast_rest = 100.0, 150.5
+    go(world)
+    (s, _), = snaps(world)
+    assert (s.last_month, s.forecast, s.reason) == (250.55, 250.5, None)               # the last COMPLETE month; month so far + the rest of the month
+
+
+def test_a_forecast_that_cannot_be_read_keeps_the_estimate_and_last_month(world):
+    world.cost.bills = {"2026-11": {"EC2": 10.0}}
+    world.cost.fail_on = {"ce_forecast": "access_denied"}
+    go(world)
+    (s, lines), = snaps(world)
+    assert (s.last_month, s.forecast, s.reason) == (10.0, None, "forecast:access_denied") and lines
+
+
+def test_new_accounts_have_no_forecast_data(world):
+    world.cost.fail_on = {"ce_forecast": "no_data"}
+    go(world)
+    assert snaps(world)[0][0].reason == "forecast:no_data"
+
+
+def test_a_bill_in_another_currency_is_not_put_beside_dollars(world):
+    world.cost.currency = "EUR"
+    world.cost.bills = {"2026-11": {"EC2": 10.0}}
+    go(world)
+    (s, _), = snaps(world)
+    assert (s.last_month, s.forecast, s.reason) == (None, None, "currency:EUR")
+
+
+def test_both_parts_failing_are_both_recorded(world):
+    world.cost.fail_on = {"ce": "throttled"}
+    go(world)                                                                          # the cost findings need the same bill: the cost scan fails, no snapshot
+    assert snaps(world) == []
+
+
+def test_boto_forecast_and_month_to_date(monkeypatch):
+    import datetime as dt
+
+    from app.watchdog import cost as cost_mod
+
+    class Day(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 10)
+    monkeypatch.setattr(cost_mod, "date", Day)
+
+    def ce(st):
+        st.add_response("get_cost_and_usage", {"ResultsByTime": [{"TimePeriod": {"Start": "2026-12-01", "End": "2026-12-10"}, "Total": {"UnblendedCost": {"Amount": "40.5", "Unit": "USD"}}}]},
+                        {"TimePeriod": {"Start": "2026-12-01", "End": "2026-12-10"}, "Granularity": "MONTHLY", "Metrics": ["UnblendedCost"]})
+        st.add_response("get_cost_forecast", {"Total": {"Amount": "75.25", "Unit": "USD"}},
+                        {"TimePeriod": {"Start": "2026-12-11", "End": "2027-01-01"}, "Metric": "UNBLENDED_COST", "Granularity": "MONTHLY"})
+    c = client("ce", ce)
+    d = BotoCostData(lambda s, r=None: c)
+    assert d.month_to_date() == 40.5 and d.forecast_rest_of_month() == 75.25
+
+
+def test_boto_forecast_errors_are_codes():
+    def ce(st):
+        st.add_client_error("get_cost_forecast", "DataUnavailableException", "Insufficient data for account 123456789012")
+        st.add_client_error("get_cost_forecast", "AccessDeniedException", "not authorized")
+    c = client("ce", ce)
+    d = BotoCostData(lambda s, r=None: c)
+    with pytest.raises(AwsError) as e:
+        d.forecast_rest_of_month()
+    assert e.value.reason == "no_data" and "123456789012" not in repr(e.value)
+    with pytest.raises(AwsError) as e:
+        d.forecast_rest_of_month()
+    assert e.value.reason == "access_denied"
+
+
+def test_a_bill_read_once_is_not_read_again():
+    calls = []
+
+    def ce(st):
+        st.add_response("get_cost_and_usage", {"ResultsByTime": [{"TimePeriod": {"Start": "2026-11-01", "End": "2026-12-01"}, "Groups": [{"Keys": ["EC2"], "Metrics": {"UnblendedCost": {"Amount": "5", "Unit": "USD"}}}]}]})
+    c = client("ce", ce)
+    d = BotoCostData(lambda s, r=None: (calls.append(1), c)[1])
+    assert d.monthly_cost_by_service(2) == d.monthly_cost_by_service(2) == {"2026-11": {"EC2": 5.0}} and len(calls) == 1
+
+
+def test_gap_sentences():
+    from app.cloud_cost_api import gap_text
+    assert gap_text(100.0, 103.0, None)["text"].endswith("close to this estimate.")
+    more = gap_text(100.0, 180.0, None)
+    assert more["amount"] == 80.0 and more["against"] == "forecast" and "$80.00 more" in more["text"] and "this month" in more["text"]
+    less = gap_text(100.0, None, 60.0)
+    assert less["amount"] == -40.0 and less["against"] == "last_month" and "$40.00 less" in less["text"] and "last month" in less["text"]
+    assert gap_text(100.0, None, None) is None
+
+
+def test_api_shows_the_gap_and_hides_it_for_other_currencies(client, Session):
+    from tests.conftest import ADMIN
+    key = make_tenant(client, "G")
+    tid = tenant_id_of(Session, "G")
+    client.put(f"/admin/tenants/{tid}/watchdog", json={"enabled": True}, headers=ADMIN)
+    with Session() as db:
+        store.save(db, tid, "aws", "1", None, Estimate(lines=[Line("s", "r", 1, 100.0, "b")], forecast=180.0, last_month=150.0))
+        store.save(db, tid, "azure", "2", None, Estimate(lines=[Line("s", "r", 1, 100.0, "b")], currency="GBP", forecast=500.0))
+        db.commit()
+    got = {s["provider"]: s for s in client.get("/security/cloud/cost", headers=hdr(key, "admin@G.com")).json()["snapshots"]}
+    assert got["aws"]["gap"]["amount"] == 80.0 and got["azure"]["gap"] is None

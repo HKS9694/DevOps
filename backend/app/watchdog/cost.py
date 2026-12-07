@@ -68,6 +68,11 @@ class CostData(Protocol):
         """(average CPU %, number of daily datapoints) or None if there is no data."""
     def monthly_cost_by_service(self, months: int) -> dict[str, dict[str, float]]:
         """'YYYY-MM' -> {service: US dollars} for the last `months` complete months."""
+    currency: str
+    def month_to_date(self) -> float:
+        """What AWS has billed so far this month (0 on the first day)."""
+    def forecast_rest_of_month(self) -> float:
+        """AWS's own forecast for the rest of this month (today to month end)."""
 
 
 @dataclass
@@ -77,6 +82,9 @@ class FakeCostData:
     instances: dict[str, list[Instance]] = field(default_factory=dict)
     cpu: dict[str, tuple[float, int]] = field(default_factory=dict)
     bills: dict[str, dict[str, float]] = field(default_factory=dict)
+    mtd: float = 0.0
+    forecast_rest: float = 0.0
+    currency: str = "USD"
     inv_instances: dict[str, list[InstanceInv]] = field(default_factory=dict)
     inv_volumes: dict[str, list[VolumeInv]] = field(default_factory=dict)
     inv_addresses: dict[str, list[AddressInv]] = field(default_factory=dict)
@@ -123,12 +131,22 @@ class FakeCostData:
         self._go("ce")
         return self.bills
 
+    def month_to_date(self):
+        self._go("ce_mtd")
+        return self.mtd
+
+    def forecast_rest_of_month(self):
+        self._go("ce_forecast")
+        return self.forecast_rest
+
 
 class BotoCostData:
     """`make(service, region=None)` returns a boto3 client for the assumed role."""
 
     def __init__(self, make):
         self._make = make
+        self._bills: dict[int, dict[str, dict[str, float]]] = {}        # a bill read once is reused: Cost Explorer charges per request
+        self.currency = "USD"
 
     def _call(self, fn):
         try:
@@ -209,6 +227,9 @@ class BotoCostData:
         return self._call(go)
 
     def monthly_cost_by_service(self, months):
+        if months in self._bills:
+            return self._bills[months]
+
         def go():
             first_this = date.today().replace(day=1)
             start = first_this
@@ -221,7 +242,31 @@ class BotoCostData:
             for period in res["ResultsByTime"]:
                 key = period["TimePeriod"]["Start"][:7]
                 out[key] = {g["Keys"][0]: float(g["Metrics"]["UnblendedCost"]["Amount"]) for g in period["Groups"]}
+                for g in period["Groups"]:
+                    self.currency = str(g["Metrics"]["UnblendedCost"].get("Unit") or self.currency)
             return out
+        self._bills[months] = self._call(go)
+        return self._bills[months]
+
+    def month_to_date(self):
+        def go():
+            today = date.today()
+            if today.day == 1:
+                return 0.0
+            res = self._make("ce", "us-east-1").get_cost_and_usage(
+                TimePeriod={"Start": today.replace(day=1).isoformat(), "End": today.isoformat()}, Granularity="MONTHLY", Metrics=["UnblendedCost"])
+            return sum(float(p["Total"]["UnblendedCost"]["Amount"]) for p in res["ResultsByTime"])
+        return self._call(go)
+
+    def forecast_rest_of_month(self):
+        def go():
+            today = date.today()
+            nxt = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+            if nxt <= today + timedelta(days=1):
+                return 0.0                                              # the last day of the month: nothing left to forecast
+            res = self._make("ce", "us-east-1").get_cost_forecast(
+                TimePeriod={"Start": (today + timedelta(days=1)).isoformat(), "End": nxt.isoformat()}, Metric="UNBLENDED_COST", Granularity="MONTHLY")
+            return float(res["Total"]["Amount"])
         return self._call(go)
 
 

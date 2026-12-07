@@ -35,7 +35,7 @@ def test_parse_role_arn(arn, acct, ok):
 @pytest.mark.parametrize("actions", [
     ["ec2:Describe*", "s3:GetBucketPolicy", "s3:ListAllMyBuckets", "iam:ListUsers", "iam:Get*"],
     ["iam:SimulatePrincipalPolicy", "iam:GenerateCredentialReport", "sts:GetCallerIdentity"],
-    ["ce:GetCostAndUsage", "cloudwatch:GetMetricStatistics", "ec2:DescribeVolumes", "*:Describe*"],
+    ["ce:GetCostAndUsage", "ce:GetCostForecast", "cloudwatch:GetMetricStatistics", "ec2:DescribeVolumes", "*:Describe*"],
 ])
 def test_read_only_policies_pass(actions):
     assert policy_violations(doc(*actions)) == []
