@@ -8,14 +8,13 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app import models as m
-from app.cloud.provider import PROVIDER_LABEL, CloudProvider, ProviderError, build_registry
+from app.cloud.provider import CloudProvider, ProviderError, build_registry
 from app.integrations import ProviderError as AzureProviderError
 from app.security_core import adapters
 from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
-from app.services import audit, notify
+from app.services import audit
 from app.watchdog.aws import AwsConnector, AwsError, AwsSession
-from app.watchdog.catalogue import card
 from app.watchdog.roles import check_read_only
 from app.watchdog.scanner import REGION_RE, RawFinding, ScanRunner
 
@@ -251,36 +250,15 @@ def precheck(db: Session, tenant_id: int, enforce_interval: bool = True, kinds=(
     raise refusal or ScanRefused("no_connection")
 
 
-def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]) -> m.Ticket | None:
-    """One alert ticket per scan for new high-severity security findings: the company admins are
-    notified and a human decides. Nothing is changed in the customer's account, ever."""
+def alert_new_findings(db: Session, tenant_id: int, new: list[m.WatchdogFinding]) -> int:
+    """Marks new high-severity security findings as announced. The company admins are told by the shared findings alerts (email, and any alert
+    destination the company set up), which carry the same information; nothing is changed in the customer's account, ever."""
     high = [f for f in new if f.category == "security" and f.severity == "high"]
-    admins = db.scalars(select(m.User).where(m.User.tenant_id == tenant_id, m.User.is_admin.is_(True))
-                        .order_by(m.User.id)).all()
-    if not high or not admins:
-        return None
-    titles: dict[str, int] = {}
-    for f in high:
-        t = card(f.check_id, f.provider)["title"]
-        titles[t] = titles.get(t, 0) + 1
-    listing = "; ".join(f"{t} ({n})" if n > 1 else t for t, n in list(titles.items())[:5])
-    if len(titles) > 5:
-        listing += f"; and {len(titles) - 5} more kinds"
-    where = " and ".join(PROVIDER_LABEL.get(p, p) for p in sorted({f.provider for f in high}))
-    text = (f"Security alert: Cloud Watchdog found {len(high)} new high-severity issue{'s' if len(high) != 1 else ''} "
-            f"in your {where} account: {listing}. Review them on the Cloud Watchdog page; fix steps are shown for each. "
-            "Nothing was changed automatically.")
-    ticket = m.Ticket(tenant_id=tenant_id, requester_id=admins[0].id, text=text, category="security_alert",
-                      status="escalated", classifier="rules")
-    db.add(ticket)
-    db.flush()
-    audit(db, tenant_id, "system", "ticket.created", "ticket", ticket.id, "security_alert")
+    if not high or not db.scalar(select(m.User.id).where(m.User.tenant_id == tenant_id, m.User.is_admin.is_(True))):
+        return 0                                              # nobody to tell: leave the findings un-announced
     for f in high:
         f.alerted_at = m.now()
-    summary = f"{len(high)} new high-severity {where} issue(s): {listing}"[:500]
-    for a in admins:
-        notify(db, tenant_id, a.id, ticket.id, "watchdog_alert", detail=summary)
-    return ticket
+    return len(high)
 
 
 def reconcile(db: Session, tenant_id: int, raw: list[RawFinding], now, ran: set[str] | None = None,

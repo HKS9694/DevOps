@@ -13,7 +13,7 @@ describe("EsyIT Manage switch", () => {
     expect(esyitEnabled()).toBe(false);
   });
   it("names only the helpdesk pages, never Settings or a security page", () => {
-    for (const p of ["/tickets", "/tickets/12", "/approvals", "/qa"]) expect(ESYIT_ONLY_PATH.test(p)).toBe(true);
-    for (const p of ["/settings", "/overview", "/cloud", "/ticketsx", "/alerts", "/"]) expect(ESYIT_ONLY_PATH.test(p)).toBe(false);
+    for (const p of ["/tickets", "/tickets/12", "/qa"]) expect(ESYIT_ONLY_PATH.test(p)).toBe(true);
+    for (const p of ["/settings", "/approvals", "/overview", "/cloud", "/ticketsx", "/alerts", "/"]) expect(ESYIT_ONLY_PATH.test(p)).toBe(false);
   });
 });

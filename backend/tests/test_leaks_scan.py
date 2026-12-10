@@ -9,7 +9,7 @@ from app.breach import Breach
 from app.domains import VALUE_PREFIX
 from app.integrations import ProviderError
 from app.leaks import scan_all
-from tests.conftest import ADMIN, BOT, hdr, make_tenant, register_workspace, tenant_id_of
+from tests.conftest import ADMIN, BOT, hdr, make_tenant, tenant_id_of
 from tests.fake_breach import FakeBreachSource
 from tests.test_domains import FakeDns
 
@@ -71,15 +71,8 @@ def test_scan_records_exposures_and_raises_one_alert_per_person(env):
     assert {(e.email, e.breach_name, e.severity, e.status) for e in ex} == {
         (env.jane, "Adobe", "high", "new"), (env.jane, "LinkedIn", "high", "new")}
     assert all(e.alerted_at is not None and e.user_id for e in ex)
-    (t,) = env.rows(m.Ticket)
-    assert t.category == "security_alert" and t.status == "escalated"
-    assert env.jane in t.text and "Adobe" in t.text and "Passwords were exposed in 2" in t.text
+    assert env.rows(m.Ticket) == [] and env.rows(m.Notification) == []        # no helpdesk ticket, no chat bot: the shared alerts tell the admins
     with env.Session() as db:
-        admin = db.scalar(select(m.User).where(m.User.email == f"admin@{env.name}.com".lower()))
-        assert t.requester_id == admin.id                       # not the affected employee
-        notes = db.scalars(select(m.Notification)).all()
-        assert [(n.event, n.user_id) for n in notes] == [("exposure_alert", admin.id)]
-        assert env.jane in notes[0].detail and "worst severity high" in notes[0].detail
         assert db.scalar(select(m.User).where(m.User.email == env.jane)).leak_last_checked_at is not None
 
 
@@ -88,19 +81,19 @@ def test_a_second_scan_changes_nothing_a_new_breach_alerts_only_for_itself(env):
     env.scan()
     s = env.scan()
     assert (s["new_exposures"], s["alerts"]) == (0, 0)
-    assert len(env.rows(m.Ticket)) == 1 and len(env.rows(m.Notification)) == 1
+    assert env.rows(m.Ticket) == [] and len([e for e in env.rows(m.AuditLog) if e.event == "leaks.alerted"]) == 1
     env.src.by_email[env.jane] = [ADOBE, SPAM]
     s = env.scan()
     assert (s["new_exposures"], s["alerts"]) == (1, 1)
     assert [e.breach_name for e in env.rows(m.Exposure)] == ["Adobe", "SpamList"]
-    assert "SpamList" in env.rows(m.Ticket)[1].text and "Passwords were exposed" not in env.rows(m.Ticket)[1].text
+    assert len([e for e in env.rows(m.AuditLog) if e.event == "leaks.alerted"]) == 2
 
 
 def test_audit_trail(env):
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
     events = [a.event for a in env.rows(m.AuditLog)]
-    assert {"exposure.recorded", "ticket.created"} <= set(events)
+    assert {"exposure.recorded", "leaks.alerted"} <= set(events) and "ticket.created" not in events
 
 
 # ---- only verified domains of enabled tenants are ever looked up
@@ -207,10 +200,7 @@ def test_each_tenant_only_sees_its_own_exposures_and_alerts(client, Session):
     with Session() as db:
         scan_all(db, a.src, a.dns | b.dns if False else _merge(a.dns, b.dns))
     assert {e.tenant_id for e in a.rows(m.Exposure)} == {a.tid}
-    notes = a.rows(m.Notification)
-    with Session() as db:
-        owners = {db.get(m.User, n.user_id).tenant_id for n in notes}
-    assert owners == {a.tid}
+    assert {x.tenant_id for x in a.rows(m.AuditLog) if x.event == "leaks.alerted"} == {a.tid}
     assert client.get("/security/exposures", headers=b.admin).json() == []
     assert len(client.get("/security/exposures", headers=a.admin).json()) == 1
     assert sorted(a.src.email_calls) == ["jane@acme.example.com", "jane@globex.example.net"]
@@ -227,8 +217,7 @@ def _merge(*dnss):
 def test_employees_are_told_only_when_the_tenant_allows_it(env):
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
-    assert not any(n.event == "exposure_alert_user" for n in env.rows(m.Notification))
-    assert client_tickets(env, env.jane) == []                    # and they cannot see the ticket
+    assert env.rows(m.OutboundMessage) == []
 
     env.client.put("/security/settings", headers=env.admin,
                    json={"notify_users": True, "auto_reset": False, "revoke_sessions": False})
@@ -236,14 +225,8 @@ def test_employees_are_told_only_when_the_tenant_allows_it(env):
     env.scan()
     with env.Session() as db:
         jane = db.scalar(select(m.User).where(m.User.email == env.jane))
-        mine = [n for n in db.scalars(select(m.Notification)) if n.user_id == jane.id]
-    assert [n.event for n in mine] == ["exposure_alert_user"] and "LinkedIn" in mine[0].detail
-    assert len(client_tickets(env, env.jane)) == 1
-
-
-def client_tickets(env, email):
-    r = env.client.get("/tickets", headers=hdr(env.key, email))
-    return r.json() if r.status_code == 200 else []
+        mine = [n for n in db.scalars(select(m.OutboundMessage)) if n.user_id == jane.id]
+    assert [n.event for n in mine] == ["exposure_alert_user"] and "LinkedIn" in mine[0].body and "No password is ever requested" in mine[0].body
 
 
 # ---- the opt-in reset flow
@@ -259,7 +242,7 @@ def actions(env):
 def test_no_reset_request_unless_the_tenant_opted_in(env):
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
-    assert actions(env) == [] and env.rows(m.Ticket)[0].status == "escalated"
+    assert actions(env) == [] and env.rows(m.Ticket) == []
 
 
 def test_opt_in_creates_a_manager_approved_reset_for_password_exposures(env, provider):
@@ -272,10 +255,10 @@ def test_opt_in_creates_a_manager_approved_reset_for_password_exposures(env, pro
     assert a.action_type == "password_reset" and users[a.target_user_id] == env.jane
     assert users[a.approver_id] == "boss@x.com" and a.status == "pending"
     assert json.loads(a.params) == {"reason": "leak_alert", "revoke_sessions": False}
-    assert env.rows(m.Ticket)[0].status == "waiting_approval"
+    assert a.ticket_id is None and env.rows(m.Ticket) == [] and "Password reset for" in a.summary
     assert provider.sent == [] and provider.revoked == []               # nothing happens until approved
-    note = [n for n in env.rows(m.Notification) if n.event == "approval_requested"]
-    assert len(note) == 1 and note[0].action_id == a.id
+    note = [n for n in env.rows(m.OutboundMessage) if n.event == "approval_requested"]
+    assert len(note) == 1 and note[0].action_id == a.id and users[note[0].user_id] == "boss@x.com"
 
 
 def test_only_password_level_exposures_trigger_a_reset_request(env):
@@ -283,7 +266,7 @@ def test_only_password_level_exposures_trigger_a_reset_request(env):
     env.src.by_email[env.jane] = [HINTS]
     env.src.by_email[env.joe] = [SPAM]
     env.scan()
-    assert actions(env) == [] and len(env.rows(m.Ticket)) == 2
+    assert actions(env) == [] and env.rows(m.Ticket) == []
 
 
 def test_no_manager_means_alert_only(env):
@@ -322,20 +305,19 @@ def test_if_signing_out_fails_the_action_fails_and_goes_to_a_human(env, provider
     env.scan()
     provider.revoke_sessions = lambda email: (_ for _ in ()).throw(ProviderError("graph_403"))
     r = env.client.post(f"/actions/{actions(env)[0].id}/decision", json={"approve": True}, headers=hdr(env.key, "boss@x.com"))
-    assert r.json()["status"] == "failed"
-    assert env.rows(m.Ticket)[0].status == "escalated"
+    assert r.json()["status"] == "failed" and actions(env)[0].status == "failed"
+    assert [n.event for n in env.rows(m.OutboundMessage) if n.action_id == actions(env)[0].id] == ["approval_requested", "escalated"]       # the requester is told it did not complete
     assert "graph_403" in [a for a in env.rows(m.AuditLog) if a.event == "action.failed"][0].detail
 
 
-def test_the_reason_reaches_the_approval_screens_and_the_bots(env):
+def test_the_reason_reaches_the_approval_screen_and_the_bots_are_not_involved(env):
     configure(env, revoke_sessions=True)
-    register_workspace(env.client, env.tid, "T_LEAK")
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
     pending = env.client.get("/actions/pending", headers=hdr(env.key, "boss@x.com")).json()
     assert pending[0]["reason"] == "leak_alert" and pending[0]["revoke_sessions"] is True
-    feed = [n for n in env.client.get("/bot/notifications", headers=BOT).json() if n["event"] == "approval_requested"]
-    assert feed[0]["reason"] == "leak_alert" and feed[0]["revoke_sessions"] is True
+    assert [n for n in env.client.get("/bot/notifications", headers=BOT).json() if n["event"] == "approval_requested"] == []      # the chat bots are not involved
+    assert pending[0]["ticket_id"] is None and "Password reset for" in pending[0]["ticket_text"]
 
 
 # ---- settings endpoints
@@ -388,11 +370,11 @@ def test_exposures_are_invisible_to_other_tenants_and_non_admins(env, client, Se
     assert env.rows(m.Exposure)[0].status == "new"
 
 
-def test_the_alert_ticket_is_visible_to_admins_in_the_normal_list(env, client):
+def test_no_alert_ticket_is_made_in_the_helpdesk_list(env, client):
     env.src.by_email[env.jane] = [ADOBE]
     env.scan()
     r = client.get("/tickets", params={"category": "security_alert"}, headers=env.admin)
-    assert len(r.json()) == 1 and "Security alert" in r.json()[0]["text"]
+    assert r.json() == []
 
 
 # ---- running it

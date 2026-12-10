@@ -15,9 +15,10 @@ from app.keys import flags as FL
 from app.keys.records import KeyRecord
 from app.security import hash_key
 from app.security_core import findings as F
+from app.security_core import messages
 from app.security_core import notify as security_notify
 from app.security_core.adapters import record_scan
-from app.services import audit, notify
+from app.services import audit
 from app.watchdog.aws import AwsConnector, AwsError
 from app.watchdog.service import check_connection
 
@@ -183,10 +184,7 @@ def send_reminders(db: Session, tenant_id: int, now: datetime | None = None) -> 
             continue
         text = f"Reminder: the key {k.label}" + (f" ({k.name})" if k.name else "") + " is " + (
             "not used any more" if "unused" in codes else "due for rotation") + ". Please rotate or remove it, or tell IT if it is still needed."
-        t = m.Ticket(tenant_id=tenant_id, requester_id=k.owner_user_id, text=text, category="security_alert", status="escalated", classifier="rules")
-        db.add(t)
-        db.flush()
-        notify(db, tenant_id, k.owner_user_id, t.id, "key_reminder", detail=text[:500])
+        messages.queue(db, tenant_id, k.owner_user_id, "key_reminder", text[:500])
         k.last_reminded_at = now
         audit(db, tenant_id, "system", "keys.reminder_sent", "managed_key", k.id)
         sent += 1
@@ -211,16 +209,13 @@ def request_disable(db: Session, admin: m.User, key_id: int) -> m.ActionRequest:
         if json.loads(pend.params or "{}").get("key_id") == k.id:
             raise KeyError_("pending")
     text = f"Disable key {k.label}" + (f" ({k.name})" if k.name else "") + f" owned by {owner.name}: approval requested."
-    t = m.Ticket(tenant_id=admin.tenant_id, requester_id=admin.id, text=text, category="security_alert", status="waiting_approval", classifier="rules")
-    db.add(t)
-    db.flush()
-    a = m.ActionRequest(tenant_id=admin.tenant_id, ticket_id=t.id, action_type="disable_key", target_user_id=owner.id,
+    a = m.ActionRequest(tenant_id=admin.tenant_id, summary=text[:300], action_type="disable_key", target_user_id=owner.id,
                         requested_by_id=admin.id, approver_id=mgr_id, status="pending", expires_at=m.now() + APPROVAL_TTL,
                         params=json.dumps({"key_id": k.id, "key_label": k.label, "key_name": k.name[:100]}))
     db.add(a)
     db.flush()
     audit(db, admin.tenant_id, admin.email, "action.requested", "action", a.id, f"disable_key key_id={k.id} approver_id={mgr_id}")
-    notify(db, admin.tenant_id, mgr_id, t.id, "approval_requested", a.id)
+    messages.queue(db, admin.tenant_id, mgr_id, "approval_requested", "", a)
     return a
 
 

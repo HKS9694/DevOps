@@ -60,3 +60,13 @@ remove a module the plan includes: change the plan. We set plans with `PUT /admi
 
 ## Not covered yet
 Billing and prices; white-label/MSP dashboards; a per-user digest preference; email delivery tested only with a fake sender; the readiness module reports through its own page, not as findings.
+
+## EsySecure Watch on its own (no helpdesk tickets, no chat bots)
+EsySecure Watch no longer creates helpdesk tickets or uses the EsyIT Slack/Teams bots. It is being separated from EsyIT Manage, which moves to its own repository.
+- **Telling the admins:** the shared alerts (email to every administrator, plus any alert destination: Slack, Teams, Jira, ServiceNow, Zoho Desk, webhook).
+- **Telling one person:** `app/security_core/messages.py` queues an email in `outbound_messages` (the approver who must decide, the requester when it was decided, the employee whose
+  work email appeared in a breach if the company allows it, a key owner, the admin who asked for a test restore). Same outbox rules as the alerts: queued in the same transaction as the
+  change, sent by the delivery job, a failed send never loses the change. The only link in such an email is the identity provider's own password-reset page.
+- **Approvals:** `ActionRequest.ticket_id` is optional and `summary` holds the one-line, non-secret description the approver sees on the Approvals page (EsySecure Watch menu).
+  The rules are unchanged: a named approver, an expiry, no self-approval, every decision audited.
+- A test (`tests/test_security_messages.py`) fails if an EsySecure Watch module starts creating tickets or chat notifications again.

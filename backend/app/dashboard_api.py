@@ -137,10 +137,10 @@ def pending_approvals(user: m.User = Depends(current_user), db: Session = Depend
     for a in rows:
         if as_utc(a.expires_at) <= now:
             continue                                  # expired: can no longer be decided
-        ticket = db.get(m.Ticket, a.ticket_id)
+        ticket = db.get(m.Ticket, a.ticket_id) if a.ticket_id else None
         out.append(_approval(db, a) | {
             "ticket_id": a.ticket_id, "requester_name": db.get(m.User, a.requested_by_id).name,
-            "created_at": iso(a.created_at), "ticket_text": ticket.text})
+            "created_at": iso(a.created_at), "ticket_text": ticket.text if ticket else (a.summary or "")})
     return out
 
 

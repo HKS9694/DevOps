@@ -97,18 +97,13 @@ def request_fix(finding_id: int, user: m.User = Depends(security_admin), db: Ses
     if pending is not None:
         raise HTTPException(409, "a password reset for this person is already waiting for approval")
     tenant = db.get(m.Tenant, user.tenant_id)
-    ticket = m.Ticket(tenant_id=user.tenant_id, requester_id=target.id, category="security_alert", status="escalated", classifier="rules",
-                      text=f"Security: a password reset for {target.name} was requested by {user.name or user.email} because their address appears in the {exposure.breach_name} breach.")
-    db.add(ticket)
-    db.flush()
-    audit(db, user.tenant_id, user.email, "ticket.created", "ticket", ticket.id, "security_alert")
-    action = request_password_reset(db, tenant, target, ticket)
+    action = request_password_reset(db, tenant, target)
     if action is None:
         db.rollback()
         raise HTTPException(409, "this person has no manager to approve a reset; ask an IT administrator to handle it")
     audit(db, user.tenant_id, user.email, "security.fix_requested", "security_finding", f.id, f"{f.module} password_reset action {action.id}")
     db.commit()
-    return {"ticket_id": ticket.id, "action_id": action.id, "status": "waiting_approval"}
+    return {"action_id": action.id, "status": "waiting_approval"}
 
 
 @router.get("/risk")

@@ -16,9 +16,11 @@ from app.cloud.azure import READER, FakeAzureArm, RoleDef
 from app.cloud.azure_cost import Advice, Disk, FakeAzureCostData
 from app.cloud.azure_provider import AzureProvider
 from app.cloud.provider import FakeProvider, build_registry
+from app.security_core import notify as security_notify
 from app.watchdog.catalogue import CURATED_CHECKS
 from app.watchdog.scanner import AzureTarget, EcsScanRunner, ProwlerRunner, ScanError, parse_prowler
 from app.watchdog.service import ScanRefused, run_scan
+from tests.fake_email import FakeEmailSender
 
 SUB1 = "11111111-1111-1111-1111-111111111111"
 SUB2 = "22222222-2222-2222-2222-222222222222"
@@ -397,8 +399,11 @@ def test_an_azure_alert_names_azure_and_the_card_says_azure(Session, tid):
         db.add(m.User(tenant_id=tid, email="a@x.com", name="A", is_admin=True))
         db.commit()
         run_scan(db, tid, None, None, providers={"azure": prov}, kinds=("security",))
-        t = db.scalar(select(m.Ticket).where(m.Ticket.category == "security_alert"))
-    assert "Azure account" in t.text and "Remote login (SSH) open to the internet" in t.text and "AWS" not in t.text
+        sender = FakeEmailSender()
+        security_notify.deliver_queued(db, sender)
+        assert db.scalars(select(m.Ticket)).all() == []                                 # EsySecure Watch makes no helpdesk ticket
+    body = " ".join(b for _, _, b in sender.sent)
+    assert sender.sent and "Remote login (SSH) open to the internet" in body and "AWS" not in body
 
 
 def test_the_registry_has_azure_only_when_the_runner_can_scan_it_and_aws_stays_separate():

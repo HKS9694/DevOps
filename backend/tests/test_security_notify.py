@@ -39,26 +39,24 @@ def alerts(db, **kw):
 
 
 # ---- instant alerts
-def test_high_and_critical_findings_queue_an_email_per_admin_and_a_chat_ticket_for_new_modules(db):
+def test_high_and_critical_findings_queue_an_email_per_admin_and_nothing_else(db):
     f = make(db, severity="critical")
     assert notify.queue_instant(db, 1, [f]) == 1
     db.commit()
     emails = alerts(db, channel="email")
     assert sorted(a.mode for a in emails) == ["instant", "instant"] and all(a.status == "queued" for a in emails)
     assert {db.get(m.User, a.recipient_id).email for a in emails} == {"admin@a.com", "admin2@a.com"}      # admins only, not employees
-    t = db.scalars(select(m.Ticket)).one()
-    assert t.category == "security_alert" and t.status == "escalated" and "Key unused" in t.text
-    assert sorted(n.event for n in db.scalars(select(m.Notification))) == ["security_alert", "security_alert"]
+    assert db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.Notification)).all() == [] and alerts(db, channel="chat") == []   # no helpdesk ticket, no chat bot
     assert f.alerted_at is not None
 
 
-def test_modules_that_already_raise_their_own_chat_alert_only_get_the_email(db):
-    for module in ("leaks", "cloud"):
+def test_every_module_only_gets_the_email(db):
+    for module in ("leaks", "cloud", "keys", "backups"):
         f = make(db, module=module, key=module)
         notify.queue_instant(db, 1, [f])
     db.commit()
     assert db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.Notification)).all() == []
-    assert len(alerts(db, channel="email")) == 4 and alerts(db, channel="chat") == []
+    assert len(alerts(db, channel="email")) == 8 and alerts(db, channel="chat") == []
 
 
 @pytest.mark.parametrize("severity", ["medium", "low"])

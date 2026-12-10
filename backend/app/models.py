@@ -91,7 +91,8 @@ class ActionRequest(Base):
     __tablename__ = "action_requests"
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
-    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"), nullable=True)      # empty for approvals raised by EsySecure Watch
+    summary: Mapped[str | None] = mapped_column(String(300), nullable=True)                      # non-secret one-liner shown to the approver when there is no ticket
     action_type: Mapped[str] = mapped_column(String(50))
     target_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -860,3 +861,20 @@ class CostLine(Base):
     monthly_usd: Mapped[float | None] = mapped_column(Float, nullable=True)       # empty = price not known
     basis: Mapped[str] = mapped_column(String(200), default="")
     items: Mapped[str] = mapped_column(String(400), default="")                    # a few resource ids, comma separated
+
+
+class OutboundMessage(Base):
+    """An email to one person from EsySecure Watch (outbox: queued, then sent or failed). Subject and body are non-secret text built when it was queued."""
+    __tablename__ = "outbound_messages"
+    __table_args__ = (Index("ix_outmsg_status", "status", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    event: Mapped[str] = mapped_column(String(40))
+    action_id: Mapped[int | None] = mapped_column(nullable=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(8), default="queued")      # queued | sent | failed
+    reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

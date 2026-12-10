@@ -151,8 +151,8 @@ def test_disable_goes_through_the_approval_flow_and_changes_nothing_by_itself(t,
     assert approve(t, aid).json() == {"status": "done"}
     with Session() as db:
         assert db.get(m.ManagedKey, kid).status == "disable_approved"
-        n = db.scalar(select(m.Notification).where(m.Notification.action_id == aid, m.Notification.event == "resolved"))
-        assert "Certificates & secrets" in n.detail
+        n = db.scalar(select(m.OutboundMessage).where(m.OutboundMessage.action_id == aid, m.OutboundMessage.event == "resolved"))
+        assert "Certificates & secrets" in n.body and db.scalars(select(m.Ticket)).all() == []
         events = [a.event for a in db.scalars(select(m.AuditLog).where(m.AuditLog.tenant_id == t.tid))]
         assert {"action.requested", "action.approved", "keys.disable_approved", "action.executed"} <= set(events)
     assert t.provider.disabled == set()                                                # no provider call was ever made
@@ -183,7 +183,7 @@ def test_reminders_once_per_period_for_owned_flagged_keys(t, Session):
         assert S.send_reminders(db, t.tid) == 0
         assert S.send_reminders(db, t.tid, now=m.now() + timedelta(days=31)) == 1
         db.commit()
-        assert len(db.scalars(select(m.Notification).where(m.Notification.event == "key_reminder")).all()) == 2
+        assert len(db.scalars(select(m.OutboundMessage).where(m.OutboundMessage.event == "key_reminder")).all()) == 2
 
 
 def test_permissions_and_plan_gate(t, client, Session, provider):

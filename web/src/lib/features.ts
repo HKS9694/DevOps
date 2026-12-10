@@ -6,5 +6,5 @@ export function esyitEnabled(): boolean {
   return process.env.ESYIT_MANAGE_ENABLED !== "false";
 }
 
-/** The dashboard pages that belong to EsyIT Manage only (Settings stays: it is the company's own settings). */
-export const ESYIT_ONLY_PATH = /^\/(tickets|approvals|qa)(\/|$)/;
+/** The dashboard pages that belong to EsyIT Manage only. Settings stays (the company's own settings) and so does Approvals: EsySecure Watch has its own approvals now. */
+export const ESYIT_ONLY_PATH = /^\/(tickets|qa)(\/|$)/;

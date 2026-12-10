@@ -1,8 +1,8 @@
 """Alerts for the shared findings layer, outbox style (like the bot notifications): scans only QUEUE alerts, in the
 same transaction as the finding; a separate delivery step sends them and records the outcome.
 
-- High and critical findings alert at once: an email to the company admins, plus (for modules that do not already
-  raise their own ticket and chat message, i.e. every new module) a security-alert ticket and chat notification.
+- High and critical findings alert at once: an email to the company admins, and a message to every alert destination whose rule matches
+  (Slack, Teams, a ticketing tool, a webhook). EsySecure Watch creates no helpdesk tickets and uses no EsyIT chat bot.
 - Everything else waits for the daily digest (also emailed to the admins).
 - A failed email never loses a finding: it is recorded as failed and the finding goes into the next digest.
 Recipients are the company's administrators. Messages carry titles and ids that an admin may see, never secrets.
@@ -17,13 +17,11 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.alerts import delivery as alert_delivery
 from app.emailer import EmailError, EmailSender
-from app.security_core import scoring
+from app.security_core import messages, scoring
 from app.security_core.findings import ACTIVE
 from app.security_core.plans import module_enabled
-from app.services import audit, notify
 
 INSTANT = ("high", "critical")
-OWN_CHAT = {"leaks", "cloud"}              # these modules already raise their own ticket and chat message
 MAX_LISTED = 20
 ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
@@ -46,18 +44,6 @@ def queue_instant(db: Session, tenant_id: int, findings: list[m.SecurityFinding]
         return 0
     now = m.now()
     ids = [f.id for f in todo]
-    generic = [f for f in todo if f.module not in OWN_CHAT]
-    if generic:
-        titles = "; ".join(f.title for f in generic[:3]) + (f"; and {len(generic) - 3} more" if len(generic) > 3 else "")
-        ticket = m.Ticket(tenant_id=tenant_id, requester_id=admins[0].id, category="security_alert", status="escalated", classifier="rules",
-                          text=f"Security alert: {len(generic)} new high-severity finding(s): {titles}. Review them on the Security page. Advisory only.")
-        db.add(ticket)
-        db.flush()
-        audit(db, tenant_id, "system", "ticket.created", "ticket", ticket.id, "security_alert")
-        for a in admins:
-            notify(db, tenant_id, a.id, ticket.id, "security_alert", detail=f"{len(generic)} new high-severity finding(s): {titles}"[:500])
-            db.add(m.SecurityAlert(tenant_id=tenant_id, finding_ids=json.dumps([f.id for f in generic]), channel="chat", mode="instant",
-                                   recipient_id=a.id, status="sent", sent_at=now))
     for a in admins:
         db.add(m.SecurityAlert(tenant_id=tenant_id, finding_id=ids[0], finding_ids=json.dumps(ids), channel="email", mode="instant",
                                recipient_id=a.id, status="queued"))
@@ -103,6 +89,7 @@ def _compose(db: Session, tenant_id: int, alert: m.SecurityAlert) -> tuple[str, 
 def deliver_queued(db: Session, sender: EmailSender | None, limit: int = 200) -> dict:
     """Send queued email alerts. With no sender configured nothing is sent and nothing is lost: alerts stay queued."""
     out = {"sent": 0, "failed": 0, "waiting": 0}
+    messages.deliver(db, sender, limit)                  # emails to single people (approvers, key owners, ...) go out with the alerts
     queued = list(db.scalars(select(m.SecurityAlert).where(m.SecurityAlert.channel == "email", m.SecurityAlert.status == "queued")
                              .order_by(m.SecurityAlert.id).limit(limit)))
     if sender is None:

@@ -12,7 +12,8 @@ from app import models as m
 from app.agents import engine as E
 from app.redaction import redact_secrets
 from app.security import hash_key
-from app.services import audit, notify
+from app.security_core import messages
+from app.services import audit
 
 APPROVAL_TTL = timedelta(hours=24)
 MAX_AGENTS = 20
@@ -116,18 +117,15 @@ def authorize(db: Session, agent: m.AiAgent, tool: str, summary: str | None, unt
     out = {"decision": d.outcome, "reason": d.reason, "decision_id": log.id}
     if d.outcome == "pending_approval":
         owner = owner_of(db, agent)
-        t = m.Ticket(tenant_id=agent.tenant_id, requester_id=owner.id, category="security_alert", status="waiting_approval", classifier="rules",
-                     text=f"AI agent '{agent.name}' wants to run '{log.tool}' ({row.risk} risk)" + (f": {log.summary}" if log.summary else "") + ". It waits for approval.")
-        db.add(t)
-        db.flush()
-        req = m.ActionRequest(tenant_id=agent.tenant_id, ticket_id=t.id, action_type="agent_action", target_user_id=owner.id, requested_by_id=owner.id,
+        what = f"AI agent '{agent.name}' wants to run '{log.tool}' ({row.risk} risk)" + (f": {log.summary}" if log.summary else "")
+        req = m.ActionRequest(tenant_id=agent.tenant_id, summary=what[:300], action_type="agent_action", target_user_id=owner.id, requested_by_id=owner.id,
                               approver_id=approver.id, status="pending", expires_at=now + APPROVAL_TTL,
                               params=json.dumps({"agent_id": agent.id, "agent_name": agent.name[:80], "tool": log.tool, "risk": row.risk, "summary": log.summary}))
         db.add(req)
         db.flush()
         db.add(m.AgentApproval(tenant_id=agent.tenant_id, agent_id=agent.id, agent_action_id=log.id, action_request_id=req.id))
         audit(db, agent.tenant_id, f"agent:{agent.id}", "action.requested", "action", req.id, f"agent_action tool={log.tool} approver_id={approver.id}")
-        notify(db, agent.tenant_id, approver.id, t.id, "approval_requested", req.id)
+        messages.queue(db, agent.tenant_id, approver.id, "approval_requested", "", req)
         out["expires_at"] = req.expires_at.isoformat()
     return out
 

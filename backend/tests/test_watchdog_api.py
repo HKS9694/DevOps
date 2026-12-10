@@ -92,14 +92,12 @@ def test_scan_end_to_end_findings_cards_summary_and_alert(rig):
     assert s["open_security"] == {"high": 3, "medium": 0, "low": 1} and s["open_cost"] == 1 and s["est_monthly_saving_cents"] == 800
     assert s["advisory_score"] == 100 - 45 - 1 and "not a certification" in s["note"].lower()
 
-    # one alert ticket per scan, for the high findings only, to the admins only
-    tickets = rows(rig.Session, m.Ticket)
-    assert len(tickets) == 1 and tickets[0].category == "security_alert" and tickets[0].status == "escalated"
-    assert "3 new high-severity issues" in tickets[0].text and "Nothing was changed automatically" in tickets[0].text
-    notes = rows(rig.Session, m.Notification)
-    assert [n.event for n in notes] == ["watchdog_alert"] and "3 new high-severity" in notes[0].detail
+    # EsySecure Watch makes no helpdesk ticket and uses no chat bot: the shared alert (email to the admins only) carries it
+    assert rows(rig.Session, m.Ticket) == [] and rows(rig.Session, m.Notification) == []
+    alerts = [x for x in rows(rig.Session, m.SecurityAlert) if x.channel == "email" and x.mode == "instant"]
+    assert alerts and all(x.status == "queued" for x in alerts)
     with rig.Session() as db:
-        assert db.get(m.User, notes[0].user_id).is_admin
+        assert all(db.get(m.User, x.recipient_id).is_admin for x in alerts)
     assert sum(1 for x in rows(rig.Session, m.WatchdogFinding) if x.alerted_at) == 3
 
 
@@ -108,12 +106,13 @@ def test_no_alert_without_new_high_findings_and_none_on_a_rescan(rig):
     e.connect()
     rig.runner.results = [RawFinding(S3, "b1", "us-east-1", "low", True)]
     scan(rig, e)
-    assert rows(rig.Session, m.Ticket) == []
+    assert rows(rig.Session, m.SecurityAlert) == []
     rig.runner.results = [RawFinding(SG, "sg-1", "us-east-1", "high", True)]
     with rig.Session() as db:
         run_scan(db, e.tid, rig.aws, rig.runner, enforce_interval=False)
         run_scan(db, e.tid, rig.aws, rig.runner, enforce_interval=False)
-    assert len(rows(rig.Session, m.Ticket)) == 1
+        admins = len(db.scalars(select(m.User).where(m.User.tenant_id == e.tid, m.User.is_admin.is_(True))).all())
+    assert len([x for x in rows(rig.Session, m.SecurityAlert) if x.mode == "instant"]) == admins          # told once per admin, not again on the rescan
 
 
 def test_scan_refusals(rig):
@@ -208,7 +207,7 @@ def test_tenant_isolation_of_scans_findings_and_summary(rig):
     fid = h(a, "/security/aws/findings")[0]["id"]
     assert rig.client.post(f"/security/aws/findings/{fid}/acknowledge", headers=b.admin).status_code == 404
     assert rows(rig.Session, m.WatchdogFinding)[0].status == "new"
-    assert {t.tenant_id for t in rows(rig.Session, m.Ticket)} == {a.tid}
+    assert {x.tenant_id for x in rows(rig.Session, m.SecurityAlert)} == {a.tid}
 
 
 def test_nothing_sensitive_is_stored(rig):
@@ -217,6 +216,6 @@ def test_nothing_sensitive_is_stored(rig):
     rig.runner.results = [RawFinding(SG, "sg-1", "us-east-1", "high", True)]
     scan(rig, e)
     blob = " ".join(f"{a.event} {a.detail}" for a in rows(rig.Session, m.AuditLog))
-    blob += " ".join(str(vars(f)) for f in rows(rig.Session, m.WatchdogFinding)) + " ".join(t.text for t in rows(rig.Session, m.Ticket))
+    blob += " ".join(str(vars(f)) for f in rows(rig.Session, m.WatchdogFinding)) + " ".join(x.subject + x.body for x in rows(rig.Session, m.OutboundMessage))
     for secret in ("AKIAFAKEFAKEFAKE", "fake-secret", "fake-token", rig.client.get("/security/aws", headers=e.admin).json()["external_id"]):
         assert secret not in blob

@@ -76,7 +76,9 @@ def test_high_risk_waits_for_the_named_approver_then_is_single_use(t):
         a = db.scalar(select(m.ActionRequest))
         assert (a.action_type, a.status) == ("agent_action", "pending") and db.get(m.User, a.approver_id).email == "boss@x.com"
         aid = a.id
-        assert db.scalar(select(m.Notification).where(m.Notification.action_id == aid)).event == "approval_requested"
+        mail = db.scalar(select(m.OutboundMessage).where(m.OutboundMessage.action_id == aid))
+        assert mail.event == "approval_requested" and db.get(m.User, mail.user_id).email == "boss@x.com" and "send_bulk_email" in mail.subject
+        assert a.ticket_id is None and db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.Notification)).all() == []     # no helpdesk ticket, no chat bot
     assert t.client.post(f"/actions/{aid}/decision", json={"approve": True}, headers=t.admin).status_code == 403          # the owner cannot approve
     assert t.client.post(f"/actions/{aid}/decision", json={"approve": True}, headers=t.emp).status_code == 403
     assert t.decision(did).json() == {"status": "pending"}

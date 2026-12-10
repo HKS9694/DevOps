@@ -66,9 +66,11 @@ test.describe("leaked password alerts (company admin)", () => {
     await expect(page.getByLabel(/sign the employee out/i)).toBeChecked();
   });
 
-  test("the alert ticket is categorised and visible to the admin", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/tickets?category=security_alert");
+  test("the exposure is on the Leaked passwords page and no helpdesk ticket is made for it", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/security");
     await expect(page.locator("main").getByText(/jane@leaky-e2e\.com/).first()).toBeVisible();
+    await page.goto("/tickets?category=security_alert");
+    await expect(page.locator("main").getByText(/jane@leaky-e2e\.com/)).toHaveCount(0);
   });
 
   test("employees and other companies do not get the page; the nav hides it", async ({ page }) => {

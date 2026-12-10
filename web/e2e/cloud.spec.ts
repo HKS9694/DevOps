@@ -94,9 +94,9 @@ test.describe("cloud watchdog (company admin)", () => {
     await expect(page.getByText("Advisory score")).toBeVisible();
     await expect(page.getByText(/Possible monthly saving/)).toBeVisible();
 
-    // an alert ticket was raised for the high finding
+    // EsySecure Watch raises no helpdesk ticket: the admins are told by the shared alerts (email and alert destinations)
     await page.goto("/tickets?category=security_alert");
-    await expect(page.locator("main").getByText(/Cloud Watchdog found 1 new high-severity issue/).first()).toBeVisible();
+    await expect(page.locator("main").getByText(/Cloud Watchdog found/)).toHaveCount(0);
 
     await page.goto("/cloud?tab=findings");
     await page.getByLabel("Type").selectOption("cost");

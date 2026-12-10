@@ -44,7 +44,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
               <h2 className="text-lg font-semibold">{ACTION_LABEL[p.action_type] ?? p.action_type}</h2>
               <p className="mt-1">{describeRequest(p)}</p>
               <p className="mt-2 break-words text-sm text-slate-800">
-                Ticket <Link href={`/tickets/${p.ticket_id}`} className="underline">#{p.ticket_id}</Link>: “{excerpt(p.ticket_text, 140)}” · decide by {formatDate(p.expires_at)}
+                {p.ticket_id === null
+                  ? <>{excerpt(p.ticket_text, 160)} · decide by {formatDate(p.expires_at)}</>
+                  : <>Ticket <Link href={`/tickets/${p.ticket_id}`} className="underline">#{p.ticket_id}</Link>: “{excerpt(p.ticket_text, 140)}” · decide by {formatDate(p.expires_at)}</>}
               </p>
               <form action={decide} className="mt-3">
                 <input type="hidden" name="id" value={p.id} />

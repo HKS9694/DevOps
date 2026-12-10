@@ -210,9 +210,9 @@ def test_approved_test_restores_measures_cleans_up_and_tells_the_requester(rig):
     with rig.Session() as db:
         r = db.scalar(select(m.BackupResource))
         assert r.measured_restore_seconds == 60
-        n = db.scalar(select(m.Notification).where(m.Notification.event == "restore_result"))
-        assert "worked" in n.detail and "deleted again" in n.detail
-        assert db.get(m.Ticket, db.scalar(select(m.ActionRequest)).ticket_id).status == "resolved"
+        n = db.scalar(select(m.OutboundMessage).where(m.OutboundMessage.event == "restore_result"))
+        assert "worked" in n.body and "deleted again" in n.body and db.get(m.User, n.user_id).is_admin
+        assert db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.Notification)).all() == []
         events = {a.event for a in db.scalars(select(m.AuditLog))}
         assert {"action.requested", "action.approved", "restore.approved", "restore.started", "restore.cleanup_verified", "restore.succeeded"} <= events
         assert not db.scalars(select(m.SecurityFinding).where(m.SecurityFinding.dedupe_key.like("backup:restore:%"))).all()
@@ -237,9 +237,8 @@ def test_failures_are_reason_codes_and_always_clean_up(rig, statuses, error, rea
     t = rig.tests()[0]
     assert (t.status, t.reason, t.cleanup) == ("failed", reason, "done") and rig.session.instances == {}
     with rig.Session() as db:
-        n = db.scalar(select(m.Notification).where(m.Notification.event == "restore_result"))
-        assert "did not complete" in n.detail and "production account" in n.detail
-        assert db.get(m.Ticket, db.scalar(select(m.ActionRequest)).ticket_id).status == "escalated"
+        n = db.scalar(select(m.OutboundMessage).where(m.OutboundMessage.event == "restore_result"))
+        assert "did not complete" in n.body and "production account" in n.body
         assert db.scalar(select(m.BackupResource)).measured_restore_seconds is None
 
 

@@ -1,7 +1,7 @@
 import { ACTION_LABEL } from "./labels";
 
 export type Pending = {
-  id: number; action_type: string; ticket_id: number; ticket_text: string; requester_name: string;
+  id: number; action_type: string; ticket_id: number | null; ticket_text: string; requester_name: string;
   target_name: string; group_name: string | null; expires_at: string; reason?: string | null; revoke_sessions?: boolean; key_label?: string | null; key_name?: string | null; resource_name?: string | null; agent_name?: string | null; tool?: string | null; risk?: string | null; summary?: string | null;
 };
 

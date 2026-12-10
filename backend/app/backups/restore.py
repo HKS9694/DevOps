@@ -18,7 +18,8 @@ from app.backups.records import TYPES  # noqa: F401  (documented list of resourc
 from app.backups.sandbox import ID_RE, RUN_PREFIX, SandboxConnector, SandboxSession
 from app.integrations import ProviderError
 from app.security_core import findings as F
-from app.services import audit, notify
+from app.security_core import messages
+from app.services import audit
 from app.watchdog.aws import AwsError
 from app.watchdog.roles import ACCOUNT_RE, DATA_READ, READ_NAME, parse_role_arn
 
@@ -161,21 +162,18 @@ def request_restore(db: Session, admin: m.User, resource_id: int) -> tuple[m.Res
     approver = db.scalar(select(m.User).where(m.User.tenant_id == admin.tenant_id, m.User.is_admin.is_(True), m.User.id != admin.id).order_by(m.User.id))
     if approver is None:
         raise RestoreError("no_approver")
-    t = m.Ticket(tenant_id=admin.tenant_id, requester_id=admin.id, category="security_alert", status="waiting_approval", classifier="rules",
-                 text=f"Test restore of {r.name}: approval requested. It creates a temporary database in the sandbox account and deletes it afterwards.")
-    db.add(t)
-    db.flush()
     test = m.RestoreTest(tenant_id=admin.tenant_id, resource_id=r.id, requested_by=admin.email, status="requested")
     db.add(test)
     db.flush()
-    a = m.ActionRequest(tenant_id=admin.tenant_id, ticket_id=t.id, action_type="restore_test", target_user_id=admin.id, requested_by_id=admin.id,
+    a = m.ActionRequest(tenant_id=admin.tenant_id, action_type="restore_test",
+                        summary=f"Test restore of {r.name}: it creates a temporary database in the sandbox account and deletes it afterwards"[:300], target_user_id=admin.id, requested_by_id=admin.id,
                         approver_id=approver.id, status="pending", expires_at=m.now() + APPROVAL_TTL,
                         params=json.dumps({"test_id": test.id, "resource_name": r.name[:100]}))
     db.add(a)
     db.flush()
     test.action_id = a.id
     audit(db, admin.tenant_id, admin.email, "action.requested", "action", a.id, f"restore_test test_id={test.id} approver_id={approver.id}")
-    notify(db, admin.tenant_id, approver.id, t.id, "approval_requested", a.id)
+    messages.queue(db, admin.tenant_id, approver.id, "approval_requested", "", a)
     return test, a
 
 
@@ -227,15 +225,12 @@ def _finish(db: Session, test: m.RestoreTest, status: str, reason: str | None, s
     a = _action(db, test)
     if a is None:
         return
-    t = db.scalar(select(m.Ticket).where(m.Ticket.id == a.ticket_id, m.Ticket.tenant_id == test.tenant_id))
     if status == "succeeded":
         mins = max(1, round((seconds or 0) / 60))
         text = f"Test restore of {resource.name} worked: the restored database was available after about {mins} minutes and was deleted again."
-        t.status, t.resolved_at = "resolved", m.now()
     else:
         text = f"Test restore of {resource.name} did not complete ({(reason or 'failed').replace('_', ' ')}). Nothing was changed in your production account."
-        t.status = "escalated"
-    notify(db, test.tenant_id, t.requester_id, t.id, "restore_result", a.id, text[:500])
+    messages.queue(db, test.tenant_id, a.requested_by_id, "restore_result", text[:500], a)
 
 
 def run_restore(db: Session, test_id: int, connector: SandboxConnector, sleep=time.sleep, clock=time.monotonic,

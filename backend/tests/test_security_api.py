@@ -94,7 +94,9 @@ def test_fix_asks_the_manager_to_approve_and_changes_nothing_itself(env, client)
         users = {u.id: u.email for u in db.scalars(select(m.User))}
         assert (a.action_type, a.status, users[a.approver_id], users[a.target_user_id]) == ("password_reset", "pending", "boss@x.com", env.jane)
         assert json.loads(a.params)["reason"] == "leak_alert"
-        assert any(n.event == "approval_requested" and n.action_id == a.id for n in db.scalars(select(m.Notification)))
+        mail = [n for n in db.scalars(select(m.OutboundMessage)) if n.event == "approval_requested" and n.action_id == a.id]
+        assert len(mail) == 1 and users[mail[0].user_id] == "boss@x.com" and a.ticket_id is None and "Password reset for" in a.summary
+        assert db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.Notification)).all() == []
         assert "security.fix_requested" in [x.event for x in db.scalars(select(m.AuditLog))]
     # the person who asked cannot approve it themselves, and asking twice is refused
     assert client.post(f"/security/findings/{f['id']}/fix", headers=env.admin).status_code == 409
@@ -114,7 +116,7 @@ def test_fix_is_refused_where_there_is_no_automatic_fix_or_no_manager_or_nothing
     assert r.status_code == 409 and "manager" in r.json()["detail"]
     with env.Session() as db:
         assert db.scalars(select(m.ActionRequest)).all() == []         # nothing was created
-        assert not any(t_.text.startswith("Security: a password reset") for t_ in db.scalars(select(m.Ticket)))
+        assert db.scalars(select(m.Ticket)).all() == [] and db.scalars(select(m.OutboundMessage)).all() == []
     client.post(f"/security/findings/{adobe_lone['id']}/status", json={"status": "fixed"}, headers=env.admin)
     assert client.post(f"/security/findings/{adobe_lone['id']}/fix", headers=env.admin).status_code == 409
 

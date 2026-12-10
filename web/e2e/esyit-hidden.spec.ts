@@ -32,12 +32,14 @@ test.describe("EsyIT Manage switched off", () => {
     await signIn(page, "admin@acme.test", "/overview");
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav.getByRole("link", { name: "Overview" })).toBeVisible();
-    for (const n of ["Tickets", "Approvals", "Quality report"]) await expect(nav.getByRole("link", { name: n })).toHaveCount(0);
+    for (const n of ["Tickets", "Quality report"]) await expect(nav.getByRole("link", { name: n })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Open EsyIT Manage/ })).toHaveCount(0);
+    await nav.getByRole("link", { name: "Approvals" }).click();                                   // EsySecure Watch has its own approvals page
+    await expect(page.getByRole("heading", { name: "Approvals", level: 1 })).toBeVisible();
     await nav.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByText("EsySecure Watch").first()).toBeVisible();
-    for (const p of ["/tickets", "/approvals", "/qa"]) {
+    for (const p of ["/tickets", "/qa"]) {
       await page.goto(p);
       await expect(page).toHaveURL(/\/overview$/);
     }

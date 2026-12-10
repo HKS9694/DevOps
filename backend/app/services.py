@@ -16,6 +16,7 @@ from app.ai import TicketAI
 from app.classifier import classify
 from app.integrations import ProviderError, ProviderFactory
 from app.redaction import redact_secrets
+from app.security_core import messages
 
 APPROVAL_TTL = timedelta(hours=24)
 
@@ -57,6 +58,14 @@ def provider_service_error(e: ProviderError) -> ServiceError:
     if reason.startswith("invalid_"):
         return ServiceError(422, reason)
     return ServiceError(502, f"identity provider error: {reason}")
+
+
+def _tell_requester(db: Session, a: m.ActionRequest, ticket: m.Ticket | None, event: str, detail: str | None = None) -> None:
+    """Tell the person who asked how it went. A helpdesk ticket goes through the chat bots; an approval raised by EsySecure Watch has no ticket and goes by email."""
+    if ticket is not None:
+        notify(db, a.tenant_id, ticket.requester_id, ticket.id, event, a.id, detail)
+    else:
+        messages.queue(db, a.tenant_id, a.requested_by_id, event, detail or "", a)
 
 
 def _execute(provider, a: m.ActionRequest, target: m.User) -> str | None:
@@ -147,19 +156,21 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
     if a.status != "pending":
         raise ServiceError(409, f"action already {a.status}")
     follow_up = None
-    ticket = db.get(m.Ticket, a.ticket_id)
+    ticket = db.get(m.Ticket, a.ticket_id) if a.ticket_id else None
     if m.now() > a.expires_at.replace(tzinfo=a.expires_at.tzinfo or m.now().tzinfo):
         a.status = "expired"
-        ticket.status = "escalated"
+        if ticket:
+            ticket.status = "escalated"
         audit(db, a.tenant_id, "system", "action.expired", "action", a.id)
-        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
+        _tell_requester(db, a, ticket, "escalated")
         db.commit()
         raise ServiceError(410, "approval expired")
     if not approve:
         a.status = "rejected"
-        ticket.status = "escalated"
+        if ticket:
+            ticket.status = "escalated"
         audit(db, a.tenant_id, user.email, "action.rejected", "action", a.id)
-        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
+        _tell_requester(db, a, ticket, "escalated")
         db.commit()
         return {"status": a.status}
     audit(db, a.tenant_id, user.email, "action.approved", "action", a.id)
@@ -177,17 +188,20 @@ def decide_action(db: Session, user: m.User, action_id: int, approve: bool,
         else:
             provider = provider_for(db, a.tenant_id)
             detail = _execute(provider, a, target)
-        a.status, ticket.status = "done", "resolved"
-        ticket.resolved_at = m.now()
-        if a.action_type == "restore_test":      # approved, but the test itself still has to run
-            ticket.status, ticket.resolved_at = "open", None
+        a.status = "done"
+        if ticket:
+            ticket.status, ticket.resolved_at = "resolved", m.now()
+            if a.action_type == "restore_test":      # approved, but the test itself still has to run
+                ticket.status, ticket.resolved_at = "open", None
         audit(db, a.tenant_id, "system", "action.executed", "action", a.id, a.action_type)
-        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "resolved", a.id, detail)
+        _tell_requester(db, a, ticket, "resolved", detail)
     except ProviderError as e:
-        a.status, ticket.status = "failed", "escalated"
+        a.status = "failed"
+        if ticket:
+            ticket.status = "escalated"
         audit(db, a.tenant_id, "system", "action.failed", "action", a.id,
               f"provider error: {str(e)[:100]}")
-        notify(db, a.tenant_id, ticket.requester_id, ticket.id, "escalated", a.id)
+        _tell_requester(db, a, ticket, "escalated")
     db.commit()
     if follow_up is not None and a.status == "done":
         follow_up()                                   # only after the decision is safely stored

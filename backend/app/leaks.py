@@ -20,10 +20,10 @@ from app import models as m
 from app.breach import Breach, BreachSource, BreachSourceError
 from app.domains import DnsResolver, email_domain_of, recheck_verified, verified_domains
 from app.exposures import record_exposures
-from app.security_core import adapters
+from app.security_core import adapters, messages
 from app.security_core import notify as security_notify
 from app.security_core.plans import enabled_clause
-from app.services import APPROVAL_TTL, audit, notify
+from app.services import APPROVAL_TTL, audit
 
 DEFAULT_MAX_LOOKUPS = 2000
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -152,54 +152,37 @@ def _names(exposures: list[m.Exposure]) -> str:
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
-def request_password_reset(db: Session, tenant: m.Tenant, user: m.User, ticket: m.Ticket) -> m.ActionRequest | None:
+def request_password_reset(db: Session, tenant: m.Tenant, user: m.User) -> m.ActionRequest | None:
     """A password-reset request for the manager to approve (never applied before approval; the tenant's opt-in decides
     whether it also signs the user out everywhere). None when the user has no manager other than themselves."""
     if not user.manager_id or user.manager_id == user.id:
         return None
     params = {"reason": "leak_alert", "revoke_sessions": bool(tenant.leak_revoke_sessions)}
     action = m.ActionRequest(
-        tenant_id=tenant.id, ticket_id=ticket.id, action_type="password_reset",
+        tenant_id=tenant.id, action_type="password_reset", summary=f"Password reset for {user.name or user.email} after a leaked-password alert"[:300],
         target_user_id=user.id, requested_by_id=user.id, approver_id=user.manager_id,
         params=json.dumps(params), status="pending", expires_at=m.now() + APPROVAL_TTL)
     db.add(action)
     db.flush()
-    ticket.status = "waiting_approval"
     audit(db, tenant.id, "system", "action.requested", "action", action.id,
           f"password_reset reason=leak_alert approver_id={action.approver_id}")
-    notify(db, tenant.id, user.manager_id, ticket.id, "approval_requested", action.id)
+    messages.queue(db, tenant.id, user.manager_id, "approval_requested", "", action)
     return action
 
 
-def raise_alert(db: Session, tenant: m.Tenant, email: str, exposures: list[m.Exposure]) -> m.Ticket:
-    """One ticket per address per run, notifications to the admins (and, if allowed, the person),
-    and with the tenant's opt-in a password-reset request for the manager to approve."""
+def raise_alert(db: Session, tenant: m.Tenant, email: str, exposures: list[m.Exposure]) -> None:
+    """Marks the exposures as alerted, tells the person by email if the company allows it, and with the company's opt-in asks the manager to approve a
+    password reset. The administrators are told by the shared findings alerts (email and alert destinations), not here."""
     user = db.scalar(select(m.User).where(m.User.tenant_id == tenant.id, m.User.email == email))
     admins = db.scalars(select(m.User).where(m.User.tenant_id == tenant.id,
                                              m.User.is_admin.is_(True)).order_by(m.User.id)).all()
     if not admins:
         return None
     high = [e for e in exposures if e.severity == "high"]
-    worst = max((e.severity for e in exposures), key=SEVERITY_ORDER.get)
-    text = (f"Security alert: {email} appears in {len(exposures)} known data breach"
-            f"{'es' if len(exposures) != 1 else ''}: {_names(exposures)}."
-            + (f" Passwords were exposed in {len(high)} of them." if high else "")
-            + " Any password used for this account should be changed wherever it was reused.")
-    requester = user if (user and tenant.leak_notify_users) else admins[0]
-    ticket = m.Ticket(tenant_id=tenant.id, requester_id=requester.id, text=text,
-                      category="security_alert", status="escalated", classifier="rules")
-    db.add(ticket)
-    db.flush()
-    audit(db, tenant.id, "system", "ticket.created", "ticket", ticket.id, "security_alert")
     for e in exposures:
         e.alerted_at = m.now()
-    summary = f"{email}: {len(exposures)} new exposure(s), worst severity {worst}"
-    for a in admins:
-        notify(db, tenant.id, a.id, ticket.id, "exposure_alert", detail=summary[:500])
+    audit(db, tenant.id, "system", "leaks.alerted", "exposure", None, f"{len(exposures)} exposure(s), {len(high)} with passwords")
     if user and tenant.leak_notify_users:
-        notify(db, tenant.id, user.id, ticket.id, "exposure_alert_user",
-               detail=f"Breaches: {_names(exposures)}"[:500])
-
+        messages.queue(db, tenant.id, user.id, "exposure_alert_user", f"Breaches: {_names(exposures)}"[:500])
     if tenant.leak_auto_reset and user and high:
-        request_password_reset(db, tenant, user, ticket)
-    return ticket
+        request_password_reset(db, tenant, user)

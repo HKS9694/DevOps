@@ -38,6 +38,7 @@ export function AppNav({ rights }: { rights: NavRights }) {
           {rights.canSeeBackups && <NavLink href="/backups">Backups</NavLink>}
           {rights.canSeeAgents && <NavLink href="/agents">AI agents</NavLink>}
           {rights.canSeeAlerts && <NavLink href="/alerts">Alerts</NavLink>}
+          {!rights.esyitEnabled && rights.canApprove && <NavLink href="/approvals">Approvals</NavLink>}
           {!rights.esyitEnabled && rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
         </nav>
       )}
