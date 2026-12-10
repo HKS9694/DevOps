@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LoginPanel, Notices, loginMessage } from "@/components/login-panel";
 import { LoginShell } from "@/components/login-shell";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS, landingFor, productOf, type Product } from "@/lib/product";
 import { safeReturnTo } from "@/lib/safe-redirect";
 
@@ -15,9 +16,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // Someone sent to sign in from a deep link (or the default "/") goes straight to the right product's sign-in.
   if (asked) {
     const returnTo = safeReturnTo(asked, "/");
-    const product: Product = productOf(returnTo) ?? "esyit";
+    const product: Product = productOf(returnTo) ?? (esyitEnabled() ? "esyit" : "secure");
+    if (product === "esyit" && !esyitEnabled()) return <LoginPanel product="secure" landing={landingFor("secure", null)} error={error} signedOut={signedOut} />;
     return <LoginPanel product={product} landing={landingFor(product, returnTo)} error={error} signedOut={signedOut} />;
   }
+  if (!esyitEnabled()) return <LoginPanel product="secure" landing={landingFor("secure", null)} error={error} signedOut={signedOut} />;     // only one product to log in to
   return (
     <LoginShell wide>
       <h1 className="text-3xl font-bold">Log in</h1>

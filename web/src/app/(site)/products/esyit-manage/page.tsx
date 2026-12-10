@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrowserFrame } from "@/components/browser-frame";
 import { Eyebrow } from "@/components/brand";
-import { Actions, DefinitionList, FlowLine, Hero, Limits, Roadmap, btnOutline } from "@/components/site-ui";
+import { Actions, DefinitionList, FlowLine, Hero, Limits, Roadmap, btnOutline, btnPrimary } from "@/components/site-ui";
 import { COMPANY, ESYIT } from "@/content/site";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS } from "@/lib/product";
 import approvals from "@/assets/screens/approvals.png";
 import tickets from "@/assets/screens/tickets.png";
@@ -11,6 +12,7 @@ import tickets from "@/assets/screens/tickets.png";
 export const metadata: Metadata = { title: "EsyIT Manage", description: ESYIT.summary };
 
 export default function EsyItPage() {
+  if (!esyitEnabled()) return <ComingLater />;
   return (
     <main id="main">
       <Hero eyebrow="Product one of two" title={`${ESYIT.name}: ${ESYIT.tagline}`} aside={<BrowserFrame shot={tickets} alt="The EsyIT Manage ticket list" eager />}>
@@ -54,6 +56,21 @@ export default function EsyItPage() {
             </p>
           </div>
         </section>
+      </div>
+    </main>
+  );
+}
+
+function ComingLater() {
+  return (
+    <main id="main" className="mx-auto max-w-3xl px-4 py-20">
+      <Eyebrow>EsyIT Manage</Eyebrow>
+      <h1 className="mt-2 text-4xl font-bold">Coming later</h1>
+      <p className="mt-4 text-lg leading-relaxed text-slate-800">{ESYIT.summary}</p>
+      <p className="mt-4 text-slate-800">It is not open for new companies yet. EsySecure Watch is available now.</p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href={`/products/${PRODUCTS.secure.slug}`} className={btnPrimary}>See {PRODUCTS.secure.name}</Link>
+        <Link href="/contact?product=esyit_manage" className={btnOutline}>Tell us you are interested</Link>
       </div>
     </main>
   );

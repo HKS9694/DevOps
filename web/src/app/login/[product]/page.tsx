@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LoginPanel, loginMessage } from "@/components/login-panel";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS, landingFor, productBySlug } from "@/lib/product";
 import { safeReturnTo } from "@/lib/safe-redirect";
 
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: { params: Promise<{ product: 
 
 export default async function ProductLoginPage({ params, searchParams }: { params: Promise<{ product: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const product = productBySlug((await params).product);
-  if (!product) notFound();
+  if (!product || (product === "esyit" && !esyitEnabled())) notFound();
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const returnTo = one(sp.returnTo) ? safeReturnTo(one(sp.returnTo), "/") : null;

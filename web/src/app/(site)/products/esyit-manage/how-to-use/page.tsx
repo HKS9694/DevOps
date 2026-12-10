@@ -3,11 +3,14 @@ import Link from "next/link";
 import { Eyebrow } from "@/components/brand";
 import { Timeline, btnPrimary, btnOutline } from "@/components/site-ui";
 import { ESYIT } from "@/content/site";
+import { notFound } from "next/navigation";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS } from "@/lib/product";
 
 export const metadata: Metadata = { title: "How to use EsyIT Manage", description: "A step-by-step guide to setting up and using EsyIT Manage." };
 
 export default function EsyItHowTo() {
+  if (!esyitEnabled()) notFound();
   return (
     <main id="main" className="mx-auto max-w-6xl px-4">
       <header className="pb-8 pt-12">

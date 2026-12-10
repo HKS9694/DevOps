@@ -455,7 +455,9 @@ def test_owner_console_settings_reach_the_right_services_only():
     cm = yaml.safe_load((K8S / "configmap.yaml").read_text())["data"]
     assert "OWNER_CONSOLE_PATH" in cm and "OWNER_EMAILS" in cm
     assert cm["OWNER_CONSOLE_PATH"] == "" and cm["OWNER_EMAILS"] == ""            # off until the owner chooses
+    assert cm["ESYIT_MANAGE_ENABLED"] == "true"                                  # the switch exists and defaults to on
     web, api = (K8S / "web.yaml").read_text(), (K8S / "api.yaml").read_text()
+    assert "ESYIT_MANAGE_ENABLED" in web and "ESYIT_MANAGE_ENABLED" not in api
     assert "OWNER_CONSOLE_PATH" in web and "OWNER_EMAILS" not in web
     assert "OWNER_EMAILS" in api and "OWNER_CONSOLE_PATH" not in api
 

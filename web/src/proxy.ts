@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, securityHeaders } from "@/lib/csp";
 import { unseal } from "@/lib/seal";
 import { consoleSlug, routeFor } from "@/lib/owner";
+import { ESYIT_ONLY_PATH, esyitEnabled } from "@/lib/features";
 
 /**
  * Runs before every page request: sets a per-request CSP nonce and security headers, and does an
@@ -53,6 +54,8 @@ export async function proxy(req: NextRequest) {
     }
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
     response.headers.set("Cache-Control", "no-store");
+  } else if (signedIn && !esyitEnabled() && ESYIT_ONLY_PATH.test(pathname)) {
+    response = NextResponse.redirect(new URL("/overview", appUrl), 303);          // EsyIT Manage is switched off: its pages are not offered
   } else if (!isPublic && !signedIn) {
     const to = new URL(`/login?returnTo=${encodeURIComponent(pathname + search)}`, appUrl);
     response = NextResponse.redirect(to, 303);

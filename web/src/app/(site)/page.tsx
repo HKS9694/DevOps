@@ -4,6 +4,7 @@ import { BrowserFrame } from "@/components/browser-frame";
 import { Eyebrow } from "@/components/brand";
 import { Hero, btnGhostOnDark, btnOnDark, btnOutline, btnPrimary } from "@/components/site-ui";
 import { COMPANY, ESYIT, SECURE, SERVICES, WHY } from "@/content/site";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS } from "@/lib/product";
 import approvals from "@/assets/screens/approvals.png";
 import overview from "@/assets/screens/overview.png";
@@ -80,7 +81,7 @@ export default function HomePage() {
               <p className="mt-4 max-w-prose border-l-2 border-mist-200 pl-4 text-slate-700">{COMPANY.example}</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href={`/products/${ESYIT.slug}`} className={btnPrimary}>About {ESYIT.name}</Link>
-                <a href={`/login/${PRODUCTS.esyit.slug}`} className={btnOutline}>Log in</a>
+                {esyitEnabled() ? <a href={`/login/${PRODUCTS.esyit.slug}`} className={btnOutline}>Log in</a> : <span className="inline-flex min-h-11 items-center px-2 font-medium text-slate-700">Coming later</span>}
               </div>
             </div>
           </div>

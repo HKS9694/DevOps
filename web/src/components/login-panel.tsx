@@ -1,4 +1,5 @@
 import { LoginShell } from "@/components/login-shell";
+import { esyitEnabled } from "@/lib/features";
 import { PRODUCTS, type Product } from "@/lib/product";
 
 const MESSAGES: Record<string, string> = {
@@ -38,9 +39,11 @@ export function LoginPanel({ product, landing, error, signedOut }: { product: Pr
       <a href={`/auth/login?returnTo=${encodeURIComponent(landing)}`} className="mt-8 inline-flex min-h-11 items-center justify-center rounded bg-leaf-700 px-6 py-2 font-medium text-white hover:bg-leaf-800">
         Sign in
       </a>
-      <p className="mt-6 text-sm text-slate-700">
-        Looking for {other.name}? <a href={`/login/${other.slug}`} className="underline">Log in there instead</a>.
-      </p>
+      {(other !== PRODUCTS.esyit || esyitEnabled()) && (
+        <p className="mt-6 text-sm text-slate-700">
+          Looking for {other.name}? <a href={`/login/${other.slug}`} className="underline">Log in there instead</a>.
+        </p>
+      )}
     </LoginShell>
   );
 }

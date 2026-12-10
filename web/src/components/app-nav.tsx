@@ -7,13 +7,13 @@ import { PRODUCTS, productOf } from "@/lib/product";
 
 export type NavRights = {
   canApprove: boolean; canSeeQa: boolean; canSeeSettings: boolean; canSeeOverview: boolean; canSeeSecurity: boolean; canSeeCloud: boolean;
-  canSeeCompliance: boolean; canSeeShadowAi: boolean; canSeeKeys: boolean; canSeeBackups: boolean; canSeeAgents: boolean; canSeeAlerts: boolean; hasSecurity: boolean;
+  canSeeCompliance: boolean; canSeeShadowAi: boolean; canSeeKeys: boolean; canSeeBackups: boolean; canSeeAgents: boolean; canSeeAlerts: boolean; hasSecurity: boolean; esyitEnabled: boolean;
 };
 
 /** Client side, so the menu follows the page when the person moves between the two products without a full reload. */
 export function AppNav({ rights }: { rights: NavRights }) {
   const path = usePathname();
-  const product = productOf(path) ?? "esyit";
+  const product = rights.esyitEnabled ? (productOf(path) ?? "esyit") : "secure";
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-col lg:items-stretch lg:gap-y-4">
       <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-2">
@@ -38,10 +38,11 @@ export function AppNav({ rights }: { rights: NavRights }) {
           {rights.canSeeBackups && <NavLink href="/backups">Backups</NavLink>}
           {rights.canSeeAgents && <NavLink href="/agents">AI agents</NavLink>}
           {rights.canSeeAlerts && <NavLink href="/alerts">Alerts</NavLink>}
+          {!rights.esyitEnabled && rights.canSeeSettings && <NavLink href="/settings">Settings</NavLink>}
         </nav>
       )}
       {product === "esyit" && rights.hasSecurity && <Link href={PRODUCTS.secure.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.secure.name}</Link>}
-      {product === "secure" && <Link href={PRODUCTS.esyit.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.esyit.name}</Link>}
+      {product === "secure" && rights.esyitEnabled && <Link href={PRODUCTS.esyit.home} className="inline-flex min-h-11 items-center text-sm font-medium underline lg:border-t lg:border-slate-200 lg:pt-3">Open {PRODUCTS.esyit.name}</Link>}
     </div>
   );
 }

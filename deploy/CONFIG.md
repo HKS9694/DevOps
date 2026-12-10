@@ -41,6 +41,7 @@ Secrets are marked **secret**: keep them in your platform's secret store (or a p
 | `BACKEND_URL` | **Required** | Where the dashboard reaches the api (server to server), e.g. `http://api:8000` |
 | `APP_URL` | **Required** | The public address of the dashboard, e.g. `https://app.example.com`. Used for the sign-in redirect and the cookie; never taken from the request |
 | `AUTH_SECRET` (**secret**) | **Required** | 32+ random characters; seals the session cookie |
+| `ESYIT_MANAGE_ENABLED` | Optional (dashboard) | `true` (default) or `false`. `false` hides EsyIT Manage: the website says "coming later", the login offers only EsySecure Watch, and the dashboard drops Tickets, Approvals and Quality report (Settings moves into the EsySecure Watch menu). Nothing is deleted, and the api and chat bots keep working; set it back to `true` to bring it back |
 | `OWNER_CONSOLE_PATH` | Optional (dashboard) | The secret path of the owner console, 16-64 lowercase letters and digits (`gen-secrets.sh` prints one). Empty or invalid: the console is off and every owner URL is an ordinary 404. Not linked anywhere; keep it private like a password |
 | `OIDC_ISSUER` | **Required** | Your identity provider's address |
 | `OIDC_CLIENT_ID` | **Required** | The client id registered there (e.g. `it-web`) |
