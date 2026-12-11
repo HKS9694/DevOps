@@ -49,8 +49,6 @@ jobs:
         include:
           - { repo: api, context: backend, file: backend/Dockerfile }
           - { repo: web, context: web, file: web/Dockerfile }
-          - { repo: slack-bot, context: bots, file: bots/slack/Dockerfile }
-          - { repo: teams-bot, context: bots, file: bots/teams/Dockerfile }
           - { repo: watchdog-scanner, context: infra/docker/scanner, file: infra/docker/scanner/Dockerfile }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

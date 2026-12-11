@@ -20,7 +20,7 @@ variable "kms_key_arn" {
 
 variable "repositories" {
   type    = list(string)
-  default = ["api", "web", "slack-bot", "teams-bot", "watchdog-scanner"]
+  default = ["api", "web", "watchdog-scanner"]
 }
 
 variable "keep_images" {

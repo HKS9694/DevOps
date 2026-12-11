@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app import deps, main
 from app import models as m
 from app.oidc import AuthError, HttpJwks
-from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
+from tests.conftest import hdr, make_tenant, tenant_id_of
 from tests.oidc_helpers import (
     AUD,
     ISS,
@@ -181,30 +181,6 @@ def test_token_is_never_logged(client, idp):
 
 
 # ---- existing endpoints work for bearer users, with the same rules
-def test_bearer_user_can_use_existing_endpoints_with_same_permissions(client, Session, idp, provider):
-    key = make_tenant(client, "A")
-    emp, boss = make_token(sub="s-emp"), make_token(sub="s-boss", email="boss@x.com", name="Boss")
-    t = client.post("/tickets", json={"text": "forgot my password"}, headers=bearer(emp)).json()
-    assert t["status"] == "waiting_approval"
-    own = client.get("/tickets", headers=bearer(emp)).json()
-    assert [x["id"] for x in own] == [t["id"]]
-    aid = t["approval_action_id"]
-    assert client.post(f"/actions/{aid}/decision", json={"approve": True},
-                       headers=bearer(emp)).status_code == 403          # self-approval
-    assert client.post(f"/actions/{aid}/decision", json={"approve": True},
-                       headers=bearer(boss)).json()["status"] == "done"
-    assert provider.sent == ["emp@x.com"] and key
-
-
-def test_bearer_users_stay_inside_their_tenant(client, Session, idp):
-    ka = make_tenant(client, "A")
-    client.post("/users", json={"email": "only-a@x.com", "name": "A"}, headers={"X-API-Key": ka})
-    kb = make_tenant(client, "B")
-    client.post("/users", json={"email": "only-b@x.com", "name": "B"}, headers={"X-API-Key": kb})
-    client.post("/tickets", json={"text": "laptop broken"},
-                headers=bearer(make_token(sub="a", email="only-a@x.com")))
-    tb = client.get("/tickets", headers=bearer(make_token(sub="b", email="only-b@x.com")))
-    assert tb.json() == []
 
 
 # ---- staff
@@ -212,46 +188,9 @@ def staff_token(email="agent@it.example", roles=("it-staff",), sub="staff-1"):
     return make_token(sub=sub, email=email, name="Agent", roles=list(roles))
 
 
-def test_staff_me_lists_assigned_tenants_and_is_not_a_tenant_user(client, Session, idp):
-    make_tenant(client, "A")
-    make_tenant(client, "B")
-    ta = tenant_id_of(Session, "A")
-    assert client.put("/admin/staff/Agent@it.example/tenants", json={"tenant_ids": [ta]},
-                      headers=ADMIN).status_code == 200
-    r = me(client, staff_token())
-    assert r.json() == {"kind": "staff", "email": "agent@it.example", "name": "Agent",
-                        "tenants": [{"id": ta, "name": "A"}]}
-    with Session() as db:
-        assert db.scalars(select(m.UserIdentity)).all() == []   # staff never become client users
-
-
 def test_staff_without_assignments_see_nothing(client, idp):
     make_tenant(client, "A")
     assert me(client, staff_token()).json()["tenants"] == []
-
-
-def test_staff_cannot_use_client_endpoints(client, Session, idp):
-    make_tenant(client, "A")
-    ta = tenant_id_of(Session, "A")
-    client.put("/admin/staff/agent@it.example/tenants", json={"tenant_ids": [ta]}, headers=ADMIN)
-    t = staff_token()
-    for method, path, body in [("post", "/tickets", {"text": "x"}),
-                               ("get", "/actions/pending", None),
-                               ("post", "/tenant/api-key/rotate", None),
-                               ("post", "/actions", {"action_type": "disable_account",
-                                                     "target_email": "emp@x.com"}),
-                               ("post", "/actions/1/decision", {"approve": True})]:
-        r = getattr(client, method)(path, headers=bearer(t, ta), **({"json": body} if body else {}))
-        assert r.status_code == 403, path
-
-
-def test_staff_role_wins_even_if_the_email_matches_a_client_user(client, Session, idp):
-    make_tenant(client, "A")
-    r = client.post("/tickets", json={"text": "x"},
-                    headers=bearer(staff_token(email="emp@x.com")))
-    assert r.status_code == 403
-    with Session() as db:
-        assert db.scalars(select(m.UserIdentity)).all() == []
 
 
 def test_staff_with_unverified_email_is_denied(client, idp):
@@ -271,31 +210,6 @@ def test_custom_roles_claim_and_role_name(client, idp):
 
 
 # ---- staff assignment admin endpoint
-def test_assignment_endpoint_needs_admin_token_and_valid_tenants(client, Session):
-    make_tenant(client, "A")
-    ta = tenant_id_of(Session, "A")
-    url = "/admin/staff/agent@it.example/tenants"
-    assert client.put(url, json={"tenant_ids": [ta]}).status_code == 401
-    assert client.get(url).status_code == 401
-    assert client.put(url, json={"tenant_ids": [999]}, headers=ADMIN).status_code == 404
-    with Session() as db:
-        assert db.scalars(select(m.StaffAssignment)).all() == []
-
-
-def test_assignment_replace_semantics_and_audit(client, Session):
-    make_tenant(client, "A")
-    make_tenant(client, "B")
-    ta, tb = tenant_id_of(Session, "A"), tenant_id_of(Session, "B")
-    url = "/admin/staff/Agent@IT.example/tenants"
-    assert client.put(url, json={"tenant_ids": [ta, tb]}, headers=ADMIN).json()["tenant_ids"] == [ta, tb]
-    client.put(url, json={"tenant_ids": [tb]}, headers=ADMIN)
-    assert client.get(url, headers=ADMIN).json() == {"email": "agent@it.example",
-                                                     "tenant_ids": [tb]}
-    with Session() as db:
-        events = [(a.tenant_id, a.event) for a in db.scalars(select(m.AuditLog))
-                  if a.event.startswith("staff.")]
-        assert (ta, "staff.assigned") in events and (ta, "staff.unassigned") in events
-        assert events.count((tb, "staff.assigned")) == 1
 
 
 # ---- JWKS client

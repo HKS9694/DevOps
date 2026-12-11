@@ -13,7 +13,7 @@ half-changed):
 
 Usage: ecs_deploy.py --name it-helpdesk-staging --region ap-south-1 --images images.json
                      [--snapshot] [--smoke-url https://app.example.com/login]
-images.json maps api, web, slack-bot, teams-bot, watchdog-scanner to "registry/repo@sha256:...".
+images.json maps api, web, watchdog-scanner to "registry/repo@sha256:...".
 """
 import argparse
 import json
@@ -24,7 +24,6 @@ import urllib.request
 # service name -> (task definition family suffix, container name, image key)
 SERVICES = {
     "api": ("api", "api", "api"), "worker": ("worker", "worker", "api"), "web": ("web", "web", "web"),
-    "slack": ("slack", "slack", "slack-bot"), "teams": ("teams", "teams", "teams-bot"),
 }
 # one-off task definitions (not services)
 ONE_OFF = {"jobs": ("jobs", "api"), "scanner": ("scanner", "watchdog-scanner")}
@@ -37,7 +36,7 @@ class DeployError(Exception):
 
 
 def check_images(images: dict) -> None:
-    for key in ("api", "web", "slack-bot", "teams-bot", "watchdog-scanner"):
+    for key in ("api", "web", "watchdog-scanner"):
         ref = images.get(key, "")
         if "@sha256:" not in ref:
             raise DeployError(f"{key}: deploy by digest (registry/repo@sha256:...), not by tag")

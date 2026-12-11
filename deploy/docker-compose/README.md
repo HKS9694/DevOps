@@ -44,7 +44,7 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    curl -s http://127.0.0.1:8000/readyz      # {"ok":true}  (the database answers)
    curl -sI http://127.0.0.1:3000/login      # HTTP 200
    ```
-6. **HTTPS and your domain.** Make DNS for `APP_HOST` (and `BOTS_HOST` if you use bots) point at the server, set both in `.env`, then:
+6. **HTTPS and your domain.** Make DNS for `APP_HOST` point at the server, set both in `.env`, then:
    ```
    docker compose --profile https up -d
    ```
@@ -64,7 +64,6 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    ```
    The first answer has an `api_key` shown once: save it in your password vault. The admin email must exist in your identity provider with the email marked verified.
 8. **Sign in** at `APP_URL` as that admin.
-9. **Chat bots (optional).** Set `SLACK_SIGNING_SECRET`, then `docker compose --profile slack up -d` (and/or `--profile teams`). Continue with [`docs/slack-setup.md`](../../docs/slack-setup.md) or [`docs/teams-setup.md`](../../docs/teams-setup.md); the request URLs are `https://<BOTS_HOST>/slack/events` and `https://<BOTS_HOST>/teams/<bot_key>/messages`.
 10. **Daily jobs.** Install the lines you need from [`cron.example`](cron.example) (`crontab -e`). Scheduled scans are already started every 5 minutes by the `scheduler` service.
 11. **Backups.** Daily: `docker compose exec -T postgres pg_dump -U helpdesk helpdesk | gzip > /backups/helpdesk-$(date +%F).sql.gz`, copied off the server. Keep `ENCRYPTION_KEY` in your password vault. Test a restore once.
 

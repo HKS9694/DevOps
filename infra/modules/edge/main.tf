@@ -1,7 +1,6 @@
 # The only public entry point: an HTTPS load balancer behind a web application firewall.
 #   app_host                    -> dashboard (web)
-#   bots_host /teams/*, /slack/* -> the Teams and Slack bot endpoints
-# The API is deliberately NOT routed from the internet: the dashboard and the bots call it privately.
+# The API is deliberately NOT routed from the internet: the dashboard calls it privately.
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -14,7 +13,7 @@ terraform {
 
 locals {
   # ports on the application tasks that the load balancer may reach
-  target_ports = { web = 3000, slack_health = 3001, teams = 3978 }
+  target_ports = { web = 3000 }
 }
 
 resource "aws_security_group" "alb" {
@@ -196,48 +195,6 @@ resource "aws_lb_target_group" "web" {
   }
 }
 
-resource "aws_lb_target_group" "slack" {
-  name_prefix          = "slk-"
-  port                 = 3000
-  protocol             = "HTTP"
-  target_type          = "ip"
-  vpc_id               = var.vpc_id
-  deregistration_delay = 30
-  health_check {
-    # The Slack HTTP server has no health route; a small separate endpoint reports the poller too.
-    port                = "3001"
-    path                = "/healthz"
-    matcher             = "200"
-    interval            = 30
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-  tags = var.tags
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
-resource "aws_lb_target_group" "teams" {
-  name_prefix          = "tms-"
-  port                 = 3978
-  protocol             = "HTTP"
-  target_type          = "ip"
-  vpc_id               = var.vpc_id
-  deregistration_delay = 30
-  health_check {
-    path                = "/healthz"
-    matcher             = "200"
-    interval            = 30
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-  tags = var.tags
-  lifecycle {
-    create_before_destroy = true
-  }
-}
-
 # ---- listeners
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
@@ -279,44 +236,6 @@ resource "aws_lb_listener_rule" "web" {
   condition {
     host_header {
       values = [var.app_host]
-    }
-  }
-}
-
-resource "aws_lb_listener_rule" "teams" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 20
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.teams.arn
-  }
-  condition {
-    host_header {
-      values = [var.bots_host]
-    }
-  }
-  condition {
-    path_pattern {
-      values = ["/teams/*"]
-    }
-  }
-}
-
-resource "aws_lb_listener_rule" "slack" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 30
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.slack.arn
-  }
-  condition {
-    host_header {
-      values = [var.bots_host]
-    }
-  }
-  condition {
-    path_pattern {
-      values = ["/slack/*"]
     }
   }
 }

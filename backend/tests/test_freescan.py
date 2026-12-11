@@ -174,7 +174,7 @@ def test_no_tenant_data_is_touched_or_exposed(fs, client):
     fs.start("admin@A.com")
     assert fs.verify().json()["breach_count"] == 1
     assert fs.rows(m.Exposure) == [] and fs.rows(m.Ticket) == [] and fs.rows(m.Notification) == []
-    assert client.get("/tickets", headers={"X-API-Key": "nope"}).status_code in (401, 403, 422)
+    assert client.get("/actions/pending", headers={"X-API-Key": "nope"}).status_code in (401, 403, 422)
 
 
 def test_purge_clears_old_data(fs):

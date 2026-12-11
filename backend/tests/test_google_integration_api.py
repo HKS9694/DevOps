@@ -8,9 +8,10 @@ from sqlalchemy import select
 from app import main, provider_factory
 from app import models as m
 from app.logging_config import JsonFormatter, RedactFilter
+from tests.action_helpers import password_reset
 from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
 from tests.fake_google import ADMIN as G_ADMIN
-from tests.fake_google import EC_PEM, G_FIN, KEY_PEM, SA, UID_EMP, FakeGoogle
+from tests.fake_google import EC_PEM, KEY_PEM, SA, FakeGoogle
 from tests.test_integrations_api import body as m365_body
 
 ADMIN2 = "other-admin@corp.example"
@@ -45,10 +46,16 @@ def adm(key):
     return hdr(key, "admin@A.com")
 
 
+_SESSION = {}
+
+
+@pytest.fixture(autouse=True)
+def _bind_session(Session):
+    _SESSION["s"] = Session
+
+
 def reset(client, key):
-    t = client.post("/tickets", json={"text": "I forgot my password"},
-                    headers=hdr(key, "emp@x.com")).json()
-    return t
+    return password_reset(_SESSION["s"], key)
 
 
 def approve(client, key, action_id, user="boss@x.com"):
@@ -160,49 +167,8 @@ def test_password_reset_end_to_end_reads_only(real, Session, gfake):
     assert {r.method for r in gfake.google_requests()} == {"GET"}
     assert all(s.endswith(".readonly") for scopes in gfake.issued for s in scopes)
     with Session() as db:
-        n = db.scalars(select(m.Notification).where(m.Notification.event == "resolved")).one()
-        assert n.detail == "https://accounts.google.com/signin/recovery"
-
-
-def test_group_add_end_to_end_stores_canonical_id_and_writes_only_after_approval(
-        real, Session, gfake):
-    key, _ = register_google(real, Session)
-    r = real.post("/actions", headers=adm(key), json={
-        "action_type": "add_to_group", "target_email": "emp@x.com", "group_id": "finance@x.com"})
-    assert r.status_code == 201, r.text
-    assert {q.method for q in gfake.google_requests()} == {"GET"}
-    assert all(all(x.endswith(".readonly") for x in s) for s in gfake.issued)
-    with Session() as db:
-        params = json.loads(db.scalar(select(m.ActionRequest.params)))
-        assert params == {"group_id": G_FIN, "group_name": "Finance"}  # canonical id, not email
-    assert approve(real, key, r.json()["action_id"])["status"] == "done"
-    assert UID_EMP in gfake.members[G_FIN]
-
-
-def test_disabling_a_google_admin_fails_even_if_our_db_says_regular_user(real, Session, gfake):
-    key, _ = register_google(real, Session)
-    real.post("/users", json={"email": "root@x.com", "name": "Root", "manager_email": "boss@x.com"},
-              headers={"X-API-Key": key})
-    r = real.post("/actions", headers=adm(key), json={
-        "action_type": "disable_account", "target_email": "root@x.com"})
-    assert approve(real, key, r.json()["action_id"])["status"] == "failed"
-    assert all(q.method != "PATCH" for q in gfake.google_requests())
-    with Session() as db:
-        assert "target_is_admin" in db.scalars(select(m.AuditLog).where(
-            m.AuditLog.event == "action.failed")).one().detail
-
-
-def test_google_403_on_write_fails_and_escalates_without_leaking(real, Session, gfake):
-    key, _ = register_google(real, Session)
-    r = real.post("/actions", headers=adm(key), json={
-        "action_type": "disable_account", "target_email": "emp@x.com"})
-    gfake.force["PATCH /admin"] = (403, "forbidden")
-    assert approve(real, key, r.json()["action_id"])["status"] == "failed"
-    assert real.get("/tickets", headers=adm(key)).json()[0]["status"] == "escalated"
-    with Session() as db:
-        detail = db.scalars(select(m.AuditLog).where(
-            m.AuditLog.event == "action.failed")).one().detail
-        assert "google_403:forbidden" in detail and "BEGIN" not in detail
+        n = db.scalars(select(m.OutboundMessage).where(m.OutboundMessage.event == "resolved")).one()
+        assert "https://accounts.google.com/signin/recovery" in n.body
 
 
 def test_missing_delegation_gives_actionable_code(real, Session, gfake):

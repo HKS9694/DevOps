@@ -1,13 +1,12 @@
-"""Batch jobs. Run from cron / a scheduler:  python -m app.jobs qa [limit]"""
+"""Batch jobs. Run from cron / a scheduler:  python -m app.jobs leaks"""
 import os
 import sys
 
-from app import enquiry, freescan, qa
+from app import enquiry, freescan
 from app.agents import findings as agent_findings
 from app.alerts import delivery as alert_delivery
 from app.db import SessionLocal
 from app.deps import (
-    get_ai,
     get_aws_connector,
     get_breach_source,
     get_dns,
@@ -22,11 +21,6 @@ from app.watchdog.service import scan_all as watchdog_scan_all
 
 
 def main(argv: list[str]) -> int:
-    if argv and argv[0] == "qa":
-        limit = int(argv[1]) if len(argv) > 1 else 100
-        with SessionLocal() as db:
-            print(qa.score_unscored(db, get_ai(), limit))
-        return 0
     if argv and argv[0] == "leaks":
         source = get_breach_source()
         if source is None:
@@ -153,7 +147,7 @@ def main(argv: list[str]) -> int:
             out["schedule_runs_deleted"] = cloud_scheduler.purge(db)
             print(out)
         return 0
-    print("usage: python -m app.jobs qa [limit] | leaks | watchdog | keys | backups | schedule-tick | deliver-alerts | refresh-prices | purge | reencrypt | security-backfill | security-daily")
+    print("usage: python -m app.jobs leaks | watchdog | keys | backups | schedule-tick | deliver-alerts | refresh-prices | purge | reencrypt | security-backfill | security-daily")
     return 2
 
 

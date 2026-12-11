@@ -8,7 +8,7 @@ dep = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(dep)
 
 DIGEST = "sha256:" + "a" * 64
-IMAGES = {k: f"123.dkr.ecr.ap-south-1.amazonaws.com/it-helpdesk-staging/{k}@{DIGEST}" for k in ("api", "web", "slack-bot", "teams-bot", "watchdog-scanner")}
+IMAGES = {k: f"123.dkr.ecr.ap-south-1.amazonaws.com/it-helpdesk-staging/{k}@{DIGEST}" for k in ("api", "web", "watchdog-scanner")}
 NAME = "it-helpdesk-staging"
 
 
@@ -109,9 +109,9 @@ def test_the_full_order_is_register_then_migrate_then_update_and_the_worker_runs
     ev = ecs.events
     assert ev.index("migrate") > max(i for i, e in enumerate(ev) if e.startswith("register"))
     assert ev.index("migrate") < min(i for i, e in enumerate(ev) if e.startswith("update"))
-    assert set(out["services"]) == {"api", "worker", "web", "slack", "teams"}
+    assert set(out["services"]) == {"api", "worker", "web"}
     assert ecs.registered[f"{NAME}-worker"]["containerDefinitions"][0]["image"] == IMAGES["api"]
-    assert ecs.registered[f"{NAME}-slack"]["containerDefinitions"][0]["image"] == IMAGES["slack-bot"]
+    assert ecs.registered[f"{NAME}-web"]["containerDefinitions"][0]["image"] == IMAGES["web"]
     assert ecs.registered[f"{NAME}-scanner"]["containerDefinitions"][0]["image"] == IMAGES["watchdog-scanner"]
     assert ecs.migration_cmd == ["alembic", "upgrade", "head"] and ecs.migration_td == "arn:new/it-helpdesk-staging-jobs:2"
 

@@ -35,7 +35,7 @@ variable "log_retention_days" {
 # only decide the first revision (a placeholder tag until the first deploy).
 variable "repository_urls" {
   type        = map(string)
-  description = "Keys: api, web, slack-bot, teams-bot, watchdog-scanner."
+  description = "Keys: api, web, watchdog-scanner."
 }
 
 variable "image_tag" {
@@ -61,8 +61,6 @@ variable "sizing" {
     api    = { cpu = 512, memory = 1024, min = 2, max = 6 }
     worker = { cpu = 512, memory = 1024, min = 1, max = 1 }
     web    = { cpu = 512, memory = 1024, min = 2, max = 6 }
-    slack  = { cpu = 256, memory = 512, min = 1, max = 1 }
-    teams  = { cpu = 256, memory = 512, min = 1, max = 1 }
     clamav = { cpu = 1024, memory = 4096, min = 1, max = 1 }
   }
   description = "Fargate CPU units and memory (MiB) and the task-count range per service."
@@ -71,7 +69,7 @@ variable "sizing" {
 # ---- wiring
 variable "target_group_arns" {
   type        = map(string)
-  description = "Keys: web, slack, teams."
+  description = "Keys: web."
 }
 
 variable "secret_arns" {

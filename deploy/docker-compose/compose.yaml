@@ -152,46 +152,15 @@ services:
     depends_on:
       - api
 
-  slack:
-    profiles: ["slack"]
-    image: ${REGISTRY:-esyshapes}/esyshapes-slack:${TAG:-local}
-    build:
-      context: ../../bots
-      dockerfile: slack/Dockerfile
-    restart: unless-stopped
-    environment:
-      BACKEND_URL: http://api:8000
-      BOT_SERVICE_TOKEN: ${BOT_SERVICE_TOKEN:?set BOT_SERVICE_TOKEN in .env}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
-      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-} # required by the Slack bot itself; it refuses to start without it
-      PORT: "3000"
-      HEALTH_PORT: "3001"
-    depends_on:
-      - api
 
-  teams:
-    profiles: ["teams"]
-    image: ${REGISTRY:-esyshapes}/esyshapes-teams:${TAG:-local}
-    build:
-      context: ../../bots
-      dockerfile: teams/Dockerfile
-    restart: unless-stopped
-    environment:
-      BACKEND_URL: http://api:8000
-      BOT_SERVICE_TOKEN: ${BOT_SERVICE_TOKEN:?set BOT_SERVICE_TOKEN in .env}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
-      PORT: "3978"
-    depends_on:
-      - api
 
-  # HTTPS with automatic certificates (Let's Encrypt) in front of the dashboard and the bots. Enable with --profile https.
+  # HTTPS with automatic certificates (Let's Encrypt) in front of the dashboard. Enable with --profile https.
   caddy:
     profiles: ["https"]
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
       APP_HOST: ${APP_HOST:-app.invalid} # set both hosts in .env before using --profile https
-      BOTS_HOST: ${BOTS_HOST:-bots.invalid}
     ports:
       - "80:80"
       - "443:443"

@@ -9,7 +9,7 @@ from app.breach import Breach
 from app.domains import VALUE_PREFIX
 from app.integrations import ProviderError
 from app.leaks import scan_all
-from tests.conftest import ADMIN, BOT, hdr, make_tenant, tenant_id_of
+from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
 from tests.fake_breach import FakeBreachSource
 from tests.test_domains import FakeDns
 
@@ -310,16 +310,6 @@ def test_if_signing_out_fails_the_action_fails_and_goes_to_a_human(env, provider
     assert "graph_403" in [a for a in env.rows(m.AuditLog) if a.event == "action.failed"][0].detail
 
 
-def test_the_reason_reaches_the_approval_screen_and_the_bots_are_not_involved(env):
-    configure(env, revoke_sessions=True)
-    env.src.by_email[env.jane] = [ADOBE]
-    env.scan()
-    pending = env.client.get("/actions/pending", headers=hdr(env.key, "boss@x.com")).json()
-    assert pending[0]["reason"] == "leak_alert" and pending[0]["revoke_sessions"] is True
-    assert [n for n in env.client.get("/bot/notifications", headers=BOT).json() if n["event"] == "approval_requested"] == []      # the chat bots are not involved
-    assert pending[0]["ticket_id"] is None and "Password reset for" in pending[0]["ticket_text"]
-
-
 # ---- settings endpoints
 def test_settings_need_the_module_and_an_admin_and_are_audited(env, client, Session):
     h = env.admin
@@ -368,13 +358,6 @@ def test_exposures_are_invisible_to_other_tenants_and_non_admins(env, client, Se
     for who in ("emp@x.com", env.jane):
         assert client.get("/security/exposures", headers=hdr(env.key, who)).status_code == 403
     assert env.rows(m.Exposure)[0].status == "new"
-
-
-def test_no_alert_ticket_is_made_in_the_helpdesk_list(env, client):
-    env.src.by_email[env.jane] = [ADOBE]
-    env.scan()
-    r = client.get("/tickets", params={"category": "security_alert"}, headers=env.admin)
-    assert r.json() == []
 
 
 # ---- running it

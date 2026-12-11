@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app import main, provider_factory
 from app import models as m
+from tests.action_helpers import password_reset
 from tests.conftest import ADMIN, hdr, make_tenant, tenant_id_of
 from tests.fake_graph import CLIENT, DIR, SECRET, FakeGraph
 
@@ -39,9 +40,16 @@ def register(client, Session, name="A", **kw):
     return key, tid
 
 
+_SESSION = {}
+
+
+@pytest.fixture(autouse=True)
+def _bind_session(Session):
+    _SESSION["s"] = Session
+
+
 def reset_ticket(client, key):
-    return client.post("/tickets", json={"text": "I forgot my password"},
-                       headers=hdr(key, "emp@x.com")).json()
+    return password_reset(_SESSION["s"], key)
 
 
 def approve(client, key, t):
@@ -109,26 +117,6 @@ def test_fails_closed_without_encryption_key(client, Session, monkeypatch):
 
 
 # ---- real provider through the approval flow (fake Graph underneath)
-def test_end_to_end_reset_uses_tenant_integration(real, Session, graph):
-    key, _ = register(real, Session)
-    t = reset_ticket(real, key)
-    assert graph.requests == []  # nothing before approval
-    assert approve(real, key, t)["status"] == "done"
-    token = [r for r in graph.requests if r.url.host == "login.microsoftonline.com"]
-    assert token and token[0].url.path.startswith(f"/{DIR}/")
-    assert {r.method for r in graph.graph_requests()} == {"GET"}  # no writes for a reset
-    assert real.get("/tickets", headers=hdr(key, "emp@x.com")).json()[0]["status"] == "resolved"
-
-
-def test_graph_failure_fails_action_and_escalates_without_leaking(real, Session, graph):
-    key, _ = register(real, Session)
-    graph.force["GET /users"] = 403
-    t = reset_ticket(real, key)
-    assert approve(real, key, t)["status"] == "failed"
-    assert real.get("/tickets", headers=hdr(key, "emp@x.com")).json()[0]["status"] == "escalated"
-    with Session() as db:
-        row = db.scalars(select(m.AuditLog).where(m.AuditLog.event == "action.failed")).one()
-        assert "graph_403" in row.detail and SECRET not in row.detail
 
 
 def test_user_missing_in_directory_fails_closed(real, Session, graph):

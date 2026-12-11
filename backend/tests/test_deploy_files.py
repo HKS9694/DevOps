@@ -50,7 +50,7 @@ def env_of(spec):
 
 # ---------------------------------------------------------------- Kubernetes
 def test_every_manifest_parses_and_is_in_the_esyshapes_namespace():
-    assert len(all_k8s()) >= 30
+    assert len(all_k8s()) >= 20
     for f, d in all_k8s():
         assert d.get("apiVersion") and d.get("kind") and d["metadata"].get("name"), f
         if d["kind"] != "Namespace":
@@ -90,9 +90,9 @@ def test_ingress_backends_and_network_policies_point_at_things_that_exist():
                 for p in rule["http"]["paths"]:
                     svc = services[p["backend"]["service"]["name"]]
                     assert p["backend"]["service"]["port"]["number"] in {x["port"] for x in svc["spec"]["ports"]}
-    api_policy = next(d for _, d in all_k8s() if d["metadata"]["name"] == "api-from-dashboard-and-bots")
+    api_policy = next(d for _, d in all_k8s() if d["metadata"]["name"] == "api-from-dashboard")
     allowed = api_policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchExpressions"][0]["values"]
-    assert set(allowed) == {"web", "slack", "teams"}                    # not the worker, jobs or anything else
+    assert set(allowed) == {"web"}                    # not the worker, jobs or anything else
 
 
 def test_every_secret_and_config_reference_resolves_and_the_required_ones_are_not_optional():
@@ -130,8 +130,6 @@ def test_secrets_are_scoped_to_the_pods_that_need_them():
     backend_only = {"ADMIN_TOKEN", "DB_PASSWORD", "FREE_SCAN_PEPPER", "HIBP_API_KEY", "ANTHROPIC_API_KEY", "SMTP_PASSWORD"}
     assert not (envs["esyshapes-web"] & (backend_only | {"ENCRYPTION_KEY", "BOT_SERVICE_TOKEN"}))      # the dashboard holds none of them
     assert not ({"AUTH_SECRET", "OIDC_CLIENT_SECRET", "SLACK_SIGNING_SECRET"} & envs["esyshapes-api"])
-    assert "ADMIN_TOKEN" not in envs["esyshapes-slack"] and "ADMIN_TOKEN" not in envs["esyshapes-teams"]
-    assert "SLACK_SIGNING_SECRET" not in envs["esyshapes-teams"]
     init = {e["name"] for _, n, spec, _ in pod_specs() if n == "esyshapes-api" for e in env_of(spec)["wait-for-migrations"]}
     assert init == {"DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_SSLMODE", "DB_PASSWORD"}           # the waiting step needs the database only
 
@@ -174,7 +172,7 @@ def test_the_workers_and_apis_wait_for_the_migration_and_the_migration_is_a_sing
 def test_the_scheduled_jobs_cover_the_schedule_check_and_every_daily_job_and_never_overlap():
     crons = {d["metadata"]["name"]: d for _, d in all_k8s() if d["kind"] == "CronJob"}
     commands = {n: d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["command"][-1] for n, d in crons.items()}
-    assert set(commands.values()) == {"schedule-tick", "leaks", "keys", "backups", "purge", "qa", "security-daily"}
+    assert set(commands.values()) == {"schedule-tick", "leaks", "keys", "backups", "purge", "security-daily"}
     assert crons["esyshapes-job-tick"]["spec"]["schedule"] == "*/5 * * * *"
     assert all(d["spec"]["concurrencyPolicy"] == "Forbid" for d in crons.values())
     jobs_source = (ROOT / "backend/app/jobs.py").read_text()
@@ -200,7 +198,7 @@ def test_compose_services_dependencies_and_ports_make_sense():
     assert services["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
     assert services["api"]["ports"] == ["127.0.0.1:8000:8000"]              # this machine only, never the internet
     assert "ports" not in services["postgres"] and "ports" not in services["redis"]
-    assert set(services["slack"]["profiles"]) == {"slack"} and set(services["caddy"]["profiles"]) == {"https"}
+    assert set(services["caddy"]["profiles"]) == {"https"}
     assert services["worker"]["build"]["dockerfile"] == "worker-with-prowler.Dockerfile"
 
 
@@ -210,7 +208,6 @@ def test_compose_scopes_secrets_per_service():
     assert not (web & {"ADMIN_TOKEN", "ENCRYPTION_KEY", "BOT_SERVICE_TOKEN", "DB_PASSWORD"})
     assert not (api & {"AUTH_SECRET", "OIDC_CLIENT_SECRET"})
     assert {"ADMIN_TOKEN", "ENCRYPTION_KEY", "DB_PASSWORD"} <= api
-    assert "ADMIN_TOKEN" not in s["slack"]["environment"] and "ADMIN_TOKEN" not in s["teams"]["environment"]
 
 
 def test_every_variable_the_compose_file_reads_is_in_its_env_example_or_has_a_default():
@@ -226,7 +223,7 @@ def test_every_variable_the_compose_file_reads_is_in_its_env_example_or_has_a_de
 def test_compose_file_is_valid_for_docker_compose_with_every_profile(tmp_path):
     env = tmp_path / ".env"
     env.write_text(re.sub(r"=CHANGE_ME", "=abcdefghijklmnopqrstuvwxyz0123456789abcd", (DEPLOY / "docker-compose" / "env.example").read_text()))
-    r = subprocess.run(["docker", "compose", "--env-file", str(env), "-f", str(COMPOSE), "--profile", "slack", "--profile", "teams",
+    r = subprocess.run(["docker", "compose", "--env-file", str(env), "-f", str(COMPOSE), 
                         "--profile", "https", "--profile", "jobs", "config", "-q"], capture_output=True, text=True)
     if "docker" in r.stderr.lower() and "not a docker command" in r.stderr.lower():
         pytest.skip("docker compose plugin not installed")
@@ -248,7 +245,7 @@ def setting_names_in(path: Path) -> set[str]:
 
 def known_settings() -> str:
     blob = [ENV_EXAMPLE]
-    for base in ("backend/app", "bots", "web/src", "infra/modules", "infra/scripts", ".github/workflows"):
+    for base in ("backend/app", "web/src", "infra/modules", "infra/scripts", ".github/workflows"):
         for p in (ROOT / base).rglob("*"):
             if p.is_file() and p.suffix in (".py", ".ts", ".tsx", ".tf", ".yml") and "node_modules" not in p.parts and "tests" not in p.parts:
                 blob.append(p.read_text(errors="ignore"))
@@ -451,13 +448,10 @@ def test_owner_console_settings_reach_the_right_services_only():
     s = yaml.safe_load(COMPOSE.read_text())["services"]
     assert "OWNER_CONSOLE_PATH" in s["web"]["environment"] and "OWNER_CONSOLE_PATH" not in s["api"]["environment"]
     assert "OWNER_EMAILS" in s["api"]["environment"] and "OWNER_EMAILS" not in s["web"]["environment"]
-    assert "OWNER_EMAILS" not in s["slack"]["environment"] and "OWNER_CONSOLE_PATH" not in s["slack"]["environment"]
     cm = yaml.safe_load((K8S / "configmap.yaml").read_text())["data"]
     assert "OWNER_CONSOLE_PATH" in cm and "OWNER_EMAILS" in cm
     assert cm["OWNER_CONSOLE_PATH"] == "" and cm["OWNER_EMAILS"] == ""            # off until the owner chooses
-    assert cm["ESYIT_MANAGE_ENABLED"] == "true"                                  # the switch exists and defaults to on
     web, api = (K8S / "web.yaml").read_text(), (K8S / "api.yaml").read_text()
-    assert "ESYIT_MANAGE_ENABLED" in web and "ESYIT_MANAGE_ENABLED" not in api
     assert "OWNER_CONSOLE_PATH" in web and "OWNER_EMAILS" not in web
     assert "OWNER_EMAILS" in api and "OWNER_CONSOLE_PATH" not in api
 

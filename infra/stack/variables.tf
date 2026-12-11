@@ -22,14 +22,9 @@ variable "app_host" {
   description = "Dashboard host name, for example app.example.com."
 }
 
-variable "bots_host" {
-  type        = string
-  description = "Host name Slack and Teams call, for example bots.example.com."
-}
-
 variable "certificate_arn" {
   type        = string
-  description = "ACM certificate in this region covering app_host and bots_host."
+  description = "ACM certificate in this region covering app_host."
 }
 
 variable "oidc" {
@@ -88,8 +83,6 @@ variable "sizing" {
     api    = { cpu = 512, memory = 1024, min = 2, max = 6 }
     worker = { cpu = 512, memory = 1024, min = 1, max = 1 }
     web    = { cpu = 512, memory = 1024, min = 2, max = 6 }
-    slack  = { cpu = 256, memory = 512, min = 1, max = 1 }
-    teams  = { cpu = 256, memory = 512, min = 1, max = 1 }
     clamav = { cpu = 1024, memory = 4096, min = 1, max = 1 }
   }
 }

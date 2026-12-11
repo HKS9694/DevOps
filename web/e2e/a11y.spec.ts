@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createAdminAction, createTicket, runQaJob, signIn, ticketIds } from "./helpers";
+import { signIn } from "./helpers";
 
 /**
  * Automated WCAG 2.0/2.1 A + AA checks (axe-core). These catch roughly a third of real-world
@@ -17,7 +17,7 @@ async function headings(page: Page) {
   return page.locator("main h1");
 }
 
-test.describe("axe scans: every page and state", () => {
+test.describe("axe scans: sign-in, approvals, settings", () => {
   test("sign-in page, including its error state", async ({ page }) => {
     await page.goto("/login");
     await scan(page, "login");
@@ -26,55 +26,21 @@ test.describe("axe scans: every page and state", () => {
     await scan(page, "login error");
   });
 
-  test("employee pages", async ({ page }) => {
-    const [mine] = (await ticketIds("acme", "emma@acme.test")).slice(-1);
-    await signIn(page, "emma@acme.test", "/tickets");
-    await scan(page, "tickets list");
-    await page.goto("/tickets?q=zzz-nothing");
-    await scan(page, "tickets list, empty");
-    await page.goto(`/tickets/${mine}`);
-    await scan(page, "ticket detail (employee)");
-    await page.goto("/tickets/999999");
-    await scan(page, "not found");
-    await page.goto("/approvals");
-    await scan(page, "approvals (not an approver)");
-    await page.goto("/qa");
-    await scan(page, "no permission");
-  });
-
-  test("approver page with a lock-out request and a group request", async ({ page }) => {
-    await createAdminAction("admin@acme.test", { action_type: "disable_account", target_email: "paula@acme.test" });
-    await createTicket("acme", "emma@acme.test", "Forgot my password, please help");
+  test("approvals: nothing waiting, and no permission for a non-approver", async ({ page }) => {
     await signIn(page, "boss@acme.test", "/approvals");
-    await expect(page.getByRole("listitem").first()).toBeVisible();
-    await scan(page, "approvals with items");
-    // approve the password reset (the lock-out request is deliberately left pending)
-    await page.getByRole("listitem").filter({ hasText: "asks for a password reset" }).first().getByRole("button", { name: /Approve/ }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Approved." })).toBeVisible();
-    await scan(page, "approvals after a decision");
+    await expect(page.getByRole("heading", { name: "Approvals", level: 1 })).toBeVisible();
+    await scan(page, "approvals (nothing waiting)");
+    await page.goto("/overview");
+    await scan(page, "no permission");
+    await page.goto("/does-not-exist");
+    await scan(page, "not found");
   });
 
-  test("admin pages: tickets with requester column, detail with audit trail, report, settings", async ({ page }) => {
-    await runQaJob();
-    const [anyId] = await ticketIds("acme", "emma@acme.test");
-    await signIn(page, "admin@acme.test", "/tickets");
-    await scan(page, "admin tickets");
-    await page.goto(`/tickets/${anyId}`);
-    await expect(page.getByRole("heading", { name: "Audit trail" })).toBeVisible();
-    await scan(page, "admin ticket detail");
-    await page.goto("/qa");
-    await scan(page, "quality report");
-    await page.goto("/settings");
+  test("admin settings, and the 'account not set up' screen", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/settings");
     await scan(page, "settings");
     await page.goto("/settings?notice=reauth");
     await scan(page, "settings after re-authentication");
-  });
-
-  test("staff view and the 'account not set up' screen", async ({ page }) => {
-    await signIn(page, "agent@it.example", "/tickets");
-    await scan(page, "staff tickets (customer switcher)");
-    await page.goto("/approvals");
-    await scan(page, "staff approvals notice");
     await page.context().clearCookies();
     await signIn(page, "unknown@nowhere.test");
     await scan(page, "account not set up");
@@ -82,17 +48,13 @@ test.describe("axe scans: every page and state", () => {
 });
 
 test.describe("structure, titles, language, keyboard", () => {
-  const PAGES: [string, string][] = [
-    ["/tickets", "Tickets · EsyIT Manage"], ["/approvals", "Approvals · EsyIT Manage"],
-  ];
-
   test("each page has a distinct title, exactly one h1 and a lang attribute", async ({ page }) => {
     await page.goto("/login");
     await expect(page).toHaveTitle("Log in · EsyShapes");
     expect(await page.locator("html").getAttribute("lang")).toBe("en");
     await expect(await headings(page)).toHaveCount(1);
-    await signIn(page, "admin@acme.test", "/tickets");
-    for (const [path, title] of [...PAGES, ["/qa", "Quality report · EsyIT Manage"], ["/settings", "Settings · EsyIT Manage"]]) {
+    await signIn(page, "admin@acme.test", "/overview");
+    for (const [path, title] of [["/approvals", "Approvals · EsySecure Watch"], ["/settings", "Settings · EsySecure Watch"]]) {
       await page.goto(path);
       await expect(page).toHaveTitle(title);
       await expect(await headings(page)).toHaveCount(1);
@@ -100,7 +62,7 @@ test.describe("structure, titles, language, keyboard", () => {
   });
 
   test("keyboard: the skip link is the first stop and moves focus to the content", async ({ page }) => {
-    await signIn(page, "emma@acme.test", "/tickets");
+    await signIn(page, "admin@acme.test", "/overview");
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Skip to main content" });
     await expect(skip).toBeFocused();
@@ -110,7 +72,7 @@ test.describe("structure, titles, language, keyboard", () => {
   });
 
   test("keyboard: every interactive control shows a visible focus ring", async ({ page }) => {
-    await signIn(page, "emma@acme.test", "/tickets");
+    await signIn(page, "admin@acme.test", "/overview");
     const seen = new Set<string>();
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
@@ -128,22 +90,10 @@ test.describe("structure, titles, language, keyboard", () => {
     expect(seen.size).toBeGreaterThan(5);
   });
 
-  test("keyboard: the filter form can be used without a mouse", async ({ page }) => {
-    await signIn(page, "emma@acme.test", "/tickets");
-    await page.getByLabel("Search").focus();
-    await page.keyboard.type("excel");
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/q=excel/);
-  });
-
   test("content reflows at 320px wide without horizontal scrolling (WCAG 1.4.10)", async ({ page }) => {
-    // user-written text with very long unbroken strings must wrap, not widen the page
-    await createTicket("acme", "xena@acme.test", "A".repeat(160));
-    await createTicket("acme", "xena@acme.test", `<img src=x onerror="window.__reflow=1"> https://example.com/${"path/".repeat(30)}`);
     await page.setViewportSize({ width: 320, height: 640 });
-    await signIn(page, "admin@acme.test", "/tickets");
-    const longOne = (await ticketIds("acme", "xena@acme.test")).slice(-2)[0];
-    for (const path of ["/tickets", `/tickets/${longOne}`, "/approvals", "/qa", "/settings", "/login"]) {
+    await signIn(page, "admin@acme.test", "/overview");
+    for (const path of ["/overview", "/approvals", "/settings", "/login"]) {
       await page.goto(path);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${path} scrolls sideways at 320px`).toBeLessThanOrEqual(0);

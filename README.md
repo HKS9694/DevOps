@@ -1,8 +1,11 @@
-# EsyIT Manage and EsySecure Watch
+# EsySecure Watch
 
-Two products on one platform:
-- **EsyIT Manage** (Product A): an AI-assisted IT helpdesk for companies of any size. Employees ask in Slack or Teams; safe requests are handled, risky ones go to a named approver.
-- **EsySecure Watch** (Product B): security modules for the same companies and for MSPs: leaked-password alerts, Cloud Watchdog, readiness (privacy and breach rules), Shadow AI Guard, API Key Watch, Backup Restore Verifier and AI Agent Firewall.
+Security modules for companies and for MSPs: leaked-password alerts, Cloud Watchdog (security checks, cost estimate), readiness (privacy and breach rules), Shadow AI Guard,
+API Key Watch, Backup Restore Verifier and AI Agent Firewall, with approvals for anything risky and alert destinations (Slack, Teams, Jira, ServiceNow, Zoho Desk, webhook).
+
+**EsyIT Manage** (the AI-assisted IT helpdesk with the Slack and Teams bots) now lives in its own repository, **HKS9694/Esy-IT**. This repository no longer contains the helpdesk
+(tickets, the quality report, the chat bots); the company website here says "coming later" for it. The database tables the helpdesk used (`tickets`, `notifications`,
+`slack_workspaces`, `teams_*`, ...) are still in the schema, unused, and are not dropped by any migration yet: that needs its own decision once the helpdesk has moved and no data is needed from them.
 
 Technical names (code, tables, infrastructure, the DNS verification record `_it-helpdesk-verify`) keep their original names so nothing already deployed breaks; only what people see uses the product names.
 
@@ -24,27 +27,15 @@ Tests run on SQLite by default. To run the same suite on PostgreSQL (what produc
 database: `TEST_DATABASE_URL=postgresql+psycopg2://user:pass@localhost/test pytest -q`. It wipes that database's tables on every test, so never use real data.
 CI does this on every push.
 
-## Slack bot (Phase 1)
-```
-cd bots/slack && pip install -r requirements.txt && pytest -q && ruff check .
-```
-Setup, scopes and security notes: `docs/slack-setup.md`.
-
 ## Microsoft 365 (Phase 2)
-Register a customer's Entra app with `PUT /admin/tenants/{id}/integrations/m365`. Tenant admins request group
-changes and account disable/enable with `POST /actions`; each needs approval. Setup, permissions and limits:
+Register a customer's Entra app with `PUT /admin/tenants/{id}/integrations/m365`. It is used for the approved
+password-reset link (leaked-password fix), the MFA count and API Key Watch. Setup, permissions and limits:
 `docs/m365-permissions.md`.
 
 ## Google Workspace (Phase 3)
 Register a customer with `PUT /admin/tenants/{id}/integrations/google` (service account + domain-wide delegation).
-Same approval-gated actions as Microsoft 365; a tenant uses one provider. Setup, scopes and limits:
+Same uses as Microsoft 365; a tenant uses one provider. Setup, scopes and limits:
 `docs/google-permissions.md`.
-
-## AI classification and QA scoring (Phase 4)
-Off by default (`LLM_ENABLED` plus a per-tenant opt-in). Tickets are redacted before storage and before any
-LLM call; the model can only choose a category label. Resolve tickets with `POST /tickets/{id}/resolve`, score
-them with `python -m app.jobs qa`, and read the monthly report at `GET /qa/summary`. What is sent, the
-safeguards and the limits: `docs/ai.md`.
 
 ## Web dashboard (Phase 5)
 ```
@@ -52,16 +43,7 @@ cd web && npm ci && npm run lint && npm test && npm run build
 npm run e2e    # Playwright against a real OIDC provider + the real backend (needs Chromium)
 ```
 How sign-in, sessions and permissions work, what the tests cover and what they do not: `docs/web.md`.
-Keycloak setup: `docs/keycloak.md`. Platform owner console (hidden page, onboarding and suspending companies without seeing their data): `docs/owner-console.md`. Staff are granted customers with `PUT /admin/staff/{email}/tenants`.
-
-## Teams bot (Phase 6)
-Shared bot behaviour lives in `bots/core`; `bots/slack` and `bots/teams` are thin adapters.
-```
-cd bots/core  && pip install -r requirements.txt && pytest -q
-cd bots/teams && pip install -r requirements.txt -r ../core/requirements.txt && pytest -q
-```
-Per-customer setup, the security model and what is not verified: `docs/teams-setup.md`.
-Why we implement the transport ourselves: `docs/adr/0001-teams-transport.md`.
+Keycloak setup: `docs/keycloak.md`. Platform owner console (hidden page, onboarding and suspending companies without seeing their data): `docs/owner-console.md`.
 
 ## Leaked Password Alert (Phase 7)
 Alerts when staff addresses on a verified company domain appear in known breaches, plus a public

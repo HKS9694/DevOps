@@ -73,7 +73,6 @@ Plain Kubernetes manifests (applied with `kubectl apply -k`, no Helm) for any cl
    ```
    The first answer has an `api_key`, shown once: save it in your password vault. The admin email must exist in your identity provider, marked verified.
 9. **Sign in** at `APP_URL`.
-10. **Chat bots (optional).** Add `SLACK_SIGNING_SECRET` to the secret, then `kubectl apply -f optional/slack.yaml` (and/or `teams.yaml`) and `kubectl apply -f optional/bots-ingress.yaml` after editing its host. Continue with [`docs/slack-setup.md`](../../docs/slack-setup.md) or [`docs/teams-setup.md`](../../docs/teams-setup.md).
 11. **Backups and alarms.** Back up the database with your provider's snapshots and test a restore; alarm on the api's `/readyz` and on pod restarts.
 
 ## Upgrading and rolling back

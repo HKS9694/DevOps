@@ -3,11 +3,13 @@
 Put this file in the repo root. Claude Code reads it at the start of every session.
 
 ## What we are building
-One platform, two products:
-- **Product A — AI Managed IT Service (product name: EsyIT Manage):** an AI L1 helpdesk for small/mid companies (10–200 employees, mainly US/UK, cloud-first: Microsoft 365 or Google Workspace). Employees raise IT requests in Slack/Teams; the AI classifies, resolves safe ones itself, and routes risky ones (password reset, access grants) through manager approval. Every ticket gets an AI quality score for a monthly client report.
-- **Product B — AI-era Security Platform (product name: EsySecure Watch):** modules for the same tenants and for MSPs. Build order: (1) Leaked Password Alert, (2) Cloud Watchdog (read-only AWS checks), (3) DPDP Act + CERT-In readiness checklist for Indian SMBs. Later: Shadow AI Guard (browser extension), Backup Restore Verifier, AI Agent Firewall.
+**EsySecure Watch** (AI-era security platform) for small/mid companies and for MSPs. Modules: (1) Leaked Password Alert, (2) Cloud Watchdog (read-only AWS and Azure checks, cost estimate),
+(3) Readiness checklists (DPDP Act, CERT-In and others), then Shadow AI Guard, API Key Watch, Backup Restore Verifier and AI Agent Firewall, plus alert destinations (Slack, Teams, Jira, ServiceNow, Zoho Desk, webhook).
 
-The starting skeleton already exists in `backend/` (FastAPI, multi-tenant, approval-based password reset, audit log, tests). Build on it; do not rewrite it from scratch.
+**EsyIT Manage** (the AI L1 helpdesk) was split into its own repository, HKS9694/Esy-IT. Do not rebuild helpdesk features here (tickets, chat bots, quality report): the approval flow (`ActionRequest`) and the
+identity-provider integrations stay because EsySecure Watch uses them for risky actions (leaked-password reset, key disable, test restore, AI-agent actions).
+
+The starting skeleton exists in `backend/` (FastAPI, multi-tenant, approval flow, audit log, tests). Build on it; do not rewrite it from scratch.
 
 ## Hard rules (never break)
 1. **No risky action without approval.** Password resets, access grants, deletions, bulk actions always go through an `ActionRequest` with a named approver, expiry, and no self-approval. If no approver exists, escalate to a human.
@@ -24,9 +26,7 @@ The starting skeleton already exists in `backend/` (FastAPI, multi-tenant, appro
 - Backend: Python 3.12, FastAPI, SQLAlchemy 2.x, Pydantic v2, Alembic for migrations
 - DB: PostgreSQL (SQLite allowed only in tests/local quick start), Redis + RQ for background jobs
 - Frontend: Next.js (App Router) + TypeScript + Tailwind, in `web/`
-- Bots: Slack Bolt for Python, Microsoft Bot Framework / Teams SDK
 - Identity APIs: Microsoft Graph, Google Admin SDK (Directory API)
-- AI: LLM via API with tool calling; rule-based classifier stays as fallback
 - Workflows: n8n (self-hosted) for glue, not for core logic
 - Infra: Docker, Terraform (AWS, Mumbai + US region), GitHub Actions CI
 - Security tooling: Prowler (Cloud Watchdog), Trivy + Semgrep in CI
@@ -35,7 +35,6 @@ The starting skeleton already exists in `backend/` (FastAPI, multi-tenant, appro
 ```
 backend/   FastAPI app, workers, tests
 web/       Next.js dashboard
-bots/      Slack and Teams bot services
 infra/     Terraform + deployment
 docs/      Architecture notes, ADRs, runbooks
 ```

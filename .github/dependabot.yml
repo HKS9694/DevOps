@@ -2,14 +2,10 @@
 version: 2
 updates:
   - { package-ecosystem: pip, directory: /backend, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
-  - { package-ecosystem: pip, directory: /bots/slack, schedule: { interval: weekly }, open-pull-requests-limit: 3 }
-  - { package-ecosystem: pip, directory: /bots/teams, schedule: { interval: weekly }, open-pull-requests-limit: 3 }
   - { package-ecosystem: npm, directory: /web, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
   - { package-ecosystem: docker, directory: /backend, schedule: { interval: weekly } }
   - { package-ecosystem: docker, directory: /web, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: /bots/slack, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: /bots/teams, schedule: { interval: weekly } }
   - { package-ecosystem: docker, directory: /infra/docker/scanner, schedule: { interval: weekly } }
   - { package-ecosystem: terraform, directory: /infra/envs/staging, schedule: { interval: weekly } }
   - { package-ecosystem: terraform, directory: /infra/envs/prod, schedule: { interval: weekly } }

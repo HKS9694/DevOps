@@ -7,5 +7,4 @@ COMPOSE="docker compose --profile jobs -f /opt/esyshapes/deploy/docker-compose/c
 30 3 * * *  $COMPOSE keys             >> /var/log/esyshapes-jobs.log 2>&1   # API key inventory
 45 3 * * *  $COMPOSE backups          >> /var/log/esyshapes-jobs.log 2>&1   # backup checks
 0  4 * * *  $COMPOSE purge           >> /var/log/esyshapes-jobs.log 2>&1   # deletes expired data
-30 4 * * *  $COMPOSE qa              >> /var/log/esyshapes-jobs.log 2>&1   # quality scores
 30 5 * * *  $COMPOSE security-daily  >> /var/log/esyshapes-jobs.log 2>&1   # daily digest

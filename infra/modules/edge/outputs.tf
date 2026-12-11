@@ -1,6 +1,6 @@
 output "alb_dns_name" {
   value       = aws_lb.this.dns_name
-  description = "Point app_host and bots_host at this (CNAME or alias)."
+  description = "Point app_host at this (CNAME or alias)."
 }
 
 output "alb_zone_id" {
@@ -13,17 +13,13 @@ output "alb_arn_suffix" {
 
 output "target_group_arns" {
   value = {
-    web   = aws_lb_target_group.web.arn
-    slack = aws_lb_target_group.slack.arn
-    teams = aws_lb_target_group.teams.arn
+    web = aws_lb_target_group.web.arn
   }
 }
 
 output "target_group_arn_suffixes" {
   value = {
-    web   = aws_lb_target_group.web.arn_suffix
-    slack = aws_lb_target_group.slack.arn_suffix
-    teams = aws_lb_target_group.teams.arn_suffix
+    web = aws_lb_target_group.web.arn_suffix
   }
 }
 

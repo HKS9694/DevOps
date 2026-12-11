@@ -1,4 +1,4 @@
-# The Fargate cluster and its services: api, worker, web, slack, teams, clamav (virus scanner).
+# The Fargate cluster and its services: api, worker, web, clamav (virus scanner).
 # - private subnets, no public IPs; the API is reached only through private service discovery
 # - one execution role (pull images, read this environment's secrets) and one task role per service
 # - read-only root filesystems, non-root users (set in the images), rollback on failed deployments
@@ -93,28 +93,6 @@ locals {
       health   = ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1"]
       lb       = { target_group_arn = var.target_group_arns["web"], port = 3000 }
       scale    = true
-    }
-    slack = {
-      image    = "${var.repository_urls["slack-bot"]}:${var.image_tag}"
-      command  = null
-      port     = 3000
-      env      = { BACKEND_URL = local.api_url, HEALTH_PORT = "3001", LOG_LEVEL = "INFO" }
-      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"], SLACK_SIGNING_SECRET = local.secret_refs["SLACK_SIGNING_SECRET"], ENCRYPTION_KEY = local.secret_refs["ENCRYPTION_KEY"] }
-      writable = ["/tmp"]
-      health   = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/healthz', timeout=3)\""]
-      lb       = { target_group_arn = var.target_group_arns["slack"], port = 3000 }
-      scale    = false
-    }
-    teams = {
-      image    = "${var.repository_urls["teams-bot"]}:${var.image_tag}"
-      command  = null
-      port     = 3978
-      env      = { BACKEND_URL = local.api_url, LOG_LEVEL = "INFO" }
-      secrets  = { BOT_SERVICE_TOKEN = local.secret_refs["BOT_SERVICE_TOKEN"], ENCRYPTION_KEY = local.secret_refs["ENCRYPTION_KEY"] }
-      writable = ["/tmp"]
-      health   = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3978/healthz', timeout=3)\""]
-      lb       = { target_group_arn = var.target_group_arns["teams"], port = 3978 }
-      scale    = false
     }
     clamav = {
       image    = var.clamav_image
@@ -236,7 +214,7 @@ resource "aws_iam_role_policy" "execution_extra" {
   policy = data.aws_iam_policy_document.execution_extra.json
 }
 
-# Task roles: each service gets only what it needs. web, slack and teams need no AWS access at all.
+# Task roles: each service gets only what it needs. web needs no AWS access at all.
 data "aws_iam_policy_document" "api_task" {
   statement {
     sid       = "EvidenceFiles"
@@ -307,7 +285,7 @@ data "aws_iam_policy_document" "scanner_task" {
 }
 
 resource "aws_iam_role" "task" {
-  for_each           = toset(["api", "worker", "web", "slack", "teams", "clamav", "scanner"])
+  for_each           = toset(["api", "worker", "web", "clamav", "scanner"])
   name_prefix        = "${var.name}-${each.value}-"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
   tags               = var.tags

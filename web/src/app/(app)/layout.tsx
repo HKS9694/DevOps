@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { esyitEnabled } from "@/lib/features";
 import { ApiError } from "@/lib/backend";
 import { getContext } from "@/lib/me";
 import { uiRights } from "@/lib/roles";
@@ -7,10 +6,7 @@ import { AppNav, CurrentPath } from "@/components/app-nav";
 import { selectTenant } from "./actions";
 
 // The signed-in dashboard is not for search engines. EsySecure Watch pages set their own absolute titles.
-export function generateMetadata(): Metadata {
-  const name = esyitEnabled() ? "EsyIT Manage" : "EsySecure Watch";
-  return { title: { default: name, template: `%s · ${name}` }, robots: { index: false, follow: false } };
-}
+export const metadata: Metadata = { title: { default: "EsySecure Watch", template: "%s · EsySecure Watch" }, robots: { index: false, follow: false } };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let ctx: Awaited<ReturnType<typeof getContext>>;
@@ -23,7 +19,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   const { me, tenantId } = ctx;
   const rights = uiRights(me);
-  const hasSecurity = rights.canSeeOverview || rights.canSeeSecurity || rights.canSeeCloud || rights.canSeeCompliance || rights.canSeeShadowAi || rights.canSeeKeys || rights.canSeeBackups || rights.canSeeAgents;
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2">
@@ -31,10 +26,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </a>
       <div className="min-h-screen lg:flex">
         <header className="border-b border-slate-300 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:mx-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:gap-y-4 lg:px-4 lg:py-5">
-            <AppNav rights={{ canApprove: rights.canApprove, canSeeQa: rights.canSeeQa, canSeeSettings: rights.canSeeSettings, canSeeOverview: rights.canSeeOverview,
-              canSeeSecurity: rights.canSeeSecurity, canSeeCloud: rights.canSeeCloud, canSeeCompliance: rights.canSeeCompliance, canSeeShadowAi: rights.canSeeShadowAi,
-              canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, canSeeAlerts: rights.canSeeAlerts, hasSecurity, esyitEnabled: esyitEnabled() }} />
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:mx-0 lg:max-w-none lg:flex-1 lg:flex-col lg:items-stretch lg:gap-y-3 lg:px-4 lg:py-4">
+            <AppNav rights={{ canApprove: rights.canApprove, canSeeSettings: rights.canSeeSettings, canSeeOverview: rights.canSeeOverview, canSeeSecurity: rights.canSeeSecurity, canSeeCloud: rights.canSeeCloud, canSeeCompliance: rights.canSeeCompliance, canSeeShadowAi: rights.canSeeShadowAi, canSeeKeys: rights.canSeeKeys, canSeeBackups: rights.canSeeBackups, canSeeAgents: rights.canSeeAgents, canSeeAlerts: rights.canSeeAlerts }} />
             <div className="ml-auto flex flex-wrap items-center gap-3 text-sm lg:ml-0 lg:mt-auto lg:flex-col lg:items-stretch lg:gap-2 lg:border-t lg:border-slate-200 lg:pt-4">
               {me.kind === "staff" ? (
                 <form action={selectTenant} className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">

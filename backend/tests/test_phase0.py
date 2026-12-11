@@ -29,8 +29,8 @@ def test_rotate_key(client, Session):
     assert r.status_code == 200
     new = r.json()["api_key"]
     assert new != key
-    assert client.get("/tickets", headers=hdr(key, "admin@A.com")).status_code == 401
-    assert client.get("/tickets", headers=hdr(new, "admin@A.com")).status_code == 200
+    assert client.get("/actions/pending", headers=hdr(key, "admin@A.com")).status_code == 401
+    assert client.get("/actions/pending", headers=hdr(new, "admin@A.com")).status_code == 200
     with Session() as db:
         row = db.scalars(select(m.AuditLog).where(m.AuditLog.event == "apikey.rotated")).one()
         assert key not in row.detail and new not in row.detail
@@ -40,7 +40,7 @@ def test_rotate_requires_admin(client):
     key = make_tenant(client, "A")
     r = client.post("/tenant/api-key/rotate", headers=hdr(key, "emp@x.com"))
     assert r.status_code == 403
-    assert client.get("/tickets", headers=hdr(key, "emp@x.com")).status_code == 200  # still valid
+    assert client.get("/actions/pending", headers=hdr(key, "emp@x.com")).status_code == 200  # still valid
 
 
 def test_rotate_tenant_isolation(client):
@@ -49,7 +49,7 @@ def test_rotate_tenant_isolation(client):
     # A's key cannot rotate B's key by claiming B's admin
     assert client.post("/tenant/api-key/rotate",
                        headers=hdr(ka, "admin@B.com")).status_code == 403
-    assert client.get("/tickets", headers=hdr(kb, "admin@B.com")).status_code == 200
+    assert client.get("/actions/pending", headers=hdr(kb, "admin@B.com")).status_code == 200
 
 
 def test_users_cannot_self_promote(client):
@@ -60,9 +60,9 @@ def test_users_cannot_self_promote(client):
 
 
 def test_request_id_header(client):
-    r = client.get("/tickets", headers={"X-Request-ID": "abc123"})
+    r = client.get("/actions/pending", headers={"X-Request-ID": "abc123"})
     assert r.headers["X-Request-ID"] == "abc123"
-    assert client.get("/tickets").headers["X-Request-ID"]
+    assert client.get("/actions/pending").headers["X-Request-ID"]
 
 
 def test_no_secrets_in_logs(client):
@@ -79,8 +79,8 @@ def test_no_secrets_in_logs(client):
     root.addHandler(h)
     try:
         key = make_tenant(client, "A")
-        client.get("/tickets", headers=hdr(key, "emp@x.com"))
-        client.get("/tickets", headers=hdr("itk_badbadbad", "emp@x.com"))
+        client.get("/actions/pending", headers=hdr(key, "emp@x.com"))
+        client.get("/actions/pending", headers=hdr("itk_badbadbad", "emp@x.com"))
         new = client.post("/tenant/api-key/rotate",
                           headers=hdr(key, "admin@A.com")).json()["api_key"]
         logging.getLogger("app").error("oops X-API-Key: %s password=hunter2", new)

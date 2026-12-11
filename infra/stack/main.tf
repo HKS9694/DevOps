@@ -68,7 +68,6 @@ module "edge" {
   workloads_security_group_id = module.network.workloads_security_group_id
   certificate_arn             = var.certificate_arn
   app_host                    = var.app_host
-  bots_host                   = var.bots_host
   kms_key_arn                 = module.security.kms_key_arn
   deletion_protection         = var.deletion_protection
   tags                        = local.tags

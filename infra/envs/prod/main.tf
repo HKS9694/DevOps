@@ -32,10 +32,6 @@ variable "app_host" {
   type = string
 }
 
-variable "bots_host" {
-  type = string
-}
-
 variable "certificate_arn" {
   type = string
 }
@@ -80,7 +76,6 @@ module "stack" {
   region      = var.region
 
   app_host        = var.app_host
-  bots_host       = var.bots_host
   certificate_arn = var.certificate_arn
   oidc            = var.oidc
 

@@ -45,8 +45,7 @@ def test_unconfigured_service_tokens_fail_closed(client, monkeypatch):
     monkeypatch.delenv("ADMIN_TOKEN", raising=False)
     monkeypatch.delenv("BOT_SERVICE_TOKEN", raising=False)
     c = TestClient(main.app, raise_server_exceptions=False)
-    assert c.get("/admin/llm-usage", headers={"X-Admin-Token": ""}).status_code == 503
-    assert c.get("/bot/notifications", headers={"X-Bot-Token": ""}).status_code == 503
+    assert c.get("/admin/enquiries", headers={"X-Admin-Token": ""}).status_code == 503
 
 
 # ---------------------------------------------------------------- 2. tenant filters
@@ -66,25 +65,12 @@ REVIEWED = {
     ("app/auth.py", "users = db.scalars(select(m.User).where(m.User.email == claims.email)).all()"): "first-login linking: more than one match is refused as ambiguous",
     ("app/auth.py", "if db.scalar(select(m.UserIdentity).where(m.UserIdentity.user_id == user.id,"): "scoped by the user's own id (the user was resolved from the identity just verified)",
     ("app/compliance_api.py", "for f in db.scalars(select(m.EvidenceFile).where(m.EvidenceFile.assessment_id == a.id,"): "the tenant condition is on the next line of the same query (and the assessment was tenant-checked)",
-    ("app/main.py", "if db.scalar(select(m.SlackWorkspace).where(m.SlackWorkspace.team_id == body.team_id)):"): "admin-token endpoint checking that a workspace id is not already registered by anyone: global by design",
-    ("app/bot_api.py", "a = db.get(m.ActionRequest, n.action_id)"): FK,
-    ("app/bot_api.py", "ws = db.scalar(select(m.SlackWorkspace).where(m.SlackWorkspace.team_id == team_id))"): GLOBAL,
-    ("app/bot_api.py", 'item["requester_name"] = db.get(m.User, ticket.requester_id).name'): FK,
-    ("app/bot_api.py", 'item["target_name"] = db.get(m.User, a.target_user_id).name'): FK,
     ("app/compliance_api.py", 'if db.get(m.Assessment, f.assessment_id).status != "open":'): FK,
     ("app/compliance_api.py", "row = db.scalar(select(m.AssessmentAnswer).where(m.AssessmentAnswer.assessment_id == a.id,"): SCOPED,
-    ("app/dashboard_api.py", "requester = db.get(m.User, t.requester_id)"): FK,
-    ("app/dashboard_api.py", "ticket = db.get(m.Ticket, a.ticket_id) if a.ticket_id else None"): FK,
-    ("app/dashboard_api.py", "t = db.scalar(select(m.Ticket).where(*where))"): BUILT,
     ("app/dashboard_api.py", "out.append(_approval(db, a) | {"): FK,
     ("app/dashboard_api.py", 'return {"id": a.id, "action_type": a.action_type, "status": a.status,'): FK,
-    ("app/dashboard_api.py", "rows = db.execute(select(m.Ticket, m.User.name).join("): BUILT,
-    ("app/qa.py", "t = db.get(m.Ticket, tid)"): "tid comes from a batch query over all tenants on purpose (the QA job); each ticket is then scored with its own tenant's settings",
     ("app/security_api.py", "rows = db.scalars(select(m.Exposure).where(*where).order_by(m.Exposure.id.desc())"): BUILT,
-    ("app/services.py", "ticket = db.get(m.Ticket, a.ticket_id) if a.ticket_id else None"): FK,
     ("app/services.py", "target = db.get(m.User, a.target_user_id)"): FK,
-    ("app/services.py", "approver = db.get(m.User, target.manager_id)"): FK,
-    ("app/teams_api.py", "bot = db.scalar(select(m.TeamsBot).where(m.TeamsBot.bot_key == bot_key))"): GLOBAL,
     ("app/watchdog_api.py", "rows = db.scalars(select(m.WatchdogFinding).where(*where).order_by(rank, m.WatchdogFinding.id.desc())"): BUILT,
 }
 

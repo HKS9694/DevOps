@@ -60,9 +60,6 @@ spec:
             - name: ENQUIRY_NOTIFY_EMAIL
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: ENQUIRY_NOTIFY_EMAIL}
-            - name: LLM_ENABLED
-              valueFrom:
-                configMapKeyRef: {name: esyshapes-config, key: LLM_ENABLED}
             - name: WATCHDOG_AWS_ACCOUNT_ID
               valueFrom:
                 configMapKeyRef: {name: esyshapes-config, key: WATCHDOG_AWS_ACCOUNT_ID}
@@ -98,9 +95,6 @@ spec:
             - name: HIBP_API_KEY
               valueFrom:
                 secretKeyRef: {name: esyshapes-secrets, key: HIBP_API_KEY, optional: true}
-            - name: ANTHROPIC_API_KEY
-              valueFrom:
-                secretKeyRef: {name: esyshapes-secrets, key: ANTHROPIC_API_KEY, optional: true}
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {cpu: "1", memory: 512Mi}

@@ -2,18 +2,16 @@
 export type Product = "esyit" | "secure";
 
 export const PRODUCTS: Record<Product, { name: string; slug: string; home: string; tagline: string }> = {
-  esyit: { name: "EsyIT Manage", slug: "esyit-manage", home: "/tickets", tagline: "A helpdesk your staff can message" },
+  esyit: { name: "EsyIT Manage", slug: "esyit-manage", home: "/products/esyit-manage", tagline: "A helpdesk your staff can message (coming later)" },
   secure: { name: "EsySecure Watch", slug: "esysecure-watch", home: "/overview", tagline: "Security checks that say what to fix" },
 };
 
-const SECURE = /^\/(overview|security|cloud|compliance|shadow-ai|keys|backups|agents|alerts)(\/|$)/;
-const ESYIT = /^\/(tickets|approvals|qa|settings)(\/|$)/;
+const SECURE = /^\/(overview|security|cloud|compliance|shadow-ai|keys|backups|agents|alerts|approvals|settings)(\/|$)/;
 
 /** Which product a dashboard path belongs to (null for anything else, such as the public site). */
 export function productOf(pathname: string): Product | null {
   const path = pathname.split("?")[0] ?? "";
   if (SECURE.test(path)) return "secure";
-  if (ESYIT.test(path)) return "esyit";
   return null;
 }
 

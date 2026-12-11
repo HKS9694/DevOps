@@ -1,17 +1,5 @@
-# HTTPS in front of the dashboard (APP_HOST) and the chat bots (BOTS_HOST). Certificates are obtained and renewed automatically
+# HTTPS in front of the dashboard (APP_HOST) . Certificates are obtained and renewed automatically
 # by Caddy; ports 80 and 443 must reach this machine and the names must already point at it in DNS.
 {$APP_HOST} {
 	reverse_proxy web:3000
-}
-
-{$BOTS_HOST} {
-	handle /slack/* {
-		reverse_proxy slack:3000
-	}
-	handle /teams/* {
-		reverse_proxy teams:3978
-	}
-	handle {
-		respond "Not found" 404
-	}
 }

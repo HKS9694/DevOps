@@ -46,20 +46,17 @@ test.describe("company website", () => {
     await page.goto("/");
     await page.locator("summary", { hasText: "Log in" }).click();
     const menu = page.locator("details");
-    await expect(menu.getByRole("link", { name: "Log in to EsyIT Manage" })).toBeVisible();
     await expect(menu.getByRole("link", { name: "Log in to EsySecure Watch" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: /Log in to EsyIT Manage/ })).toHaveCount(0);       // EsyIT Manage is in its own repository now
 
-    await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
-    await scan(page, "login chooser");
-    await page.getByRole("link", { name: "Log in to EsySecure Watch" }).click();
-    await expect(page).toHaveURL("/login/esysecure-watch");
+    await page.goto("/login");                                                                       // one product to log in to: no chooser
+    await expect(page.getByRole("heading", { name: "EsySecure Watch" })).toBeVisible();
+    await expect(page.getByText(/Looking for EsyIT Manage/)).toHaveCount(0);
+    await page.goto("/login/esysecure-watch");
     await expect(page.getByRole("heading", { name: "EsySecure Watch" })).toBeVisible();
     await expect(page.getByText(/for company administrators/)).toBeVisible();
     await scan(page, "secure login");
-    await page.goto("/login/esyit-manage");
-    await expect(page.getByRole("heading", { name: "EsyIT Manage" })).toBeVisible();
-    await scan(page, "esyit login");
+    expect((await page.goto("/login/esyit-manage"))?.status()).toBe(404);
     expect((await page.goto("/login/not-a-product"))?.status()).toBe(404);
   });
 
@@ -73,26 +70,19 @@ test.describe("company website", () => {
   test("a signed-in person sees dashboard links instead of the login menu", async ({ page }) => {
     await signIn(page, "admin@acme.test");
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open EsySecure Watch" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toHaveCount(0);
     await expect(page.locator("summary", { hasText: "Log in" })).toHaveCount(0);
   });
 
-  test("the EsyIT Manage pages describe the product and how to use it", async ({ page }) => {
-    const csp = watchCsp(page);
+  test("the EsyIT Manage page says it is coming later and offers no login", async ({ page }) => {
     await page.goto("/products/esyit-manage");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("EsyIT Manage");
-    await expect(page.getByRole("heading", { name: "What it does not do" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Planned, not available yet" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Log in to EsyIT Manage" })).toHaveAttribute("href", "/login/esyit-manage");
-    await expect(page.getByRole("link", { name: "Request a demo" })).toHaveAttribute("href", /kind=demo&product=esyit_manage/);
-    await scan(page, "esyit product");
-    await page.getByRole("link", { name: /How to use EsyIT Manage/ }).click();
-    await expect(page).toHaveURL("/products/esyit-manage/how-to-use");
-    await expect(page.getByRole("heading", { name: "Step by step" })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "Managers approve from their phone" })).toBeVisible();
-    await scan(page, "esyit how-to");
-    expect(csp).toEqual([]);
+    await expect(page.getByRole("heading", { level: 1, name: "Coming later" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Log in/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "See EsySecure Watch" })).toBeVisible();
+    await scan(page, "esyit coming later");
+    expect((await page.goto("/products/esyit-manage/how-to-use"))?.status()).toBe(404);
+    expect(await (await page.request.get("/sitemap.xml")).text()).not.toContain("esyit-manage");
   });
 
   test("the EsySecure Watch pages list the seven modules and a guide for each", async ({ page }) => {
@@ -167,26 +157,15 @@ test.describe("company website", () => {
     expect(bad.status()).toBe(422);
   });
 
-  test("after login each product shows only its own menu, with a link to the other", async ({ page }) => {
-    await signIn(page, "admin@acme.test", "/tickets");
+  test("after login the menu is EsySecure Watch's, with Approvals and Settings, and no helpdesk links", async ({ page }) => {
+    await signIn(page, "admin@acme.test", "/overview");
     const main = page.getByRole("navigation", { name: "Main" });
-    await expect(page.getByText("EsyIT Manage", { exact: true }).first()).toBeVisible();
-    for (const n of ["Tickets", "Approvals", "Quality report", "Settings"]) await expect(main.getByRole("link", { name: n })).toBeVisible();
-    for (const n of ["Overview", "Cloud", "Backups", "AI agents"]) await expect(main.getByRole("link", { name: n })).toHaveCount(0);
-    await page.getByRole("link", { name: "Open EsySecure Watch" }).click();
-    await expect(page).toHaveURL("/overview");
-    for (const n of ["Overview", "Leaked passwords", "Cloud", "Readiness", "Shadow AI", "API keys", "Backups", "AI agents"]) await expect(main.getByRole("link", { name: n })).toBeVisible();
-    for (const n of ["Tickets", "Approvals", "Settings"]) await expect(main.getByRole("link", { name: n })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toBeVisible();
+    for (const n of ["Overview", "Leaked passwords", "Cloud", "Readiness", "Shadow AI", "API keys", "Backups", "AI agents", "Alerts", "Approvals", "Settings"]) await expect(main.getByRole("link", { name: n })).toBeVisible();
+    for (const n of ["Tickets", "Quality report"]) await expect(main.getByRole("link", { name: n })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /EsyIT Manage/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "EsyShapes website" })).toHaveAttribute("href", "/");
-    await page.getByRole("link", { name: "Open EsyIT Manage" }).click();
-    await expect(page).toHaveURL("/tickets");
-  });
-
-  test("an employee sees no link to the security product", async ({ page }) => {
-    await signIn(page, "emma@acme.test", "/tickets");
-    await expect(page.getByRole("link", { name: "Open EsySecure Watch" })).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tickets" })).toBeVisible();
+    await page.goto("/tickets");                                                     // an old bookmark: not an error page, the overview
+    await expect(page).toHaveURL("/overview");
   });
 });
 
@@ -204,7 +183,6 @@ test.describe("dashboard sidebar (desktop)", () => {
     const out = (await page.getByRole("button", { name: "Sign out" }).boundingBox())!;
     expect(out.x + out.width).toBeLessThanOrEqual(m.x + 1);             // Sign out lives in the sidebar
     expect(out.y + out.height).toBeLessThanOrEqual(720);                // and is visible without scrolling
-    await expect(page.getByRole("link", { name: "Open EsyIT Manage" })).toBeVisible();
     const noScroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(noScroll).toBeLessThanOrEqual(0);
   });

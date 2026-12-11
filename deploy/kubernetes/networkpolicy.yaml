@@ -2,7 +2,7 @@
 # providers' network policy add-ons...); on a plugin that does not, they are silently ignored, so check yours.
 #
 # 1. Nothing is reachable by default.
-# 2. The api accepts connections only from the dashboard and the bots (inside this namespace).
+# 2. The api accepts connections only from the dashboard (inside this namespace).
 # 3. The dashboard accepts connections only from the ingress controller. CHANGE the label below if your controller lives elsewhere.
 # Outbound traffic is NOT restricted here (pods need your identity provider, the database, cloud APIs, SMTP...). Tighten it for your environment.
 apiVersion: networking.k8s.io/v1
@@ -17,7 +17,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: api-from-dashboard-and-bots
+  name: api-from-dashboard
   namespace: esyshapes
 spec:
   podSelector:
@@ -27,7 +27,7 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - {key: app.kubernetes.io/component, operator: In, values: [web, slack, teams]}
+              - {key: app.kubernetes.io/component, operator: In, values: [web]}
       ports: [{port: 8000, protocol: TCP}]
 ---
 apiVersion: networking.k8s.io/v1

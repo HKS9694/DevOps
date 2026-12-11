@@ -10,8 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 # Dockerfile -> its build context directory
 DOCKERFILES = {
     "backend/Dockerfile": "backend",
-    "bots/slack/Dockerfile": "bots",
-    "bots/teams/Dockerfile": "bots",
     "web/Dockerfile": "web",
     "infra/docker/scanner/Dockerfile": "infra/docker/scanner",
 }
@@ -60,7 +58,7 @@ def test_base_images_are_pinned_to_a_major_version(df):
             assert ":" in image and not image.endswith(":latest"), ln
 
 
-@pytest.mark.parametrize("ctx", ["backend", "bots", "web"])
+@pytest.mark.parametrize("ctx", ["backend", "web"])
 def test_dockerignore_keeps_env_files_and_caches_out(ctx):
     text = (ROOT / ctx / ".dockerignore").read_text()
     assert ".env" in text and ("node_modules" in text or "__pycache__" in text)
@@ -70,8 +68,7 @@ def test_the_backend_image_excludes_tests():
     assert "COPY tests" not in (ROOT / "backend/Dockerfile").read_text()
 
 
-@pytest.mark.parametrize("df,lock", [("backend/Dockerfile", "backend/requirements.lock"), ("bots/slack/Dockerfile", "bots/slack/requirements.lock"),
-                                     ("bots/teams/Dockerfile", "bots/teams/requirements.lock")])
+@pytest.mark.parametrize("df,lock", [("backend/Dockerfile", "backend/requirements.lock")])
 def test_python_images_install_hash_pinned_locks_only(df, lock):
     text = (ROOT / df).read_text()
     assert "--require-hashes" in text and "requirements.lock" in text and "requirements.txt" not in text
@@ -81,7 +78,7 @@ def test_python_images_install_hash_pinned_locks_only(df, lock):
     assert not {p.lower() for p in pins} & {"pytest", "ruff"}                       # dev tools never ship
 
 
-@pytest.mark.parametrize("folder", ["backend", "bots/slack", "bots/teams"])
+@pytest.mark.parametrize("folder", ["backend"])
 def test_every_runtime_requirement_is_pinned_in_the_lock(folder):
     def names(path: Path) -> set[str]:
         out = set()

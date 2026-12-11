@@ -18,7 +18,6 @@ it. The long version with every decision and limit is [`docs/deployment.md`](../
 ```hcl
 region          = "ap-south-1"                      # Mumbai keeps data and logs in India; use a US region for a US environment
 app_host        = "app.example.com"
-bots_host       = "bots.example.com"
 certificate_arn = "arn:aws:acm:ap-south-1:111111111111:certificate/..."
 oidc = {
   issuer    = "https://login.example.com/realms/helpdesk"

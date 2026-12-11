@@ -9,6 +9,6 @@ export async function selectTenant(formData: FormData) {
   const me = await getMe();
   const id = intId(String(formData.get("tenant") ?? ""));
   if (me.kind === "staff" && id && me.tenants.some((t) => t.id === id)) await rememberTenant(id);
-  const back = safeReturnTo(String(formData.get("returnTo") ?? ""), "/tickets");
-  redirect(back === "/" ? "/tickets" : back);               // "/" is the public website now, not the dashboard
+  const back = safeReturnTo(String(formData.get("returnTo") ?? ""), "/overview");
+  redirect(back === "/" ? "/overview" : back);               // "/" is the public website now, not the dashboard
 }

@@ -29,14 +29,12 @@ Every guide uses the same building blocks, the same settings ([`CONFIG.md`](CONF
 | **migrate** (runs once per release, before the api) | backend image, `alembic upgrade head` | n/a | exit code 0 | No | **Yes** |
 | **worker** + **Redis** (background scans, schedules) | backend image, `python -m app.worker` | n/a | n/a | No | For scans from the dashboard, scan schedules and breach scans |
 | **scheduler** (starts scheduled scans and daily jobs) | backend image, `python -m app.jobs <job>` | n/a | exit code | No | If you use schedules or leaked-password alerts |
-| **Slack bot** | `bots/slack/Dockerfile` | 3000 (+ health 3001) | `/healthz` on 3001 | **Yes**, HTTPS `/slack/events` | Only for the helpdesk in Slack |
-| **Teams bot** | `bots/teams/Dockerfile` | 3978 | `/healthz` | **Yes**, HTTPS `/teams/<key>/messages` | Only for the helpdesk in Teams |
 | **Prowler** (AWS and Azure security checks) | **not in the backend image**: see below | n/a | n/a | No | Only for those security checks |
 | ClamAV + an evidence store | `clamav/clamav`, S3 bucket | 3310 | n/a | No | Only for readiness evidence uploads |
 
 Rules that hold on every platform:
-1. **The api is never reachable from the internet.** Only the dashboard and the bots call it, over a private network.
-2. **Put HTTPS in front of the dashboard and the bots.** The dashboard's session cookie is `__Host-` prefixed and needs HTTPS (`APP_URL` starting with `https://`). Plain HTTP only works on `localhost` for trying things.
+1. **The api is never reachable from the internet.** Only the dashboard calls it, over a private network.
+2. **Put HTTPS in front of the dashboard.** The dashboard's session cookie is `__Host-` prefixed and needs HTTPS (`APP_URL` starting with `https://`). Plain HTTP only works on `localhost` for trying things.
 3. **Run `migrate` before starting a new api version.** Migrations are written to be backward compatible, so the old api keeps working during the change.
 4. **Never put secrets in images, git, tickets or chat.** Use your platform's secret store (or the `.env` file on a single server, readable only by you).
 5. **Prowler is not in the backend image.** Cost checks, the Microsoft 365 posture checks (when built) and everything else work without it. The AWS and Azure *security* checks need Prowler: either build [`docker/worker-with-prowler.Dockerfile`](docker/worker-with-prowler.Dockerfile) and use it for the worker, or on AWS use the isolated scanner task from `infra/`. Without it a scan reports `runner_unavailable` for the security part and still finishes the rest.
@@ -53,7 +51,7 @@ ENCRYPTION_KEY   Fernet key   (generate with scripts/gen-secrets.sh)
 
 **Level 2: backend and dashboard** (**checked**: the dashboard needs **all five** dashboard settings; with fewer, even the public home page returns an error)
 ```
-Backend:   the three above, plus BOT_SERVICE_TOKEN (any random string; the bots use it) and the OIDC settings below
+Backend:   the three above, plus the OIDC settings below
 Dashboard: BACKEND_URL     where the dashboard reaches the api, e.g. http://api:8000
            APP_URL         the public address, e.g. https://app.example.com
            AUTH_SECRET     32+ random characters
@@ -67,8 +65,6 @@ Signing in needs an **OpenID Connect identity provider** (Keycloak is documented
 | To turn on | Add |
 |---|---|
 | Scans from the dashboard and schedules | A worker and `REDIS_URL` (without Redis the api runs the scan inside the request, for local development only) |
-| Slack | `SLACK_SIGNING_SECRET`, the Slack bot, a public HTTPS URL ([`docs/slack-setup.md`](../docs/slack-setup.md)) |
-| Teams | The Teams bot and a public HTTPS URL ([`docs/teams-setup.md`](../docs/teams-setup.md)) |
 | Emails (alerts, daily digest, free breach check, enquiries) | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `PUBLIC_WEB_URL` |
 | Leaked-password alerts | `HIBP_API_KEY` (check the provider's terms first) |
 | AI sorting of requests | `LLM_ENABLED=true`, `ANTHROPIC_API_KEY` (each company must also opt in) |
@@ -102,8 +98,8 @@ Generate the random values with `scripts/gen-secrets.sh` and check a settings fi
    The answer contains an `api_key` for that company: it is shown once, keep it in your password vault. The admin email must be a verified user in your identity provider.
    **Switch on the products:** in the console choose the plan on the company's page, or `PUT /admin/tenants/{id}/plan` with `{"plan":"pro"}` (same header). Plans: `free`, `starter`, `pro`, `msp`.
 9. **Sign in** to the dashboard as that admin and look at Settings.
-10. **Start the worker and scheduler** if you use scans or schedules, and **add the bots** if you use Slack or Teams.
-11. **Smoke test:** raise a ticket from the dashboard or Slack; approve it as the manager; open the Cloud page.
+10. **Start the worker and scheduler** if you use scans or schedules.
+11. **Smoke test:** sign in, open the Overview and the Cloud page.
 12. **Set up backups** (below) and an alarm on `/readyz`.
 
 Playbook for adding a customer after the platform runs: [`docs/onboarding-a-company.md`](../docs/onboarding-a-company.md).

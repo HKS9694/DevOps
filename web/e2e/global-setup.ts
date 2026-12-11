@@ -11,7 +11,7 @@ async function call(method: string, url: string, headers: Record<string, string>
   return r.json();
 }
 
-/** Two customers, their people, one staff member and a few tickets, created through the real API. */
+/** Three customers and their people, created through the real API. */
 export default async function globalSetup() {
   fs.mkdirSync(tmp, { recursive: true });
   const acme = await call("POST", "/admin/tenants", ADMIN, { name: "Acme Ltd", admin_email: "admin@acme.test", admin_name: "Ada Admin" });
@@ -32,14 +32,7 @@ export default async function globalSetup() {
   await call("PUT", `/admin/tenants/${acme.id}/watchdog`, ADMIN, { enabled: true });
   await call("PUT", `/admin/tenants/${acme.id}/compliance`, ADMIN, { enabled: true });
   await call("POST", "/users", gk, { email: "gus@globex.test", name: "Gus Globex" });
-  await call("PUT", "/admin/staff/agent@it.example/tenants", ADMIN, { tenant_ids: [acme.id] });
-  await call("PUT", "/admin/staff/agent2@it.example/tenants", ADMIN, { tenant_ids: [acme.id, globex.id] });
 
-  const as = (key: string, user: string) => ({ "X-API-Key": key, "X-User-Email": user, "Content-Type": "application/json" });
-  await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Laptop screen flickers when docked" });
-  await call("POST", "/tickets", as(acme.api_key, "emma@acme.test"), { text: "Please install Excel for me" });
-  await call("POST", "/tickets", as(acme.api_key, "eli@acme.test"), { text: "Eli's keyboard has sticky keys" });
-  await call("POST", "/tickets", as(globex.api_key, "gus@globex.test"), { text: "GLOBEX-ONLY ticket about a monitor" });
 
   fs.writeFileSync(path.join(tmp, "seed.json"), JSON.stringify({ acme, globex, rotato }));
 }

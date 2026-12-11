@@ -273,7 +273,7 @@ def test_cost_alert_is_optional_and_off_by_default():
 def test_scheduled_jobs_run_private_idempotent_tasks_and_start_disabled():
     sch = read("modules/scheduler/main.tf")
     assert re.search(r"assign_public_ip\s*=\s*false", sch) and 'var.enabled ? "ENABLED" : "DISABLED"' in sch
-    for job in ("leaks", "schedule-tick", "keys", "backups", "purge", "qa", "security-daily"):
+    for job in ("leaks", "schedule-tick", "keys", "backups", "purge", "security-daily"):
         assert f'"app.jobs", "{job}"' in sch
     run = dict(blocks(sch, "data", "aws_iam_policy_document"))["run"]
     assert 'resources = ["*"]' not in run and "ecs:cluster" in run
@@ -367,7 +367,7 @@ def test_ci_checks_migrations_images_and_terraform():
 
 def test_every_service_that_decrypts_stored_credentials_gets_the_encryption_key():
     ecs = read("modules/ecs/main.tf")
-    for svc in ("api", "worker", "slack", "teams"):
+    for svc in ("api", "worker"):
         start = ecs.index(f"    {svc} = {{")
         body = ecs[start:ecs.index("\n    }\n", start)]
         assert "ENCRYPTION_KEY" in body or "backend_secrets" in body, svc
@@ -393,7 +393,7 @@ def test_the_api_request_log_has_the_fields_the_filter_matches(client):
     h = Grab()
     logging.getLogger("app").addHandler(h)
     try:
-        client.get("/tickets", headers={"X-API-Key": "nope"})
+        client.get("/actions/pending", headers={"X-API-Key": "nope"})
     finally:
         logging.getLogger("app").removeHandler(h)
     from app.logging_config import JsonFormatter

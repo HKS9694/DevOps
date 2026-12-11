@@ -10,11 +10,10 @@ from app import models as m
 from app.security_core import daily
 from app.security_core.plans import enabled_clause, enabled_modules, module_enabled
 from app.tenant_status import active_clause, is_active
-from tests.conftest import ADMIN, BOT, hdr, make_tenant, register_workspace, tenant_id_of
+from tests.conftest import ADMIN, make_tenant, tenant_id_of
 from tests.oidc_helpers import FakeJwks, bearer, make_token, verifier
 from tests.test_agents_gateway import T as AgentRig
 from tests.test_shadow_ai_api import T as ShadowRig
-from tests.test_teams_api import register as register_teams
 
 REASON = "account_suspended"
 
@@ -42,18 +41,6 @@ def refused(r):
 
 
 # ---------------------------------------------------------------- credentials
-def test_api_key_refused_then_restored_and_nothing_is_lost(client, Session):
-    key = make_tenant(client, "A")
-    tid = tenant_id_of(Session, "A")
-    h = hdr(key, "emp@x.com")
-    assert client.post("/tickets", json={"text": "I forgot my password"}, headers=h).status_code == 201
-    set_status(Session, tid, "suspended")
-    assert refused(client.get("/tickets", headers=h)) and refused(client.post("/tickets", json={"text": "x"}, headers=h))
-    assert refused(client.get("/tickets", headers=hdr(key, "admin@A.com")))                      # the company admin too
-    assert client.get("/tickets", headers=hdr("wrong-key", "emp@x.com")).status_code == 401      # an unknown key is still just unknown
-    set_status(Session, tid, "active")
-    got = client.get("/tickets", headers=h)
-    assert got.status_code == 200 and len(got.json()) == 1                                       # the ticket is still there
 
 
 def test_current_tenant_endpoints_refuse_a_suspended_company(client, Session):
@@ -75,17 +62,6 @@ def test_login_token_refused_then_restored(client, Session, idp):
     assert client.get("/me", headers=bearer(tok)).status_code == 200
 
 
-def test_assigned_staff_are_refused_for_the_suspended_company_only(client, Session, idp):
-    make_tenant(client, "A")
-    make_tenant(client, "B")
-    ta, tb = tenant_id_of(Session, "A"), tenant_id_of(Session, "B")
-    client.put("/admin/staff/agent@it.example/tenants", json={"tenant_ids": [ta, tb]}, headers=ADMIN)
-    tok = make_token(sub="staff-1", email="agent@it.example", name="Agent", roles=["it-staff"])
-    set_status(Session, ta, "suspended")
-    assert refused(client.get("/tickets", headers=bearer(tok, ta)))
-    assert client.get("/tickets", headers=bearer(tok, tb)).status_code == 200
-
-
 def test_extension_token_refused_then_restored(client, Session):
     t = ShadowRig(client, Session)
     t.policy()
@@ -104,33 +80,6 @@ def test_agent_token_refused_then_restored(client, Session):
     assert refused(t.ask("search_kb"))
     set_status(Session, t.tid, "active")
     assert t.ask("search_kb").status_code == 200
-
-
-# ---------------------------------------------------------------- chat bots
-def test_slack_bot_calls_for_a_suspended_company_are_refused_and_its_notifications_are_held(client, Session):
-    key = make_tenant(client, "A")
-    tid = tenant_id_of(Session, "A")
-    register_workspace(client, tid, "T_A")
-    who = {"team_id": "T_A", "email": "emp@x.com", "slack_user_id": "U1"}
-    assert client.post("/bot/tickets", headers=BOT, json={**who, "text": "I forgot my password"}).status_code == 201
-    assert any(True for _ in client.get("/bot/notifications", headers=BOT).json())               # something is waiting for this company
-    set_status(Session, tid, "suspended")
-    assert refused(client.get("/bot/workspaces/T_A", headers=BOT))
-    assert refused(client.post("/bot/tickets", headers=BOT, json={**who, "text": "again"}))
-    assert client.get("/bot/notifications", headers=BOT).json() == []                            # held, not delivered
-    set_status(Session, tid, "active")
-    assert len(client.get("/bot/notifications", headers=BOT).json()) >= 1                        # still pending: nothing was lost
-    assert key
-
-
-def test_teams_bot_calls_for_a_suspended_company_are_refused(client, Session):
-    make_tenant(client, "A")
-    tid = tenant_id_of(Session, "A")
-    bot_key = register_teams(client, tid)["bot_key"]
-    assert client.get(f"/bot/teams/bots/{bot_key}", headers=BOT).status_code == 200
-    set_status(Session, tid, "suspended")
-    assert refused(client.get(f"/bot/teams/bots/{bot_key}", headers=BOT))
-    assert client.get("/bot/teams/notifications", headers=BOT).json() == []
 
 
 # ---------------------------------------------------------------- modules and jobs

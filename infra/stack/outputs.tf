@@ -1,6 +1,6 @@
 output "alb_dns_name" {
   value       = module.edge.alb_dns_name
-  description = "Point app_host and bots_host at this name in DNS."
+  description = "Point app_host at this name in DNS."
 }
 
 output "nat_public_ips" {

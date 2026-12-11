@@ -20,7 +20,6 @@ data:
   OIDC_CLIENT_ID: "it-web"
   OIDC_AUDIENCE: "it-api"
   OWNER_CONSOLE_PATH: ""                     # the secret path of the owner console (lowercase letters and digits, 16-64); empty = console off
-  ESYIT_MANAGE_ENABLED: "true"               # "false" hides EsyIT Manage (website, login, dashboard menu); EsySecure Watch stays. Nothing is deleted
   OWNER_EMAILS: ""                           # your own email(s), comma separated; with the platform-owner role they make you the owner
   OIDC_JWKS_URL: ""                          # empty = <issuer>/protocol/openid-connect/certs (Keycloak)
   # --- Optional features (empty = off)
@@ -29,7 +28,6 @@ data:
   SMTP_FROM: ""
   ENQUIRY_NOTIFY_EMAIL: ""
   SITE_CONTACT_EMAIL: ""
-  LLM_ENABLED: "false"
   WATCHDOG_AWS_ACCOUNT_ID: ""                # your AWS account id, only if you offer AWS checks
   WATCHDOG_TEMPLATE_URL: ""                  # https S3 link to the role template: gives customers the "Launch stack in AWS" button (docs/aws-saas-onboarding.md)
   WATCHDOG_ROLE_NAME: "EsySecureWatch-ReadOnly"

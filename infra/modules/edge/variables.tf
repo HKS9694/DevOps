@@ -17,17 +17,12 @@ variable "workloads_security_group_id" {
 
 variable "certificate_arn" {
   type        = string
-  description = "ACM certificate (issued and DNS-validated by you) covering app_host and bots_host."
+  description = "ACM certificate (issued and DNS-validated by you) covering app_host."
 }
 
 variable "app_host" {
   type        = string
   description = "Dashboard host name, for example app.example.com."
-}
-
-variable "bots_host" {
-  type        = string
-  description = "Host name that Slack and Microsoft Teams call, for example bots.example.com."
 }
 
 variable "kms_key_arn" {

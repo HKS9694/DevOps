@@ -75,7 +75,7 @@ def test_the_owner_can_read_and_me_says_owner(client, Session, idp):
 
 def test_an_owner_token_is_refused_by_company_endpoints(client, Session, idp):
     seed(client, Session)
-    for path in ("/tickets", "/security/plan", "/security/findings"):
+    for path in ("/actions/pending", "/security/plan", "/security/findings"):
         assert client.get(path, headers=otok()).status_code == 403, path
 
 
@@ -149,15 +149,15 @@ def test_plan_and_module_changes_are_audited(client, Session, idp):
 
 def test_suspend_blocks_the_company_and_resume_restores_it(client, Session, idp):
     key, tid = seed(client, Session)
-    assert client.get("/tickets", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"}).status_code == 200
+    assert client.get("/actions/pending", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"}).status_code == 200
     assert client.post(f"/owner/companies/{tid}/suspend", json={"reason": "x"}, headers=otok()).status_code == 422   # reason too short
     r = client.post(f"/owner/companies/{tid}/suspend", json={"reason": "unpaid invoice"}, headers=otok())
     assert r.json()["status"] == "suspended" and r.json()["suspended_reason"] == "unpaid invoice"
-    blocked = client.get("/tickets", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"})
+    blocked = client.get("/actions/pending", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"})
     assert blocked.status_code == 403 and "account_suspended" in blocked.text
     r = client.post(f"/owner/companies/{tid}/resume", json={"reason": "paid"}, headers=otok())
     assert r.json()["status"] == "active"
-    assert client.get("/tickets", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"}).status_code == 200
+    assert client.get("/actions/pending", headers={"X-API-Key": key, "X-User-Email": "admin@acme.com"}).status_code == 200
     with Session() as db:
         ev = [a.event for a in db.scalars(select(m.AuditLog).where(m.AuditLog.tenant_id == tid, m.AuditLog.actor.like("owner:%")).order_by(m.AuditLog.id))]
     assert ev == ["tenant.suspended", "tenant.resumed"]

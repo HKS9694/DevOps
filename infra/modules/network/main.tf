@@ -190,7 +190,7 @@ resource "aws_flow_log" "this" {
 # load balancer module adds the specific ports it needs, and the database and cache allow only this group.
 resource "aws_security_group" "workloads" {
   name_prefix = "${var.name}-workloads-"
-  description = "Application tasks (API, worker, bots, web)"
+  description = "Application tasks (API, worker, web)"
   vpc_id      = aws_vpc.this.id
   egress {
     description = "Outbound to AWS services, identity providers and customer APIs"

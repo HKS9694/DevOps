@@ -48,51 +48,6 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
       - run: pytest -q
-  bot-core:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: bots/core
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: bots/core/requirements.txt
-      - run: pip install -r requirements.txt
-      - run: ruff check .
-      - run: pytest -q
-  slack-bot:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: bots/slack
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: bots/slack/requirements.txt
-      - run: pip install -r requirements.txt -r ../core/requirements.txt
-      - run: ruff check .
-      - run: pytest -q
-  teams-bot:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: bots/teams
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: bots/teams/requirements.txt
-      - run: pip install -r requirements.txt -r ../core/requirements.txt
-      - run: ruff check .
-      - run: pytest -q
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -200,8 +155,6 @@ jobs:
         include:
           - { name: api, context: backend, file: backend/Dockerfile }
           - { name: web, context: web, file: web/Dockerfile }
-          - { name: slack-bot, context: bots, file: bots/slack/Dockerfile }
-          - { name: teams-bot, context: bots, file: bots/teams/Dockerfile }
           - { name: watchdog-scanner, context: infra/docker/scanner, file: infra/docker/scanner/Dockerfile }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

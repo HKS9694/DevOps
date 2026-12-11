@@ -1,9 +1,6 @@
 import pytest
-from sqlalchemy import select
 
-from app import models as m
 from app.redaction import redact_for_llm, redact_secrets
-from tests.conftest import BOT, hdr, make_tenant, register_workspace, tenant_id_of
 
 SECRETS = [
     ("my password is hunter2", "hunter2"),
@@ -73,56 +70,8 @@ def test_idempotent():
 
 
 # ---- stored text is redacted on every entry path
-def test_rest_ticket_text_is_redacted_before_storage(client, Session):
-    key = make_tenant(client, "A")
-    r = client.post("/tickets", json={"text": "my password is hunter2, please reset it"},
-                    headers=hdr(key, "emp@x.com"))
-    assert r.status_code == 201
-    assert "hunter2" not in r.text and r.json()["category"] == "password_reset"
-    with Session() as db:
-        assert "hunter2" not in db.scalar(select(m.Ticket.text))
-        events = [a for a in db.scalars(select(m.AuditLog))
-                  if a.event == "ticket.secret_redacted"]
-        assert len(events) == 1 and events[0].detail == ""  # signal only, no content
-
-
-def test_bot_path_is_redacted_too(client, Session):
-    make_tenant(client, "A")
-    register_workspace(client, tenant_id_of(Session, "A"), "T_A")
-    r = client.post("/bot/tickets", headers=BOT, json={
-        "team_id": "T_A", "email": "emp@x.com", "slack_user_id": "U1",
-        "text": "my password is hunter2 and AKIAABCDEFGHIJKLMNOP"})
-    assert r.status_code == 201 and "hunter2" not in r.text
-    with Session() as db:
-        stored = db.scalar(select(m.Ticket.text))
-        assert "hunter2" not in stored and "AKIA" not in stored
-
-
-def test_clean_ticket_has_no_redaction_audit_row(client, Session):
-    key = make_tenant(client, "A")
-    client.post("/tickets", json={"text": "printer is jammed"}, headers=hdr(key, "emp@x.com"))
-    with Session() as db:
-        assert not [a for a in db.scalars(select(m.AuditLog))
-                    if a.event == "ticket.secret_redacted"]
 
 
 # ---- ticket visibility inside a tenant
-def test_employees_only_see_their_own_tickets_admins_see_all(client):
-    key = make_tenant(client, "A")
-    client.post("/users", json={"email": "bob@x.com", "name": "Bob"},
-                headers={"X-API-Key": key})
-    client.post("/tickets", json={"text": "printer is jammed"}, headers=hdr(key, "emp@x.com"))
-    client.post("/tickets", json={"text": "laptop screen broken"}, headers=hdr(key, "bob@x.com"))
-    assert [t["text"] for t in client.get("/tickets", headers=hdr(key, "emp@x.com")).json()
-            ] == ["printer is jammed"]
-    assert [t["text"] for t in client.get("/tickets", headers=hdr(key, "bob@x.com")).json()
-            ] == ["laptop screen broken"]
-    assert len(client.get("/tickets", headers=hdr(key, "admin@A.com")).json()) == 2
-    assert client.get("/tickets", headers=hdr(key, "boss@x.com")).json() == []  # managers too
 
 
-def test_admin_visibility_stays_inside_the_tenant(client):
-    ka = make_tenant(client, "A")
-    kb = make_tenant(client, "B")
-    client.post("/tickets", json={"text": "printer is jammed"}, headers=hdr(ka, "emp@x.com"))
-    assert client.get("/tickets", headers=hdr(kb, "admin@B.com")).json() == []
