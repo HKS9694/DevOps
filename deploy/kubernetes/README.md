@@ -27,8 +27,8 @@ Plain Kubernetes manifests (applied with `kubectl apply -k`, no Helm) for any cl
 | Deployment + Service | `esyshapes-web` | 2 replicas; the only thing the Ingress exposes |
 | CronJobs | `esyshapes-job-*` | schedule check every 5 minutes, and the daily jobs |
 | Ingress | `esyshapes-web` | HTTPS for the dashboard |
-| NetworkPolicies | | default deny; api only from the dashboard and bots |
-| Optional | `optional/` | Slack bot, Teams bot, their ingress, throw-away Postgres and Redis |
+| NetworkPolicies | | default deny; api only from the dashboard and the worker/jobs |
+| Optional | `optional/` | throw-away Postgres and Redis |
 
 ## Steps
 1. **Build and push the images**, then put their names in `kustomization.yaml` (`images:`):
@@ -42,7 +42,7 @@ Plain Kubernetes manifests (applied with `kubectl apply -k`, no Helm) for any cl
 3. **Create the secret** (never commit it). Generate the values, add the ones that come from other services, and load them:
    ```
    ../scripts/gen-secrets.sh | sed 's/^POSTGRES_PASSWORD=/DB_PASSWORD=/' | grep -E '^[A-Z_]+=' > /tmp/esyshapes.env
-   # edit /tmp/esyshapes.env: set DB_PASSWORD to your database user's password; add OIDC_CLIENT_SECRET=..., and SLACK_SIGNING_SECRET=... if you use Slack
+   # edit /tmp/esyshapes.env: set DB_PASSWORD to your database user's password; add OIDC_CLIENT_SECRET=...
    kubectl -n esyshapes create secret generic esyshapes-secrets --from-env-file=/tmp/esyshapes.env
    shred -u /tmp/esyshapes.env
    ```
@@ -94,6 +94,8 @@ The new api pods wait for the migration before starting, and the old pods keep s
 | Pod rejected: "violates PodSecurity" | Something added to a pod runs as root or asks for privileges; the namespace enforces "restricted" |
 | Dashboard shows an error on every page | One of `APP_URL`, `AUTH_SECRET`, `BACKEND_URL`, `OIDC_ISSUER`, `OIDC_CLIENT_ID` is missing (all five are required) |
 | 502 from the ingress | The web pods are not ready: `kubectl -n esyshapes get pods`, and check the ingress class and the NetworkPolicy label for your controller's namespace |
+| Cost tab says "price not in our list yet" | The monthly price list was never refreshed: `kubectl -n esyshapes create job --from=cronjob/esyshapes-job-refresh-prices refresh-now`, then read its log (needs outbound https and `pricing:GetProducts` for AWS) |
+| Alert destination stays "queued" | `schedule-tick` is not running (`kubectl -n esyshapes get cronjob`), or the destination host is unreachable/blocked (private addresses are refused by design). Check the Alerts page for the error text |
 | Scans report `runner_unavailable` | The worker is not using the image with Prowler, or `PROWLER_BIN` is wrong |
 
 ## Notes for specific clusters (written from general knowledge, untested)
@@ -101,7 +103,13 @@ The new api pods wait for the migration before starting, and the old pods keep s
 - **AKS:** an Application Gateway or ingress-nginx; Azure Database for PostgreSQL (`DB_SSLMODE=require`). Azure scans need nothing special on your side.
 - **GKE:** GKE Ingress or ingress-nginx (change `ingressClassName` and annotations); Cloud SQL (use the Cloud SQL Auth Proxy or private IP).
 - **k3s / on-premises:** Traefik is the default ingress on k3s: change `ingressClassName` to `traefik` and remove the nginx annotations. Without a managed database, run PostgreSQL yourself with backups; do not use the throw-away one.
-- **Other ingress controllers:** change `ingressClassName`, the annotations, and the controller-namespace label in `networkpolicy.yaml` and `optional/bots-ingress.yaml`.
+- **Other ingress controllers:** change `ingressClassName`, the annotations, and the controller-namespace label in `networkpolicy.yaml`.
+
+## Scheduled jobs (CronJobs)
+`cronjobs.yaml` creates: `esyshapes-job-tick` (every 5 minutes: due scans and alert delivery), `-leaks`, `-keys`, `-backups`, `-purge`, `-security-daily` (daily) and `-refresh-prices` (monthly, 1st at 03:00 UTC). Run the price refresh once by hand after the first deploy (see the troubleshooting row below). Check with `kubectl -n esyshapes get cronjob`.
+
+## Upgrading from the combined (two-product) version
+See the section in [`../README.md`](../README.md). On Kubernetes: apply the new manifests, then delete the old bot objects: `kubectl -n esyshapes delete deploy,svc,ingress -l app.kubernetes.io/component in (slack,teams)` (check the labels with `kubectl get` first).
 
 ## Limits
 Outbound traffic is not restricted. Traffic inside the cluster is plain HTTP (use a service mesh if your risk assessment requires encryption in transit). There is no autoscaling and no PodDisruptionBudget; add them for production. One worker replica is enough to start. Resource requests and limits are starting points, not measurements.

@@ -123,7 +123,7 @@ services:
       redis:
         condition: service_healthy
 
-  # One-off jobs: docker compose --profile jobs run --rm job leaks    (also keys, backups, purge, qa, security-daily)
+  # One-off jobs: docker compose --profile jobs run --rm job leaks    (also keys, backups, purge, security-daily, refresh-prices, deliver-alerts)
   job:
     profiles: ["jobs"]
     image: ${REGISTRY:-esyshapes}/esyshapes-api:${TAG:-local}

@@ -11,7 +11,8 @@ Secrets are marked **secret**: keep them in your platform's secret store (or a p
 |---|---|---|
 | `DATABASE_URL` **or** `DB_HOST` + `DB_USER` + `DB_PASSWORD` + `DB_NAME` (+ `DB_PORT`, `DB_SSLMODE`) | **Required** | PostgreSQL 16. `DATABASE_URL` looks like `postgresql+psycopg2://user:password@host:5432/name`. With the `DB_*` form the password is escaped for you and TLS is required unless `DB_SSLMODE` says otherwise. If neither is set the backend silently uses a local SQLite file: never do that in a deployment |
 | `ADMIN_TOKEN` (**secret**) | **Required** | Protects `/admin/*` (create companies, switch products on, assign staff). Unset: `/admin/*` answers 503 |
-| `ENCRYPTION_KEY` (**secret**) | **Required** | Encrypts stored customer credentials. **Back it up; losing it makes them unreadable.** Must be identical on the api, worker, jobs and both bots |
+| `ALERT_MAX_ATTEMPTS` | Optional (default 5) | Tries per alert-destination message before it is marked failed (retries after 1 min, 5 min, 30 min, 2 h) |
+| `ENCRYPTION_KEY` (**secret**) | **Required** | Encrypts stored customer credentials. **Back it up; losing it makes them unreadable.** Must be identical on the api, worker and jobs |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | For dashboard sign-in | How the api verifies login tokens. Unset: bearer login is off. `OIDC_JWKS_URL` defaults to Keycloak's path |
 | `OIDC_ROLES_CLAIM`, `OIDC_STAFF_ROLE` | Optional | Where roles are in the token (default `realm_access.roles`) and which role marks your own staff (default `it-staff`) |
 | `OIDC_OWNER_ROLE`, `OWNER_EMAILS`, `OWNER_REAUTH_SECONDS` | Optional | The platform owner's console API (`/owner/*`). Needs the role (default `platform-owner`) **and** an email in the comma-separated `OWNER_EMAILS` allowlist; empty allowlist means nobody is an owner. Changes need a sign-in within `OWNER_REAUTH_SECONDS` (default 3600) |

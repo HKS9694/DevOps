@@ -25,7 +25,7 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    cp env.example .env && chmod 600 .env
    ../scripts/gen-secrets.sh        # prints values: paste them over the CHANGE_ME lines in .env
    ```
-   Then fill in `APP_URL`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_AUDIENCE` (and `OIDC_CLIENT_SECRET`), and `APP_HOST` / `BOTS_HOST` if you use HTTPS.
+   Then fill in `APP_URL`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_AUDIENCE` (and `OIDC_CLIENT_SECRET`), and `APP_HOST` if you use HTTPS.
    Everything else can stay empty for a first look. See [`../CONFIG.md`](../CONFIG.md).
 3. **Check the file** (prints names that are wrong, never values)
    ```
@@ -44,12 +44,12 @@ Redis, the api, the dashboard, a worker and a scheduler all run as containers on
    curl -s http://127.0.0.1:8000/readyz      # {"ok":true}  (the database answers)
    curl -sI http://127.0.0.1:3000/login      # HTTP 200
    ```
-6. **HTTPS and your domain.** Make DNS for `APP_HOST` point at the server, set both in `.env`, then:
+6. **HTTPS and your domain.** Make DNS for `APP_HOST` point at the server, set it in `.env`, then:
    ```
    docker compose --profile https up -d
    ```
    Caddy gets and renews certificates by itself. Set `APP_URL=https://<APP_HOST>` in `.env` and run `docker compose up -d` again so the dashboard picks it up.
-   In your identity provider add the redirect URL `https://<APP_HOST>/auth/callback`. If you do not use Caddy, put your own HTTPS reverse proxy in front of port 3000 (the dashboard) and, for bots, ports 3000 (`/slack/*`) and 3978 (`/teams/*`).
+   In your identity provider add the redirect URL `https://<APP_HOST>/auth/callback`. If you do not use Caddy, put your own HTTPS reverse proxy in front of port 3000 (the dashboard).
 7. **Set up the owner and create the first company.** Put your email in `OWNER_EMAILS` and the output of `../scripts/gen-secrets.sh` for `OWNER_CONSOLE_PATH` in `.env`, create the role `platform-owner` for yourself in your identity provider (with MFA, see [`docs/keycloak.md`](../../docs/keycloak.md)), then `docker compose up -d`. Open `https://<APP_HOST>/<OWNER_CONSOLE_PATH>`, sign in, **Onboard a company**. Keep the path private. Details: [`docs/owner-console.md`](../../docs/owner-console.md).
    Command-line fallback (the api answers on this machine only; the script discards the company's api key):
    ```

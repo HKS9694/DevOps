@@ -10,32 +10,30 @@ things any platform must provide**, then short notes per platform.
 ## What every platform must provide
 | Need | Detail |
 |---|---|
-| **5 images** | `esyshapes-api`, `esyshapes-worker` (api + Prowler), `esyshapes-web`, `esyshapes-slack`, `esyshapes-teams`, built by [`../scripts/build-images.sh`](../scripts/build-images.sh) and pushed to a registry the platform can pull from |
+| **3 images** | `esyshapes-api`, `esyshapes-worker` (api + Prowler), `esyshapes-web`, built by [`../scripts/build-images.sh`](../scripts/build-images.sh) and pushed to a registry the platform can pull from |
 | **PostgreSQL 16** | A managed database is best. TLS on (`DB_SSLMODE=require`) unless it is on a private network. Settings `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` |
 | **Redis** | For the job queue (`REDIS_URL`). A small managed Redis is fine. Needed for the worker, scans from the dashboard and schedules |
 | **Owner console (optional)** | `OWNER_EMAILS` (your email) on the api, worker and jobs; `OWNER_CONSOLE_PATH` (16-64 lowercase letters and digits, private) on the web container; the role `platform-owner` for yourself in the identity provider. Both empty = the console is off ([`docs/owner-console.md`](../../docs/owner-console.md)) |
-| **Secrets** | `ADMIN_TOKEN`, `ENCRYPTION_KEY`, `BOT_SERVICE_TOKEN`, `AUTH_SECRET`, the database password, `OIDC_CLIENT_SECRET`... in the platform's secret store, injected as environment variables |
-| **HTTPS and a domain** for the dashboard (and for the bots if you use them) | Usually provided by the platform. `APP_URL` must be that `https://` address |
-| **A private network path** from the dashboard and bots to the api | The api must **not** have a public address |
+| **Secrets** | `ADMIN_TOKEN`, `ENCRYPTION_KEY`, `BOT_SERVICE_TOKEN` (legacy, any random 32+ characters), `AUTH_SECRET`, the database password, `OIDC_CLIENT_SECRET`... in the platform's secret store, injected as environment variables |
+| **HTTPS and a domain** for the dashboard | Usually provided by the platform. `APP_URL` must be that `https://` address |
+| **A private network path** from the dashboard to the api | The api must **not** have a public address |
 | **A way to run a command once** | For the migration before each release, and for the first-company `curl` |
-| **A way to run commands on a timer** | Every 5 minutes `python -m app.jobs schedule-tick`; daily `leaks`, `keys`, `backups`, `purge`, `qa`, `security-daily` (all with the api image; times in [`../docker-compose/cron.example`](../docker-compose/cron.example)) |
+| **A way to run commands on a timer** | Every 5 minutes `python -m app.jobs schedule-tick`; daily `leaks`, `keys`, `backups`, `purge`, `security-daily`, and monthly `refresh-prices` (all with the api image; times in [`../docker-compose/cron.example`](../docker-compose/cron.example)) |
 | **Enough memory for the worker** | 2 GB limit; Prowler is the heavy part |
 
 ### The containers and their commands
 | Container | Image | Command (default unless shown) | Port | Health | Reachable from |
 |---|---|---|---|---|---|
 | migrate (once per release) | api | `alembic upgrade head` | | exit code 0 | |
-| api | api | `uvicorn app.main:app --host 0.0.0.0 --port 8000` | 8000 | `GET /healthz`, `GET /readyz` | dashboard, bots only |
+| api | api | `uvicorn app.main:app --host 0.0.0.0 --port 8000` | 8000 | `GET /healthz`, `GET /readyz` | dashboard only |
 | web | web | `npx next start -p 3000` | 3000 | `GET /login` | the internet (HTTPS) |
 | worker | worker | `python -m app.worker` | | | |
-| slack (optional) | slack | `python -m it_slack_bot.main` | 3000, health 3001 | `GET :3001/healthz` | the internet (HTTPS `/slack/*`) |
-| teams (optional) | teams | `python -m it_teams_bot.main` | 3978 | `GET /healthz` | the internet (HTTPS `/teams/*`) |
 | timers | api | `python -m app.jobs <name>` | | exit code | |
 
 Which settings each container needs: [`../CONFIG.md`](../CONFIG.md). The dashboard needs all five of `BACKEND_URL`, `APP_URL`, `AUTH_SECRET`, `OIDC_ISSUER`, `OIDC_CLIENT_ID` or every page returns an error (checked).
 
 ### The order, every time
-1. Create the database and secrets. 2. Run **migrate** and wait for exit code 0. 3. Start/roll **api**. 4. Start/roll **web**, **worker**, the bots. 5. Set up the owner and create the first company ([`../README.md`](../README.md), steps 7 and 8) and sign in.
+1. Create the database and secrets. 2. Run **migrate** and wait for exit code 0. 3. Start/roll **api**. 4. Start/roll **web** and **worker**. 5. Set up the owner and create the first company ([`../README.md`](../README.md), steps 7 to 15) and sign in.
 
 ---
 
@@ -48,7 +46,6 @@ Use [`../docker-compose/`](../docker-compose/README.md). It is the same thing wi
 3. Put the secrets in the Container Apps secret store (or Key Vault) and reference them as environment variables.
 4. Create the apps: **api** with **internal ingress only** (target port 8000), **web** with **external ingress** (target port 3000; the platform gives HTTPS and a certificate, or add your custom domain), **worker** with no ingress, 1 replica, 1 vCPU / 2 GB. Set `BACKEND_URL` for the web app to the api's internal address.
 5. Run **migrate** as a Container Apps **job** (manual trigger) with the command `alembic upgrade head` before each release. Create **scheduled jobs** (cron expression) for `schedule-tick` (`*/5 * * * *`) and the daily ones.
-6. Bots: external ingress on the same environment, with routes `/slack/*` and `/teams/*` going to those apps (use a separate app per bot and a custom domain, or an Application Gateway / Front Door in front).
 
 ## Google Cloud Run
 1. Push the images to **Artifact Registry**; create **Cloud SQL for PostgreSQL** and **Memorystore for Redis** (Cloud Run needs a **VPC connector** or Direct VPC egress to reach Redis).
@@ -77,4 +74,4 @@ Use [`../kubernetes/`](../kubernetes/README.md); it has per-cloud notes.
 - [ ] `ENCRYPTION_KEY` and the database are backed up, and a restore was tested once.
 - [ ] A scan started from the Cloud page finishes (needs the worker and Redis) and the 5-minute schedule check runs.
 - [ ] Alarms: api `/readyz` failing, worker not running, database storage, certificate expiry.
-- [ ] No secret is in the image, the repository, a ticket or a chat.
+- [ ] No secret is in the image, the repository or a chat.

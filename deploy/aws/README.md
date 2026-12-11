@@ -10,7 +10,7 @@ it. The long version with every decision and limit is [`docs/deployment.md`](../
 ## What you need
 - An **AWS account** and a person who can create IAM roles, VPCs and databases for the first apply.
 - **Terraform 1.6+**, the **AWS CLI**, and (for the manual path) **Docker**.
-- A **domain** you control (any DNS provider), and an **ACM certificate** in the same region covering `app.<domain>` and `bots.<domain>`.
+- A **domain** you control (any DNS provider), and an **ACM certificate** in the same region covering `app.<domain>`.
 - An **OpenID Connect identity provider** ([`docs/keycloak.md`](../../docs/keycloak.md)).
 - A **GitHub repository** for the automatic deploys (recommended), or use the manual path below.
 
@@ -43,26 +43,26 @@ Everything else has a default (instance sizes, retention, multi-AZ for productio
    terraform apply -var-file=staging.tfvars
    ```
    Note the outputs: `alb_dns_name`, `repository_urls`, `deploy_role_arn`, `image_pull_role_arn`.
-5. **DNS:** point `app.<domain>` and `bots.<domain>` at `alb_dns_name` (CNAME or alias).
+5. **DNS:** point `app.<domain>` at `alb_dns_name` (CNAME or alias).
 6. **Secrets** (the Secrets Manager entries exist but are empty). Generate with `deploy/scripts/gen-secrets.sh`, then for each:
    ```
    aws secretsmanager put-secret-value --secret-id it-helpdesk-staging/ADMIN_TOKEN --secret-string "<value>"
    ```
-   Required: `ADMIN_TOKEN`, `ENCRYPTION_KEY` (**back it up**), `BOT_SERVICE_TOKEN`, `AUTH_SECRET`, `FREE_SCAN_PEPPER`. From other services: `OIDC_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `ANTHROPIC_API_KEY`, `HIBP_API_KEY`, `SMTP_PASSWORD` (a placeholder is fine if the feature is off). The database password and Redis token are created by Terraform; you do not set them.
+   Required: `ADMIN_TOKEN`, `ENCRYPTION_KEY` (**back it up**), `BOT_SERVICE_TOKEN` (legacy: still read at start-up, any random 32+ characters), `AUTH_SECRET`, `FREE_SCAN_PEPPER`. From other services: `OIDC_CLIENT_SECRET`, `HIBP_API_KEY`, `SMTP_PASSWORD` (a placeholder is fine if the feature is off). The database password and Redis token are created by Terraform; you do not set them.
 7. **Images and the first release.** Pick one:
    - **GitHub Actions (recommended).** In the repository settings create the environments `staging` and `production` (add required reviewers to production) and these variables: `AWS_REGION`, `STAGING_NAME`, `PROD_NAME`, `STAGING_APP_HOST`, `PROD_APP_HOST`, `AWS_DEPLOY_ROLE_ARN_STAGING`, `AWS_DEPLOY_ROLE_ARN_PROD`, `AWS_IMAGE_PULL_ROLE_ARN_STAGING` (the role ARNs are Terraform outputs). Run the **Deploy** workflow: it builds, pushes, migrates and updates the services. After a push to `main` passes CI, staging deploys by itself and production waits for a reviewer.
-   - **Manual.** Build and push the five images to the ECR repositories from `repository_urls`, write `images.json` (`api`, `web`, `slack-bot`, `teams-bot`, `watchdog-scanner` mapped to `registry/repo@sha256:...`), then
+   - **Manual.** Build and push the three images to the ECR repositories from `repository_urls`, write `images.json` (`api`, `web`, `watchdog-scanner` mapped to `registry/repo@sha256:...`), then
      `python infra/scripts/ecs_deploy.py --name it-helpdesk-staging --region ap-south-1 --images images.json --smoke-url https://app.<domain>/login`.
    While `services_enabled = false` the services have zero tasks, so this first run registers the task definitions and runs the migration.
 8. **Start the services:** set `services_enabled = true` in your tfvars and `terraform apply -var-file=staging.tfvars` again.
-9. **Connect the outside world:** identity provider redirect `https://app.<domain>/auth/callback`; Slack request URL `https://bots.<domain>/slack/events`; Teams endpoint `https://bots.<domain>/teams/<bot_key>/messages`.
+9. **Connect the outside world:** identity provider redirect `https://app.<domain>/auth/callback`.
 10. **Set up the owner and create the first company.** Add `OWNER_EMAILS` (your email) and `OWNER_CONSOLE_PATH` (from `deploy/scripts/gen-secrets.sh`; keep it private) to `app_env` in your tfvars and apply again, so the api and the dashboard get them. Create the role `platform-owner` for yourself in your identity provider, with MFA ([`docs/keycloak.md`](../../docs/keycloak.md)). Open `https://app.<domain>/<OWNER_CONSOLE_PATH>` and choose **Onboard a company** ([`docs/owner-console.md`](../../docs/owner-console.md)). Command-line fallback (the api is private: run this from inside the VPC, for example with an ECS Exec session into the api task, never from the internet):
     ```
     curl -s -X POST http://localhost:8000/admin/tenants -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
          -d '{"name":"Your Company","admin_email":"you@yourcompany.com","admin_name":"Your Name"}'
     curl -s -X PUT http://localhost:8000/admin/tenants/1/plan -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"plan":"pro"}'
     ```
-11. **Smoke test** by hand (sign in, raise a ticket, approve it), confirm the alarm emails arrive, and look at Cost Explorer after a day.
+11. **Smoke test** by hand (sign in as a company admin, open Overview, Cloud and Alerts, start a scan and see it finish), confirm the alarm emails arrive, run the price refresh once (`aws ecs run-task` with command `python -m app.jobs refresh-prices`, or trigger the scheduler's `prices` rule; the task role already has `pricing:GetProducts`), and look at Cost Explorer after a day.
 12. **Production** is the same folder `infra/envs/prod` with its own state, tfvars and secrets (multi-AZ, two NAT gateways, 35-day backups).
 
 ## AWS checks for your customers

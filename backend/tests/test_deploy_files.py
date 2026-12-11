@@ -172,7 +172,7 @@ def test_the_workers_and_apis_wait_for_the_migration_and_the_migration_is_a_sing
 def test_the_scheduled_jobs_cover_the_schedule_check_and_every_daily_job_and_never_overlap():
     crons = {d["metadata"]["name"]: d for _, d in all_k8s() if d["kind"] == "CronJob"}
     commands = {n: d["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["command"][-1] for n, d in crons.items()}
-    assert set(commands.values()) == {"schedule-tick", "leaks", "keys", "backups", "purge", "security-daily"}
+    assert set(commands.values()) == {"schedule-tick", "leaks", "keys", "backups", "purge", "security-daily", "refresh-prices"}
     assert crons["esyshapes-job-tick"]["spec"]["schedule"] == "*/5 * * * *"
     assert all(d["spec"]["concurrencyPolicy"] == "Forbid" for d in crons.values())
     jobs_source = (ROOT / "backend/app/jobs.py").read_text()
