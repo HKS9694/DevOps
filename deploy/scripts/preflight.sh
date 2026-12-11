@@ -32,6 +32,7 @@ if [[ "$level" -ge 2 ]]; then
   need BACKEND_URL
   need APP_URL
   need AUTH_SECRET 32
+  if [[ -n "$(get SMTP_HOST)$(get ALERT_MAX_ATTEMPTS)" && -z "$(get PUBLIC_WEB_URL)$(get APP_URL)" ]]; then fail "email or alerts are on but APP_URL is not set (links in messages need it)"; fi
   need OIDC_ISSUER
   need OIDC_CLIENT_ID
   need OIDC_AUDIENCE

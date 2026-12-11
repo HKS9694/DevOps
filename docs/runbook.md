@@ -4,13 +4,13 @@ For whoever is on call. Replace every `<...>` and every `[PLACEHOLDER]` with rea
 deadlines and who decides. Nothing here is legal advice; have counsel confirm the regulatory steps for each market you serve.
 
 Environment names: `it-helpdesk-staging`, `it-helpdesk-prod`. Region: `ap-south-1` unless you changed it.
-Cluster: `<name>-cluster`. Logs: CloudWatch groups `/<name>/<service>` (api, worker, web, slack, teams, clamav, jobs, scanner), 180 days.
+Cluster: `<name>-cluster`. Logs: CloudWatch groups `/<name>/<service>` (api, worker, web, clamav, jobs, scanner), 180 days.
 
 ## 1. What the alerts mean
 | Alarm | Look at |
 |---|---|
 | `alb-5xx` | `/<name>/api` and `/<name>/web` logs for errors; recent deploy? roll back (section 3) |
-| `unhealthy-web / slack / teams` | the service's logs; `aws ecs describe-services`; task keeps restarting? |
+| `unhealthy-web` | the service's logs; `aws ecs describe-services`; task keeps restarting? |
 | `<service>-cpu / -memory` | traffic spike or a leak; the service scales on CPU; raise `sizing` in Terraform if sustained |
 | `db-cpu / db-storage / db-memory / db-connections` | slow queries (Performance Insights), a runaway job, connection leak; storage autoscales up to the ceiling |
 | `redis-cpu` | queue backlog; look at the worker |
@@ -20,7 +20,7 @@ Cluster: `<name>-cluster`. Logs: CloudWatch groups `/<name>/<service>` (api, wor
 Normal path: merge to `main`. CI runs, staging deploys, a reviewer approves production. To redeploy a commit: Actions > Deploy > Run workflow (commit must be on `main`).
 Manual (if the pipeline itself is broken), from a machine with deploy-role credentials:
 `python infra/scripts/ecs_deploy.py --name <name> --region ap-south-1 --images images.json [--snapshot] --smoke-url https://<app host>/login`
-(`images.json` maps api, web, slack-bot, teams-bot, watchdog-scanner to `registry/repo@sha256:...`).
+(`images.json` maps api, web, watchdog-scanner to `registry/repo@sha256:...`).
 
 ## 3. Roll back
 Migrations are backward compatible with the previous release, so a rollback is "redeploy the previous image digests". Do **not** run a down-migration.
@@ -34,20 +34,19 @@ Rotating never needs a code change. Update the value, then force a new deploymen
 | Secret | Services to restart | Notes |
 |---|---|---|
 | `ADMIN_TOKEN` | api | update anything that calls the admin API |
-| `BOT_SERVICE_TOKEN` | api, slack, teams, worker | restart all together; for a minute bots cannot reach the API |
+| `BOT_SERVICE_TOKEN` | api, worker (legacy, still read at start-up) | restart together |
 | `AUTH_SECRET` | web | signs everyone out |
 | `OIDC_CLIENT_SECRET` | web | rotate in the identity provider first, then here |
-| `SLACK_SIGNING_SECRET` | slack | rotate in Slack, then here |
 | `FREE_SCAN_PEPPER` | api | resets free-check rate limits and address hashes (harmless) |
 | `ANTHROPIC_API_KEY`, `HIBP_API_KEY`, `SMTP_PASSWORD` | api, worker | revoke the old key at the provider |
 | database master password | api, worker, jobs | RDS manages it in Secrets Manager; rotate with `aws secretsmanager rotate-secret`, then restart |
 | Redis token | api, worker | change `random_password.redis` (Terraform `-replace`), apply, restart; the queue is briefly unavailable |
-| `ENCRYPTION_KEY` | api, worker, slack, teams, jobs | **two-step rotation, never a plain replace** (see below) |
+| `ENCRYPTION_KEY` | api, worker, jobs | **two-step rotation, never a plain replace** (see below) |
 | tenant API keys | none | a company admin rotates it in Settings; or the admin API |
 After any rotation, check the alarms and sign in once.
 
 **Rotating `ENCRYPTION_KEY` without losing stored credentials.** The value may list several keys separated by commas, newest first; new data is encrypted with the first and any listed key can decrypt.
-1. Generate a new key and **keep the old one**. Set the secret to `NEWKEY,OLDKEY` (no spaces needed) and restart api, worker, slack, teams (and jobs pick it up on the next run).
+1. Generate a new key and **keep the old one**. Set the secret to `NEWKEY,OLDKEY` (no spaces needed) and restart api, worker (and jobs pick it up on the next run).
 2. Check the services are healthy, then run the re-encryption job: a one-off task with the command `python -m app.jobs reencrypt` (the `jobs` task definition, started like a migration). It prints `rotated`, `already_current` and `unreadable` counts, is safe to run twice, and audits counts only.
 3. `unreadable` must be 0 (a value that no listed key can read is left untouched; find out why before going on).
 4. Set the secret to `NEWKEY` only and restart the same services. Keep the old key in your password vault until you are sure no backup needs it: database backups and snapshots still contain values encrypted with the old key.
@@ -55,7 +54,7 @@ Evidence files in S3 are protected by the KMS key, which AWS rotates yearly on i
 
 ## 5. Restore the database
 Automated backups (7 days staging, 35 production) allow point-in-time restore. **Rehearse this in staging before you need it.**
-1. Stop writes: set `services_enabled = false` and apply (or scale api, worker and bots to 0).
+1. Stop writes: set `services_enabled = false` and apply (or scale api and worker to 0).
 2. Restore into a NEW instance in the same subnet group and security group:
    `aws rds restore-db-instance-to-point-in-time --source-db-instance-identifier <name>-db --target-db-instance-identifier <name>-db-restored --restore-time <UTC time> --db-subnet-group-name <name>-db --vpc-security-group-ids <db sg>`
    (or `restore-db-instance-from-db-snapshot` with a `...-predeploy-<sha>` snapshot).
@@ -64,7 +63,7 @@ Automated backups (7 days staging, 35 production) allow point-in-time restore. *
 5. Record what was lost (the gap between the restore time and the incident) and tell affected customers per section 6.
 
 ## 6. Security incident response
-**Principles:** contain first, preserve evidence, decide who must be told, tell them on time, learn afterwards. Do not delete logs. Do not paste secrets or customer data into chat or tickets.
+**Principles:** contain first, preserve evidence, decide who must be told, tell them on time, learn afterwards. Do not delete logs. Do not paste secrets or customer data into chat.
 
 **Roles** (fill in): Incident lead `[NAME / ROLE]`; Technical lead `[NAME]`; Communications `[NAME]`; Legal `[NAME / FIRM / PHONE]`; Backup for each `[NAMES]`.
 Clock: write down the time you first became aware. Every deadline below starts there.
@@ -89,7 +88,7 @@ Clock: write down the time you first became aware. Every deadline below starts t
 ## 6b. Deleting audit rows (retention or a legal erasure request)
 On PostgreSQL the audit log cannot be edited or emptied, and rows can only be deleted deliberately. An operator with database access runs, in ONE transaction:
 `BEGIN; SET LOCAL app.audit_purge = 'on'; DELETE FROM audit_log WHERE <exact condition>; COMMIT;`
-Record who did it and why (ticket number) outside the database. `UPDATE` and `TRUNCATE` stay forbidden even with the switch. Decide your retention period with counsel first.
+Record who did it and why (your change or case number) outside the database. `UPDATE` and `TRUNCATE` stay forbidden even with the switch. Decide your retention period with counsel first.
 
 ## 7. Routine
 - **Daily (automatic):** breach scan, cloud scans, purge of free-check data, quality scoring. A failed run is visible in the `jobs` log group; the schedules email nothing by themselves, so check that group weekly.

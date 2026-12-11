@@ -66,6 +66,20 @@ Use [`../kubernetes/`](../kubernetes/README.md); it has per-cloud notes.
 
 ---
 
+## Scheduled jobs with systemd (plain VM)
+One unit plus one timer per job; the unit runs the api image once and exits. Example for the 5-minute tick (`/etc/systemd/system/esy-tick.service` and `.timer`):
+```
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker run --rm --env-file /etc/esyshapes/env esyshapes-api python -m app.jobs schedule-tick
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+[Install]
+WantedBy=timers.target
+```
+(put `[Timer]` in the `.timer` file, `[Service]` in the `.service` file). Same pattern for `leaks` (`*-*-* 02:30`), `keys` (`03:30`), `backups` (`03:45`), `purge` (`04:00`), `security-daily` (`05:30`) and `refresh-prices` (`*-*-01 03:00`). Enable with `systemctl enable --now esy-tick.timer`. These examples were not run here.
+
 ## Check list before you call it done (any platform)
 - [ ] `https://<APP_URL>/login` loads and signing in works end to end.
 - [ ] The api has **no public address** (try it from outside: it must not answer).

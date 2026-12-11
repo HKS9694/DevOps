@@ -8,7 +8,7 @@ Platform deployed ([`deploy/README.md`](../deploy/README.md)), owner role and co
 the role in place, MFA on your account, backups tested.
 
 ## 2. A company contacts you
-Enquiries from the website arrive in the console under **Enquiries** (and by email if SMTP is set). Talk to them first: what they use (Slack or Teams,
+Enquiries from the website arrive in the console under **Enquiries** (and by email if SMTP is set). Talk to them first: what they use (Microsoft 365 or Google,
 Microsoft 365 or Google Workspace, which clouds), and which products they want.
 
 ## 3. Create the company (you, in the console)
@@ -23,8 +23,8 @@ Send them the dashboard address. First sign-in links their account by that verif
 ## 5. What the administrator does in their own dashboard
 - Today: sign in and see their company; add their people through the API today, with the Users page **not built yet**; connect cloud accounts on the
   Cloud page ([`connect-aws.md`](connect-aws.md), [`connect-azure.md`](connect-azure.md)).
-- Slack, Teams, Microsoft 365 and Google Workspace connections are still set up by you with the admin calls: the company's own **Connections** page is **not built yet**.
-  Until then ask for those secrets through your normal secure channel, never in a ticket or chat, and never keep a copy.
+- Microsoft 365 and Google Workspace connections are still set up by you with the admin calls: the company's own **Connections** page is **not built yet**.
+  Until then ask for those secrets through your normal secure channel, never in chat, and never keep a copy.
 
 ## 6. Turn on the products (you)
 Set the plan on the company's page (`free`, `starter`, `pro`, `msp`); use the pilot switches for Leaked passwords, Cloud Watchdog or Readiness on
@@ -39,5 +39,5 @@ Reason codes on the company page tell you where to look. To stop a company (unpa
 company name typed, nothing is deleted, and **Resume** restores it. Every change you make is in the console's **Audit** page.
 
 ## What you never see
-Ticket text, finding resources, employees' emails, scan data, secrets. If support needs more, ask the company's administrator; consent-based support
+Finding resources, employees' emails, scan data, secrets. If support needs more, ask the company's administrator; consent-based support
 access is **not built yet**.
